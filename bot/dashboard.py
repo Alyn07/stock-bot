@@ -1,0 +1,135 @@
+"""Phone dashboard: a small web server inside the execution bot.
+
+Open http://<computer-ip>:8080 in Safari on your iPhone, then
+Share -> "Add to Home Screen" to get an app icon.
+
+Security: set DASHBOARD_PASSWORD in .env. Without it the dashboard only listens
+on this computer (127.0.0.1), so your phone can't reach it.
+"""
+from __future__ import annotations
+
+import base64
+import hmac
+import json
+import logging
+import os
+import struct
+import threading
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+log = logging.getLogger("bot")
+STATIC = Path(__file__).parent / "static"
+
+
+def _icon_png(size: int = 180) -> bytes:
+    """App icon (iOS needs a PNG): dark tile with a rising green line."""
+    bg, fg = (16, 20, 28), (52, 199, 89)
+    pts = [(0.15, 0.72), (0.38, 0.52), (0.55, 0.62), (0.85, 0.28)]
+    seg = [(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
+    w = size * 0.055
+
+    def on_line(x, y):
+        for (x1, y1), (x2, y2) in seg:
+            x1, y1, x2, y2 = x1 * size, y1 * size, x2 * size, y2 * size
+            dx, dy = x2 - x1, y2 - y1
+            t = max(0, min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)))
+            if (x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2 <= w * w:
+                return True
+        return False
+
+    rows = b"".join(b"\x00" + bytes(c for x in range(size) for c in (fg if on_line(x, y) else bg))
+                    for y in range(size))
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+MANIFEST = json.dumps({
+    "name": "Stock Bot", "short_name": "Stock Bot", "start_url": "/", "display": "standalone",
+    "background_color": "#0b0e14", "theme_color": "#0b0e14",
+    "icons": [{"src": "/icon.png", "sizes": "180x180", "type": "image/png"}],
+}).encode()
+
+
+def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
+    password = os.getenv("DASHBOARD_PASSWORD", "")
+    if os.getenv("PORT") and len(password) < 8:
+        # Running on a cloud host (it sets PORT): never expose controls without a password.
+        raise SystemExit("Set DASHBOARD_PASSWORD (8+ characters) in your host's environment settings.")
+    host = "0.0.0.0" if password else "127.0.0.1"
+    page = (STATIC / "dashboard.html").read_bytes()
+    icon = _icon_png()
+    expected = "Basic " + base64.b64encode(f"bot:{password}".encode()).decode()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a):  # keep the console quiet
+            pass
+
+        def _authed(self) -> bool:
+            if not password:
+                return True
+            if hmac.compare_digest(self.headers.get("Authorization", ""), expected):
+                return True
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="Stock Bot"')
+            self.end_headers()
+            return False
+
+        def _send(self, body: bytes, ctype: str, code: int = 200):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/healthz":  # for the host's uptime check; reveals nothing
+                return self._send(b"ok", "text/plain")
+            if self.path in ("/icon.png", "/apple-touch-icon.png"):
+                return self._send(icon, "image/png")
+            if not self._authed():
+                return
+            if self.path == "/":
+                return self._send(page, "text/html; charset=utf-8")
+            if self.path == "/manifest.json":
+                return self._send(MANIFEST, "application/manifest+json")
+            if self.path == "/api/status":
+                return self._send(json.dumps(executor.snapshot()).encode(), "application/json")
+            self._send(b"not found", "text/plain", 404)
+
+        def do_POST(self):
+            if not self._authed():
+                return
+            # Custom header blocks other websites from pressing the buttons (CSRF).
+            if self.headers.get("X-Stock-Bot") != "1":
+                return self._send(b"forbidden", "text/plain", 403)
+            with executor.lock:
+                if self.path == "/api/pause":
+                    executor.paused = True
+                    log.info("PAUSED from phone (no new buys)")
+                elif self.path == "/api/resume":
+                    executor.paused = False
+                    log.info("RESUMED from phone")
+                elif self.path == "/api/sell-all":
+                    executor.paused = True
+                    executor.sell_all_requested = True
+                    log.warning("SELL ALL requested from phone; buying paused")
+                else:
+                    return self._send(b"not found", "text/plain", 404)
+            self._send(b'{"ok":true}', "application/json")
+
+    server = ThreadingHTTPServer((host, port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    if os.getenv("PORT"):
+        log.info("phone dashboard: open your service's https:// address (user: bot)")
+    elif password:
+        log.info("phone dashboard: http://<this-computer's-IP>:%d  (user: bot)", port)
+    else:
+        log.info("phone dashboard: http://127.0.0.1:%d  (set DASHBOARD_PASSWORD to open it on your phone)", port)
+    return server

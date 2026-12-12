@@ -1,0 +1,44 @@
+# ---- Mode ----------------------------------------------------------------
+# sim    : fully offline, fake prices + fake broker (no keys needed)
+# paper  : real market data + Alpaca PAPER account (fake money)
+# live   : real money. Also requires env var CONFIRM_LIVE_TRADING=yes
+mode: sim
+
+# ---- Bots ------------------------------------------------------------------
+num_scanner_bots: 5          # parallel bots; universe is split evenly between them
+scan_interval_seconds: 60    # how often each scanner re-checks its stocks
+universe_file: tickers.csv   # S&P 500 list (503 symbols)
+extra_symbols: []            # add more, e.g. [SHOP, PLTR]
+max_symbols: null            # cap for testing, e.g. 50
+
+# ---- Strategy (SMA crossover + RSI filter) ---------------------------------
+strategy:
+  fast_sma: 10
+  slow_sma: 30
+  rsi_period: 14
+  rsi_buy_max: 70            # don't buy when overbought
+  rsi_sell_min: 30           # don't sell into an oversold bounce (unless stop hit)
+  bar_timeframe: 1Day        # 1Min, 5Min, 15Min, 1Hour, 1Day
+  lookback_bars: 60
+
+# ---- Risk limits (enforced by the single execution bot) --------------------
+risk:
+  max_open_positions: 20
+  position_size_pct: 0.04    # each new position = 4% of equity
+  max_position_pct: 0.08     # never let one stock exceed 8% of equity
+  stop_loss_pct: 0.07        # sell if down 7% from entry
+  take_profit_pct: 0.20      # sell if up 20% from entry
+  max_daily_loss_pct: 0.03   # halt new buys for the day after -3%
+  min_price: 5.0             # skip penny stocks
+  allow_short: false
+
+sim:
+  starting_cash: 100000
+  seed: 42
+
+# ---- iPhone / phone dashboard ------------------------------------------------
+# Open http://<computer-ip>:8080 on your phone. Needs DASHBOARD_PASSWORD in .env
+# (without it, the dashboard only works on this computer).
+dashboard:
+  enabled: true
+  port: 8080

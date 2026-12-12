@@ -1,0 +1,92 @@
+# Multi-bot stock tracker and trader
+
+Tracks **503 S&P 500 stocks** using several bots working in parallel, and trades them through Alpaca.
+
+```
+                 ┌─ scanner-0  (~100 stocks) ─┐
+                 ├─ scanner-1  (~100 stocks) ─┤
+ tickers.csv ───►├─ scanner-2  (~100 stocks) ─┼──► signals ──► EXECUTION BOT ──► broker
+                 ├─ scanner-3  (~100 stocks) ─┤                (risk limits,
+                 └─ scanner-4  (~100 stocks) ─┘                 stop-loss/take-profit,
+                                                                trade log)
+```
+
+* **Scanner bots** (`num_scanner_bots`, default 5): each runs in its own process, fetches prices for its share of the stocks, and sends buy/sell signals.
+* **Execution bot** (1): the only bot that places orders. It checks every signal against the risk limits, so the scanners together can never go past them.
+
+## Quick start
+
+```bash
+pip install -r requirements.txt
+python -m pytest -q          # run the tests
+python main.py               # runs in SIM mode by default (fake prices, fake money)
+```
+
+Every trade is written to `logs/trades.csv`. Press Ctrl+C to stop.
+
+## Run it in the cloud and open it on your iPhone (recommended)
+
+This runs the bot 24/7 on Render (about $7/month) and gives you a secure `https://` link.
+
+1. Put this folder in a GitHub repository (it can be private).
+2. Create an account at render.com and connect your GitHub.
+3. In Render, click **New → Blueprint** and pick the repository. Render reads `render.yaml`.
+4. When it asks for the settings, fill in:
+   * `DASHBOARD_PASSWORD`: a long password (at least 8 characters; the bot won't start without one)
+   * `ALPACA_API_KEY` / `ALPACA_SECRET_KEY`: your Alpaca **paper** keys (leave blank for sim mode)
+5. Click **Deploy**. After a few minutes Render shows a link like `https://stock-bot-xxxx.onrender.com`.
+6. Open that link in Safari on your iPhone and log in with username `bot` and your password.
+7. Tap **Share → Add to Home Screen**.
+
+It starts in **sim** mode (fake prices). To switch to paper trading, go to the service's
+**Environment** tab in Render, change `BOT_MODE` to `paper`, and save. It restarts by itself.
+Keep the `starter` plan: the free plan goes to sleep and stops trading.
+
+Note: in the cloud the trade log (`logs/trades.csv`) is erased when the bot restarts. In paper or
+live mode your positions and full order history stay safe in your Alpaca account.
+
+## Use it from your iPhone with your own computer
+
+The bot runs on a computer (a laptop, a home PC, or a cheap cloud server). Your iPhone opens
+a dashboard page where you can see what it's doing and control it.
+
+1. In `.env`, set `DASHBOARD_PASSWORD=` to a long password.
+2. Start the bot: `python main.py`
+3. Find the computer's local IP address (Mac: System Settings → Wi-Fi → Details; Windows: `ipconfig`).
+4. On your iPhone (on the same Wi-Fi), open Safari and go to `http://<that-ip>:8080`.
+   Log in with username `bot` and your password.
+5. Tap **Share → Add to Home Screen**. It now opens full-screen like an app.
+
+The dashboard shows account value with a chart, today's change, open positions with profit/loss,
+recent trades, and the health of each scanner bot. It refreshes every 5 seconds. Buttons:
+
+* **Pause buying**: no new buys. Stop-losses and take-profits keep running.
+* **Sell everything**: sells every position at market price and pauses buying (asks you to confirm first).
+
+**Away from home:** don't open port 8080 to the internet. The page uses plain HTTP, so the password
+isn't encrypted. Install [Tailscale](https://tailscale.com) (free) on the computer and the iPhone,
+then use the computer's Tailscale address instead of the Wi-Fi IP.
+
+## Modes (set `mode:` in config.yaml)
+
+| mode  | prices     | money                       | needs                                         |
+|-------|------------|-----------------------------|-----------------------------------------------|
+| sim   | random     | fake                        | nothing                                       |
+| paper | real       | fake (Alpaca paper account) | Alpaca keys in `.env`                         |
+| live  | real       | **REAL**                    | keys + `CONFIRM_LIVE_TRADING=yes` in `.env`   |
+
+To get paper keys: create a free account at alpaca.markets, open the Paper Trading dashboard,
+and generate API keys. Then `cp .env.example .env` and fill in your keys.
+
+## Strategy
+
+Default: buy when the 10-bar average crosses above the 30-bar average (unless RSI > 70);
+sell when it crosses back below. Risk rules: 4% of equity per position, 8% max per stock,
+20 positions max, −7% stop-loss, +20% take-profit, buying stops for the day after a −3% day.
+All of these are in `config.yaml`. The strategy itself is in `bot/strategy.py`.
+
+## Before you use real money
+
+This is a starting framework, **not a proven profitable strategy**. Profits in sim mode come
+from random prices and mean nothing. Run it in paper mode for weeks, compare it with just
+holding an index fund, and never risk money you can't afford to lose.

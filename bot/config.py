@@ -1,0 +1,73 @@
+"""Load config.yaml + environment variables, with safety checks."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+
+def _load_dotenv(path: Path) -> None:
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip())
+
+
+@dataclass
+class Config:
+    mode: str
+    num_scanner_bots: int
+    scan_interval_seconds: float
+    universe_file: str
+    extra_symbols: list[str]
+    max_symbols: int | None
+    strategy: dict
+    risk: dict
+    sim: dict
+    dashboard: dict = field(default_factory=dict)
+    api_key: str | None = None
+    secret_key: str | None = None
+    root: Path = field(default_factory=Path.cwd)
+
+    @property
+    def paper(self) -> bool:
+        return self.mode != "live"
+
+
+def load_config(path: str | Path = "config.yaml") -> Config:
+    path = Path(path).resolve()
+    _load_dotenv(path.parent / ".env")
+    raw = yaml.safe_load(path.read_text())
+
+    cfg = Config(
+        mode=os.getenv("BOT_MODE", raw.get("mode", "sim")).strip().lower(),
+        num_scanner_bots=int(raw.get("num_scanner_bots", 5)),
+        scan_interval_seconds=float(raw.get("scan_interval_seconds", 60)),
+        universe_file=raw.get("universe_file", "tickers.csv"),
+        extra_symbols=list(raw.get("extra_symbols") or []),
+        max_symbols=raw.get("max_symbols"),
+        strategy=raw["strategy"],
+        risk=raw["risk"],
+        sim=raw.get("sim", {}),
+        dashboard={**(raw.get("dashboard") or {}), **({"port": int(os.environ["PORT"])} if os.getenv("PORT") else {})},
+        api_key=os.getenv("ALPACA_API_KEY"),
+        secret_key=os.getenv("ALPACA_SECRET_KEY"),
+        root=path.parent,
+    )
+
+    if cfg.mode not in ("sim", "paper", "live"):
+        raise ValueError(f"mode must be sim, paper or live (got {cfg.mode!r})")
+    if cfg.mode in ("paper", "live") and not (cfg.api_key and cfg.secret_key):
+        raise ValueError("Set ALPACA_API_KEY and ALPACA_SECRET_KEY in .env (or your host's environment settings) for paper/live mode")
+    if cfg.mode == "live" and os.getenv("CONFIRM_LIVE_TRADING") != "yes":
+        raise ValueError(
+            "Live trading uses REAL money. Set CONFIRM_LIVE_TRADING=yes to proceed."
+        )
+    if cfg.num_scanner_bots < 1:
+        raise ValueError("num_scanner_bots must be >= 1")
+    return cfg

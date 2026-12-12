@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stock Bot">
+<meta name="theme-color" content="#0b0e14">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.json">
+<title>Stock Bot</title>
+<style>
+  :root {
+    --bg: #0b0e14; --card: #151a23; --line: #252c38; --text: #e8ecf2; --muted: #8b95a5;
+    --green: #34c759; --red: #ff453a; --amber: #ffb340; --blue: #4c8dff;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f2f3f7; --card: #fff; --line: #e3e6ec; --text: #12161d; --muted: #6b7380;
+            --green: #1f9d48; --red: #d92d20; --amber: #b25e00; --blue: #2563eb; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  body { padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 14px)
+         calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 14px);
+         max-width: 640px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  .pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+          background: var(--line); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .pill.live { background: var(--red); color: #fff; }
+  .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .equity { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .chg { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  svg.spark { width: 100%; height: 70px; display: block; margin-top: 10px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .banner { border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 600; font-size: 14px; display: none; }
+  .banner.warn { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); display: block; }
+  .banner.bad { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); display: block; }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; min-height: 48px;
+           background: var(--card); color: var(--text); }
+  button:active { opacity: .6; }
+  button.danger { color: var(--red); }
+  .tabs { display: flex; background: var(--card); border-radius: 12px; padding: 3px; margin-bottom: 10px; }
+  .tabs button { flex: 1; min-height: 36px; border-radius: 9px; background: transparent; color: var(--muted); font-size: 14px; }
+  .tabs button.on { background: var(--line); color: var(--text); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+         padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .sym { font-weight: 600; }
+  .sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 62vw; }
+  .right { text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .empty { color: var(--muted); text-align: center; padding: 18px 0; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 6px; }
+  .dot.off { background: var(--red); }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header><h1>Stock Bot</h1><span id="mode" class="pill">…</span></header>
+
+<div id="banner" class="banner"></div>
+
+<div class="card">
+  <div style="color:var(--muted);font-size:13px">Account value</div>
+  <div class="equity" id="equity">—</div>
+  <div class="chg" id="chg"></div>
+  <svg class="spark" id="spark" viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
+  <div class="stats">
+    <div class="stat"><b id="npos">—</b><span>Positions</span></div>
+    <div class="stat"><b id="ntrades">—</b><span>Trades</span></div>
+    <div class="stat"><b id="nbots">—</b><span>Bots up</span></div>
+  </div>
+</div>
+
+<div class="buttons">
+  <button id="pauseBtn">Pause buying</button>
+  <button id="sellBtn" class="danger">Sell everything</button>
+</div>
+
+<div class="tabs">
+  <button data-tab="positions" class="on">Positions</button>
+  <button data-tab="trades">Trades</button>
+  <button data-tab="bots">Bots</button>
+</div>
+<div class="card" id="list"><div class="empty">Loading…</div></div>
+
+<footer id="updated"></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const money = n => n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let data = null, tab = "positions", lastOk = 0;
+
+function spark(points) {
+  const svg = $("spark");
+  if (points.length < 2) { svg.innerHTML = ""; return; }
+  const ys = points.map(p => p[1]), min = Math.min(...ys), max = Math.max(...ys), span = max - min || 1;
+  const d = ys.map((y, i) => `${(i / (ys.length - 1)) * 300},${66 - ((y - min) / span) * 62}`).join(" ");
+  const color = ys[ys.length - 1] >= ys[0] ? "var(--green)" : "var(--red)";
+  svg.innerHTML = `<polyline points="${d}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+}
+
+function render() {
+  if (!data) return;
+  $("mode").textContent = data.mode;
+  $("mode").className = "pill" + (data.mode === "live" ? " live" : "");
+  $("equity").textContent = money(data.equity);
+  const c = data.day_change_pct;
+  $("chg").textContent = `${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(2)}% today`;
+  $("chg").className = "chg " + (c >= 0 ? "up" : "down");
+  $("npos").textContent = data.positions.length;
+  $("ntrades").textContent = data.trades;
+  $("nbots").textContent = `${data.scanners.length}/${data.num_scanners}`;
+  spark(data.equity_history);
+
+  const b = $("banner");
+  if (data.halted) { b.className = "banner bad"; b.textContent = "Daily loss limit hit: buying stopped until tomorrow"; }
+  else if (data.paused) { b.className = "banner warn"; b.textContent = "Paused: no new buys. Stop-losses still run."; }
+  else b.className = "banner";
+  $("pauseBtn").textContent = data.paused ? "Resume buying" : "Pause buying";
+
+  let html = "";
+  if (tab === "positions") {
+    html = data.positions.map(p => `<div class="row"><div><div class="sym">${esc(p.symbol)}</div>
+      <div class="sub">${p.qty} shares @ $${p.entry}</div></div>
+      <div class="right"><div>${money(p.value)}</div>
+      <div class="${p.pl_pct >= 0 ? "up" : "down"}">${p.pl_pct >= 0 ? "+" : ""}${p.pl_pct.toFixed(1)}%</div></div></div>`).join("")
+      || `<div class="empty">No open positions</div>`;
+  } else if (tab === "trades") {
+    html = data.recent_trades.map(t => `<div class="row"><div><div class="sym">
+      <span class="${t.action === "buy" ? "up" : "down"}">${t.action.toUpperCase()}</span> ${esc(t.symbol)}</div>
+      <div class="sub">${esc(t.reason)}</div></div>
+      <div class="right"><div>${t.qty} @ $${t.price}</div>
+      <div class="sub">${new Date(t.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div></div></div>`).join("")
+      || `<div class="empty">No trades yet</div>`;
+  } else {
+    const up = new Map(data.scanners.map(s => [s.id, s]));
+    for (let i = 0; i < data.num_scanners; i++) {
+      const s = up.get(i);
+      html += `<div class="row"><div><div class="sym"><span class="dot${s ? "" : " off"}"></span>Scanner ${i + 1}</div>
+        <div class="sub">${s ? `${s.got_data}/${s.tracked} stocks with data · ${s.secs}s per scan` : "not reporting"}</div></div>
+        <div class="right">${s ? `${s.signals} signals` : ""}</div></div>`;
+    }
+    html += `<div class="row"><div><div class="sym"><span class="dot"></span>Trading bot</div>
+      <div class="sub">Places all orders and enforces risk limits · up ${data.uptime_min} min</div></div></div>`;
+  }
+  $("list").innerHTML = html;
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/status", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json(); lastOk = Date.now(); render();
+  } catch (e) { /* shown via footer below */ }
+  const age = Math.round((Date.now() - lastOk) / 1000);
+  $("updated").textContent = lastOk ? (age < 15 ? "Live · updates every 5 s" : `Can't reach the bot (last update ${age}s ago)`) : "Connecting…";
+}
+
+async function post(path) {
+  await fetch(path, { method: "POST", headers: { "X-Stock-Bot": "1" } });
+  refresh();
+}
+
+$("pauseBtn").onclick = () => post(data && data.paused ? "/api/resume" : "/api/pause");
+$("sellBtn").onclick = () => {
+  if (confirm("Sell every position now at market price? Buying will also be paused.")) post("/api/sell-all");
+};
+document.querySelectorAll(".tabs button").forEach(btn => btn.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.remove("on"));
+  btn.classList.add("on"); tab = btn.dataset.tab; render();
+});
+
+refresh();
+setInterval(refresh, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>

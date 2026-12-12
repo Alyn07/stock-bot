@@ -1,0 +1,18 @@
+# Render "Blueprint": creates the bot as an always-on web service.
+# Render asks you for the values marked sync: false when you deploy.
+services:
+  - type: web
+    name: stock-bot
+    runtime: docker
+    plan: starter            # always on (~$7/month). "free" sleeps after 15 min idle and stops trading.
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: BOT_MODE        # sim, paper, or live
+        value: sim
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: ALPACA_API_KEY
+        sync: false
+      - key: ALPACA_SECRET_KEY
+        sync: false
