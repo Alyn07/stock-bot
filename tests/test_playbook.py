@@ -161,7 +161,7 @@ def test_congress_feed_reads_index_and_reports():
     import datetime as dt
     from bot.feeds import CongressFeed, loose_rows, tag_headline
     fx = ROOT / "tests" / "fixtures"
-    feed = CongressFeed({"INTC", "BE"}, days=400)
+    feed = CongressFeed({"INTC", "BE"}, days=400, max_new_per_run=100)
     text = (fx / "ptr-20035143.txt").read_text()
     feed.refresh(index_bytes=(fx / "2026FD.zip").read_bytes(), fetch_pdf=lambda r: text, today=dt.date(2026, 10, 20))
     snap = feed.snapshot()
