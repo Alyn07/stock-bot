@@ -306,6 +306,10 @@ const sky = document.createElement("canvas"), kx = sky.getContext("2d");
 sky.setAttribute("aria-hidden", "true");
 sky.style.cssText = "position:absolute;left:0;pointer-events:none;display:block";
 cv.parentNode.insertBefore(sky, cv); cv.style.position = "relative";
+const vig = document.createElement("div");   // darkens the edges while zoomed in, like a camera lens
+vig.setAttribute("aria-hidden", "true");
+vig.style.cssText = "position:absolute;left:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse 72% 68% at 50% 50%,rgba(0,0,0,0) 55%,rgba(2,4,8,.75) 100%)";
+cv.parentNode.insertBefore(vig, cv.nextSibling);
 let skyN = 0;
 function layout() {
   dpr = Math.min(devicePixelRatio || 1, dprCap);
@@ -313,6 +317,7 @@ function layout() {
   cv.style.height = H + "px"; cv.width = W * dpr; cv.height = H * dpr;
   const sd = Math.min(dpr, 2); sky.width = W * sd; sky.height = H * sd; kx.setTransform(sd, 0, 0, sd, 0, 0);
   sky.style.width = W + "px"; sky.style.height = H + "px"; sky.style.top = cv.offsetTop + "px"; sky.style.left = cv.offsetLeft + "px"; skyN = 0;
+  { vig.style.width = W + "px"; vig.style.height = H + "px"; vig.style.top = cv.offsetTop + "px"; vig.style.left = cv.offsetLeft + "px"; }
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
   SX = W / 2; SY = H * .5; RX = Math.min(W / 2 - 30, (H / 2 - 38) / TILT); RY = RX * TILT;
   // background: deep space with two faint nebulae
@@ -445,6 +450,7 @@ const LOOKCFG = {   // axial tilt (radians), night glow, soft terminator, edge d
   jupiter: {tilt: .05,  amb: .025, soft: .06, limb: .5,  air: [235, 215, 185], airK: .25, bump: 0},
   saturn:  {tilt: .47,  amb: .025, soft: .06, limb: .5,  air: [240, 225, 185], airK: .2,  bump: 0},
   uranus:  {tilt: 1.71, amb: .03,  soft: .1,  limb: .55, air: [175, 238, 248], airK: .55, bump: 0},
+  moon:    {tilt: .12,  amb: .015, soft: 0,   limb: .06, air: null,            airK: 0,   bump: .8},
   neptune: {tilt: -.49, amb: .03,  soft: .1,  limb: .5,  air: [115, 155, 255], airK: .6,  bump: 0},
 };
 
@@ -527,7 +533,7 @@ function texel(look, x, y, z, lat, lon, o, tmp) {
     const q = fbm(x * 2.2 + 30, y * 2.2, z * 2.2, 4);
     const cl = fbm(x * 4 + q * 2.4, y * 4.6 + q * 2.4, z * 4 + q * 2.4, 6) + .1 * Math.cos(lat * 6) - (al < .3 ? .04 : 0);
     o.cloud = sstep(.5, .7, cl) * 235;
-  } else if (look === "mercury" || look === "mars") {
+  } else if (look === "mercury" || look === "mars" || look === "moon") {
     const mars = look === "mars";
     const cr = crater(x * 5, y * 5, z * 5) + .5 * crater(x * 11 + 7, y * 11, z * 11) + .25 * crater(x * 24 + 3, y * 24, z * 24);
     const e = fbm(x * 2.2, y * 2.2, z * 2.2, 6), alb = fbm(x * 1.4 + 9, y * 1.4, z * 1.4, 5);
@@ -617,30 +623,48 @@ function stepMaps(m) {
 
 // Which bit of the surface each pixel shows, for a sphere n pixels wide with a given tilt.
 const lutCache = new Map();
-function sphereLUT(n, tilt, tw, th) {
+// Built a slice at a time when asked "lazily" (so a zoom never stalls); 6 numbers per pixel keep memory low.
+let lutPixels = 0;
+function sphereLUT(n, tilt, tw, th, lazy) {
   const key = n + "|" + tilt + "|" + tw;
   let L = lutCache.get(key);
-  if (L) return L;
-  const A = [Math.sin(tilt) * Math.cos(INCL), -Math.cos(tilt) * Math.cos(INCL), Math.sin(INCL)];   // spin axis (screen y points down)
-  let zx = -A[2] * A[0], zy = -A[2] * A[1], zz = 1 - A[2] * A[2]; const zl = Math.hypot(zx, zy, zz); zx /= zl; zy /= zl; zz /= zl;
-  const xx = A[1] * zz - A[2] * zy, xy = A[2] * zx - A[0] * zz, xz = A[0] * zy - A[1] * zx;
-  const rp = n / 2 - 1, idx = [], buf = [];
-  for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) {
-    const sx = (px + .5 - n / 2) / rp, sy = (py + .5 - n / 2) / rp, d = Math.hypot(sx, sy);
-    if (d > 1 + 1 / rp) continue;
-    const al = Math.min(1, Math.max(0, (1 - d) * rp + .5)), dd = Math.min(d, .9995), k = d > 0 ? dd / d : 0;
-    const nx = sx * k, ny = sy * k, nz = Math.sqrt(1 - dd * dd);
-    const lat = Math.asin(Math.max(-1, Math.min(1, nx * A[0] + ny * A[1] + nz * A[2]))), lon = Math.atan2(nx * xx + ny * xy + nz * xz, nx * zx + ny * zy + nz * zz);
-    let ex = A[1] * nz - A[2] * ny, ey = A[2] * nx - A[0] * nz, ez = A[0] * ny - A[1] * nx; const el = Math.hypot(ex, ey, ez) || 1; ex /= el; ey /= el; ez /= el;
-    const qx = ny * ez - nz * ey, qy = nz * ex - nx * ez, qz = nx * ey - ny * ex;
-    const u = Math.min(tw - 1, Math.floor((lon / (Math.PI * 2) + .5) * tw)), v = Math.min(th - 1, Math.floor((.5 - lat / Math.PI) * th));
-    idx.push(py * n + px); buf.push(nx, ny, nz, ex, ey, ez, qx, qy, qz, u, v * tw, al * 255);
+  if (L && L.done) { lutCache.delete(key); lutCache.set(key, L); return L; }   // most recently used goes to the back
+  if (!L) {
+    const A = [Math.sin(tilt) * Math.cos(INCL), -Math.cos(tilt) * Math.cos(INCL), Math.sin(INCL)];   // spin axis (screen y points down)
+    let zx = -A[2] * A[0], zy = -A[2] * A[1], zz = 1 - A[2] * A[2]; const zl = Math.hypot(zx, zy, zz); zx /= zl; zy /= zl; zz /= zl;
+    const xx = A[1] * zz - A[2] * zy, xy = A[2] * zx - A[0] * zz, xz = A[0] * zy - A[1] * zx;
+    const max = Math.ceil(n * n * .8) + 4 * n;
+    L = {n, A, Z: [zx, zy, zz], X: [xx, xy, xz], py: 0, cnt: 0, done: false, idx: new Int32Array(max), f: new Float32Array(max * 6)};
+    lutCache.set(key, L);
   }
-  const cnt = idx.length;
-  L = {n, cnt, A, idx: Int32Array.from(idx), f: Float32Array.from(buf)};
-  lutCache.set(key, L);
-  if (lutCache.size > 24) lutCache.delete(lutCache.keys().next().value);
+  const {A, Z: [zx, zy, zz], X: [xx, xy, xz], idx, f} = L, rp = n / 2 - 1, t0 = performance.now();
+  while (L.py < n) {
+    const py = L.py++;
+    for (let px = 0; px < n; px++) {
+      const sx = (px + .5 - n / 2) / rp, sy = (py + .5 - n / 2) / rp, d = Math.hypot(sx, sy);
+      if (d > 1 + 1 / rp) continue;
+      const al = Math.min(1, Math.max(0, (1 - d) * rp + .5)), dd = Math.min(d, .9995), k = d > 0 ? dd / d : 0;
+      const nx = sx * k, ny = sy * k, nz = Math.sqrt(1 - dd * dd);
+      const lat = Math.asin(Math.max(-1, Math.min(1, nx * A[0] + ny * A[1] + nz * A[2]))), lon = Math.atan2(nx * xx + ny * xy + nz * xz, nx * zx + ny * zy + nz * zz);
+      const u = Math.min(tw - 1, Math.floor((lon / (Math.PI * 2) + .5) * tw)), v = Math.min(th - 1, Math.floor((.5 - lat / Math.PI) * th));
+      const c = L.cnt++, j = c * 6;
+      idx[c] = py * n + px; f[j] = nx; f[j + 1] = ny; f[j + 2] = nz; f[j + 3] = u; f[j + 4] = v * tw; f[j + 5] = al * 255;
+    }
+    if (lazy && performance.now() - t0 > 4) return null;   // carry on next frame
+  }
+  L.done = true; lutPixels += L.cnt;
+  while (lutPixels > 900000 && lutCache.size > 1) {   // forget the least recently used sizes (about 25 MB at most)
+    const [k0, old] = lutCache.entries().next().value; lutCache.delete(k0); if (old.done) lutPixels -= old.cnt;
+  }
   return L;
+}
+// The biggest size that is ready (building the wanted one meanwhile), so a zoom never waits.
+const BUCKETS = [32, 64, 96, 128, 192, 256, 320, 384, 440];
+function readyN(want, tilt, tw, th) {
+  const nb = BUCKETS.find(v => v >= want) || 440;
+  if (sphereLUT(nb, tilt, tw, th, true)) return nb;
+  for (let k = BUCKETS.indexOf(nb) - 1; k >= 0; k--) { const L = lutCache.get(BUCKETS[k] + "|" + tilt + "|" + tw); if (L && L.done) return BUCKETS[k]; }
+  sphereLUT(32, tilt, tw, th); return 32;   // tiny, built at once
 }
 
 const LIN = new Float32Array(256), SRGB = new Uint8Array(4096);
@@ -650,7 +674,7 @@ for (let i = 0; i < 4096; i++) SRGB[i] = Math.round(255 * Math.pow(i / 4095, 1 /
 // The generated surfaces are shown until these arrive, and stay for Mercury, Venus and Uranus.
 const TEX = {
   earth: {day: "earth_day.jpg", night: "earth_night.jpg", clouds: "earth_clouds.jpg", spec: "earth_spec.jpg", norm: "earth_norm.jpg"},
-  mars: {day: "mars.jpg"}, jupiter: {day: "jupiter.jpg"}, saturn: {day: "saturn.jpg"}, neptune: {day: "neptune.jpg"},
+  mars: {day: "mars.jpg"}, moon: {day: "moon.jpg"}, jupiter: {day: "jupiter.jpg"}, saturn: {day: "saturn.jpg"}, neptune: {day: "neptune.jpg"},
 };
 const TEX_BASE = "tex/";
 const loadImg = src => new Promise((ok, no) => { const im = new Image(); im.decoding = "async"; im.onload = () => ok(im); im.onerror = no; im.src = src; });
@@ -695,22 +719,25 @@ function globeView(g, n) {
   }
   return v;
 }
-function renderGlobe(i, n, m, lonOff, cloudOff, Lx, Ly, Lz) {
-  const g = globes[i], S = LOOKCFG[g.look], lut = sphereLUT(n, S.tilt, m.tw, m.th), v = globeView(g, n);
-  const {idx, f, cnt, A} = lut, buf = v.buf, {rgb, sx, sy, sea, lights, clouds, tw} = m;
+function renderGlobe(i, n, m, lonOff, cloudOff, Lx, Ly, Lz, tint) {
+  const g = typeof i === "object" ? i : globes[i], S = LOOKCFG[g.look], lut = sphereLUT(n, S.tilt, m.tw, m.th), v = globeView(g, n);
+  const {idx, f, cnt, A} = lut, [A0, A1, A2] = A, buf = v.buf, {rgb, sx, sy, sea, lights, clouds, tw} = m;
   const TAU = Math.PI * 2, offT = ((Math.floor(lonOff / TAU * tw) % tw) + tw) % tw, offC = ((Math.floor(cloudOff / TAU * tw) % tw) + tw) % tw;
   let hx = Lx, hy = Ly, hz = Lz + 1; const hl = Math.hypot(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
   const amb = S.amb, soft = S.soft, limb = S.limb, bump = S.bump * (m.bs || 1), ring = g.look === "saturn";
   const air = S.air, airK = S.airK, ar = air ? LIN[air[0]] * airK : 0, ag = air ? LIN[air[1]] * airK : 0, ab = air ? LIN[air[2]] * airK : 0;
-  const LA = Lx * A[0] + Ly * A[1] + Lz * A[2], gain = m.gain || 1;
+  const LA = Lx * A[0] + Ly * A[1] + Lz * A[2], gain = m.gain || 1, [tr, tg, tb] = tint || [1, 1, 1];
   // all lighting is done in linear light, then turned back into screen colours (that is what makes the shading look photographic)
-  for (let k = 0, j = 0; k < cnt; k++, j += 12) {
-    let u = f[j + 9] + offT; if (u >= tw) u -= tw;
-    const t = f[j + 10] + u, nx0 = f[j], ny0 = f[j + 1], nz0 = f[j + 2];
+  for (let k = 0, j = 0; k < cnt; k++, j += 6) {
+    let u = f[j + 3] + offT; if (u >= tw) u -= tw;
+    const t = f[j + 4] + u, nx0 = f[j], ny0 = f[j + 1], nz0 = f[j + 2];
     let nx = nx0, ny = ny0, nz = nz0;
     if (sx) {
       const a = sx[t] * bump, b = sy[t] * bump;
-      nx -= a * f[j + 3] + b * f[j + 6]; ny -= a * f[j + 4] + b * f[j + 7]; nz -= a * f[j + 5] + b * f[j + 8];
+      // east (E) and north (Q) directions at this point, for tilting the surface by the bumps
+      let ex = A1 * nz0 - A2 * ny0, ey = A2 * nx0 - A0 * nz0, ez = A0 * ny0 - A1 * nx0; const el = 1 / (Math.sqrt(ex * ex + ey * ey + ez * ez) || 1); ex *= el; ey *= el; ez *= el;
+      const qx = ny0 * ez - nz0 * ey, qy = nz0 * ex - nx0 * ez, qz = nx0 * ey - ny0 * ex;
+      nx -= a * ex + b * qx; ny -= a * ey + b * qy; nz -= a * ez + b * qz;
       const il = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= il; ny *= il; nz *= il;
     }
     const d0 = nx0 * Lx + ny0 * Ly + nz0 * Lz;
@@ -722,10 +749,10 @@ function renderGlobe(i, n, m, lonOff, cloudOff, Lx, Ly, Lz) {
       if (tt > 0) { const qx = nx0 + tt * Lx, qy = ny0 + tt * Ly, qz = nz0 + tt * Lz; d *= 1 - ringOp(Math.sqrt(qx * qx + qy * qy + qz * qz)) * .85; }
     }
     const e = 1 - nz0, lf = 1 - limb * e * e, lit = (amb + d * 1.1) * lf * gain;
-    let r = LIN[rgb[t * 3]] * lit, gg = LIN[rgb[t * 3 + 1]] * lit, b = LIN[rgb[t * 3 + 2]] * lit;
+    let r = LIN[rgb[t * 3]] * lit * tr, gg = LIN[rgb[t * 3 + 1]] * lit * tg, b = LIN[rgb[t * 3 + 2]] * lit * tb;
     if (sea) {
-      let uc = f[j + 9] + offC; if (uc >= tw) uc -= tw;
-      const cl = clouds[f[j + 10] + uc] / 255, open = 1 - cl;
+      let uc = f[j + 3] + offC; if (uc >= tw) uc -= tw;
+      const cl = clouds[f[j + 4] + uc] / 255, open = 1 - cl;
       if (sea[t] > 8 && d > 0) {   // sunlight glinting off the oceans
         let s = nx0 * hx + ny0 * hy + nz0 * hz;
         if (s > .9) { s *= s; s *= s; s *= s; s *= s; s *= s; s *= s; s *= s; const sp = (s * .35 + s * s * 1.2) * sea[t] / 255 * open; r += sp; gg += sp * .93; b += sp * .82; }
@@ -737,11 +764,38 @@ function renderGlobe(i, n, m, lonOff, cloudOff, Lx, Ly, Lz) {
       const e2 = e * e, fr = e2 * e2 * Math.max(0, d0 + .2) * 1.6; r += ar * fr; gg += ag * fr; b += ab * fr;
     }
     const R8 = SRGB[r >= 1 ? 4095 : (r * 4095) | 0], G8 = SRGB[gg >= 1 ? 4095 : (gg * 4095) | 0], B8 = SRGB[b >= 1 ? 4095 : (b * 4095) | 0];
-    buf[idx[k]] = (f[j + 11] << 24) | (B8 << 16) | (G8 << 8) | R8;
+    buf[idx[k]] = (f[j + 5] << 24) | (B8 << 16) | (G8 << 8) | R8;
   }
   v.x.putImageData(v.img, 0, 0);
   return v.c;
 }
+const moonGlobe = {look: "moon", lo: null, hi: null, views: {}};
+function drawMoonGlobe(s, rad) {
+  const g = moonGlobe; cx.globalAlpha = 1;
+  if (!g.lo) { g.lo = makeMaps("moon", 256, 128); loadReal(g); }
+  if (!g.lo.done) stepMaps(g.lo);
+  const m = g.hi && g.hi.done ? g.hi : g.lo.done ? g.lo : null;
+  if (!m) return;
+  const need = rad * cam.k * dpr * 2 + 2, n = readyN(need, LOOKCFG.moon.tilt, m.tw, m.th);   // fixed sizes, built in slices: nothing stalls mid-zoom
+  const [Lx, Ly, Lz] = sunDir(s.bot, s.x, s.y), c = s.colKey || (s.colKey = colOf(s.sym)), av = (c[0] + c[1] + c[2]) / 3 || 1;
+  const tint = [1 + .5 * (c[0] / av - 1), 1 + .5 * (c[1] / av - 1), 1 + .5 * (c[2] / av - 1)];
+  const img = renderGlobe(g, n, m, clock * .18 + s.ma * 3, 0, Lx, Ly, Lz, tint), sc = rad / (n / 2 - 1);
+  cx.drawImage(img, s.x - n / 2 * sc, s.y - n / 2 * sc, n * sc, n * sc);
+  if (ex.pos[s.sym]) { cx.strokeStyle = "rgba(150,225,255,.85)"; cx.lineWidth = 1.5 / cam.k; cx.beginPath(); cx.arc(s.x, s.y, rad * 1.12, 0, Math.PI * 2); cx.stroke(); }
+}
+// While nothing is happening, prepare the big zoomed-in views ahead of time, one small job at a time,
+// so the first frames of a zoom never stall.
+function prewarm() {
+  const jobs = [];
+  if (!moonGlobe.lo) { moonGlobe.lo = makeMaps("moon", 256, 128); loadReal(moonGlobe); }
+  // each job builds one size a slice at a time and reports when it is finished
+  const lut = (n, tilt, g, tw, th) => () => { const m = g.hi && g.hi.done ? g.hi : null; return !!sphereLUT(n, tilt, m ? m.tw : tw, m ? m.th : th, true); };
+  for (const n of [128, 256, 440]) for (let i = 0; i < PLANET.length; i++) jobs.push(lut(n, LOOKCFG[globes[i].look].tilt, globes[i], 1024, 512));
+  for (const n of [96, 192, 320, 440]) jobs.push(lut(n, LOOKCFG.moon.tilt, moonGlobe, 256, 128));
+  const next = () => { const j = jobs[0]; if (!j) return; if (focus != null || sunF) return setTimeout(next, 1500); if (j()) jobs.shift(); setTimeout(next, 60); };
+  setTimeout(next, 3500);
+}
+setTimeout(prewarm, 0);
 const planetR = i => PLANET[i].r * PS(i === focus ? zeG : 0);
 // sunlight direction for a planet at x,y: from its place on the orbit, turned toward us a little so the near side isn't black
 function sunDir(i, x, y) {
@@ -769,7 +823,7 @@ function drawPlanet(i, x, y) {
     gr.addColorStop(0, rgb(p.base)); gr.addColorStop(1, rgb(p.dark, 1));
     cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y, R, 0, Math.PI * 2); cx.fill(); return;
   }
-  const n = big ? Math.min(440, Math.ceil(PLANET[i].r * PS(1) * zoomScale(i) * dpr) * 2) : Math.max(12, Math.ceil(R * dpr) * 2 + 2);
+  const n = big ? readyN(R * cam.k * dpr * 2 + 2, S.tilt, m.tw, m.th) : Math.max(12, Math.ceil(R * dpr) * 2 + 2);
   if (!(n >= 8)) return;   // canvas not laid out yet
   const lonOff = (clock * p.spin * 4 + plOff[i]) / p.r;
   // small planets in the overview are re-shaded every other frame (half each frame); the zoomed one every frame
@@ -846,7 +900,8 @@ function drawMoons(i, back) {
   const TAU = Math.PI * 2;
   for (const s of moonsOf[i]) {
     if (s.back !== back) continue;
-    const held = !!ex.pos[s.sym], depth = (back ? .7 : 1) * (s.tw || 1), rad = Math.round((held ? 3 : 2.35) * s.sz * (i === focus ? 1 - .2 * zeG : 1) * 10) / 10;
+    const held = !!ex.pos[s.sym], depth = (back ? .7 : 1) * (s.tw || 1) * (moonF && s !== moonF ? 1 - .85 * meG : 1), rad = Math.round((held ? 3 : 2.35) * s.sz * (i === focus ? 1 - .2 * zeG : 1) * 10) / 10;
+    if (s === moonF && meG > .01) continue;   // drawn last, on top of everything (see the zoom block)
     if (held || s.heat > .02 || s.shine > 0) {   // extra glows only for moons that need them
       const halo = (img, k, a) => { cx.globalAlpha = a; cx.drawImage(img, s.x - rad * k, s.y - rad * k, rad * k * 2, rad * k * 2); };
       if (held) halo(halos.held, 2.4, .5 * depth);
@@ -940,35 +995,76 @@ function makeDot(col) {
 }
 // Double-tap a planet to fly in and see only it with its moons; double-tap again (or tap ‹) to fly back.
 let focus = null, zoomT = 0, zoomDir = 0, zoomed = false;
+let moonF = null, moonT = 0, moonDir = 0, meG = 0;   // zoomed onto one moon (a stock)
+let sunF = false, sunT = 0, sunZ = 0, seG = 0;       // zoomed onto the sun (the trading bot)
+let moonClock = 0, arrive = null;
+const ZDUR = 1.05;   // seconds for each zoom step: slow enough to feel like a gentle glide
+const smooth = t => t * t * t * (t * (t * 6 - 15) + 10);   // eases in and out with no jolt at either end
 const cam = {k: 1, x: 0, y: 0};   // world point at the centre of the canvas, and zoom scale
 const toScreen = (x, y) => [(x - cam.x) * cam.k + W / 2, (y - cam.y) * cam.k + H / 2];
 const toWorld = (x, y) => [(x - W / 2) / cam.k + cam.x, (y - H / 2) / cam.k + cam.y];
 const setCam = () => cx.setTransform(dpr * cam.k, 0, 0, dpr * cam.k, dpr * (W / 2 - cam.x * cam.k), dpr * (H / 2 - cam.y * cam.k));
+const moonR = s => (ex.pos[s.sym] ? 3 : 2.35) * s.sz * (s.bot === focus ? 1 - .2 * zeG : 1);
+const moonScale = s => Math.min(W, H) * .2 / moonR(s);
 const zoomScale = i => Math.min(W * .44 / ringR(i, RINGS - 1, 1), H * .4 / (ringR(i, RINGS - 1, 1) * RT), 9);
 const hud = document.createElement("div");
 hud.id = "zoomhud"; hud.hidden = true;
 hud.innerHTML = `<button type="button" aria-label="Back to all planets">‹ All planets</button><div><b></b><span></span></div>`;
 $("mind").appendChild(hud);
 hud.querySelector("button").onclick = () => zoomOut();
+let hudTimer = 0;
+function showHud(title, sub, back) {
+  clearTimeout(hudTimer);
+  hud.querySelector("b").textContent = title; hud.querySelector("span").textContent = sub;
+  hud.querySelector("button").textContent = "‹ " + back;
+  hud.hidden = false; hud.classList.remove("out", "in"); void hud.offsetWidth; hud.classList.add("in");
+}
+function hideHud() { hud.classList.remove("in"); hud.classList.add("out"); clearTimeout(hudTimer); hudTimer = setTimeout(() => { hud.hidden = true; }, 280); }
+const planetHud = i => showHud(LOBES[i], `Scanner bot ${i + 1} · ${moonsOf[i].length} stocks · double-tap a moon to fly to it`, "All planets");
+function moonHud(s) {
+  const p = profOf(s.sym) || {};
+  showHud(s.sym, `${p.name || "Stock"} · orbits ${LOBES[s.bot]} · tap it for details · double-tap to go back`, LOBES[s.bot]);
+}
 {
   const st = document.createElement("style");
-  st.textContent = `#zoomhud{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:10px;align-items:center;pointer-events:none;animation:fadeUp .35s ease-out both}
+  st.textContent = `#zoomhud{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:10px;align-items:center;pointer-events:none;z-index:2}
+#zoomhud.in{animation:hudIn .55s cubic-bezier(.2,.8,.2,1) both}#zoomhud.out{animation:hudOut .28s ease-in both}
+@keyframes hudIn{from{opacity:0;transform:translateY(-8px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+@keyframes hudOut{to{opacity:0;transform:translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){#zoomhud.in,#zoomhud.out{animation:none}}
 #zoomhud[hidden]{display:none}
 #zoomhud button{white-space:nowrap;flex:none;pointer-events:auto;min-height:36px;padding:0 12px;border-radius:999px;font-size:13px;background:rgba(20,26,40,.75);color:#e8eef8;border:1px solid rgba(150,200,255,.25);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 #zoomhud b{display:block;color:#fff;font-size:17px;text-shadow:0 1px 6px #000}#zoomhud span{display:block;font-size:12px;color:#b8c6da;text-shadow:0 1px 4px #000}`;
   document.head.appendChild(st);
 }
 function zoomTo(i) {
-  focus = i; zoomDir = 1; closeBubble();
-  const n = moonsOf[i].length;
-  hud.querySelector("b").textContent = LOBES[i];
-  hud.querySelector("span").textContent = `Scanner bot ${i + 1} · ${n} stocks · tap a moon · double-tap to go back`;
-  hud.hidden = false;
+  if (sunF) return;
+  focus = i; zoomDir = 1; closeBubble(); planetHud(i);
 }
-window.solarView = {where: i => { const r = cv.getBoundingClientRect(), [x, y] = toScreen(...planetPos(i)); return [r.left + x, r.top + y]; }, zoomTo, zoomOut};   // for tests
-function zoomOut() { if (focus != null) { zoomDir = -1; closeBubble(); hud.hidden = true; } }
+function zoomMoon(s) {   // fly to one moon; from the overview this passes through its planet on the way
+  if (sunF) return;
+  if (focus !== s.bot) { focus = s.bot; zoomDir = 1; }
+  moonF = s; moonDir = 1; closeBubble(); moonHud(s);
+}
+function zoomSun() {
+  if (focus != null) return;
+  sunF = true; sunZ = 1; closeBubble();
+  showHud("Sun", "The trading bot · every comet is a signal it is weighing · double-tap to go back", "All planets");
+}
+const screenOf = (x, y) => { const r = cv.getBoundingClientRect(), [a, b] = toScreen(x, y); return [r.left + a, r.top + b]; };
+window.solarView = {where: i => screenOf(...planetPos(i)), moonWhere: (i, k) => screenOf(moonsOf[i][k].x, moonsOf[i][k].y),
+  zoomTo, zoomOut, zoomSun, zoomMoonAt: (i, k) => zoomMoon(moonsOf[i][k]), level: () => moonF ? "moon" : sunF ? "sun" : focus != null ? "planet" : "all", dbg: () => ({zoomT, zoomDir, moonT, moonDir, sunT, sunZ, focus})};   // for tests
+function zoomOut() {   // one level back out
+  closeBubble();
+  if (moonF && moonDir >= 0) { moonDir = -1; planetHud(focus); }
+  else if (sunF && sunZ >= 0) { sunZ = -1; hideHud(); }
+  else if (focus != null && !moonF) { zoomDir = -1; hideHud(); }
+}
+let skyScale = 1;
 function drawSky() {
-  const mul = 1; kx.clearRect(0, 0, W, H);
+  const mul = 1, sd = Math.min(dpr, 2), q = skyScale;
+  kx.setTransform(sd, 0, 0, sd, 0, 0); kx.clearRect(0, 0, W, H);
+  kx.setTransform(sd * q, 0, 0, sd * q, sd * W / 2 * (1 - q), sd * H / 2 * (1 - q));
   if (!still) [[.2, .25, 0], [.82, .8, 2]].forEach(([x, y, ph], k) => {
     const nx = x * W + Math.sin(clock * .07 + ph) * 25, ny = y * H + Math.cos(clock * .05 + ph) * 15, rad = W * (.4 + .05 * Math.sin(clock * .2 + ph));
     kx.globalAlpha = (.07 + .04 * Math.sin(clock * .3 + ph)) * mul;
@@ -1009,11 +1105,26 @@ function frame(now) {
   cx.clearRect(0, 0, W, H);
   genLeft = 8;
   // zoom animation and camera
+  const adv = (t, d) => Math.min(1, Math.max(0, t + d * dt / (still ? .01 : ZDUR)));
   if (zoomDir) {
-    zoomT = Math.min(1, Math.max(0, zoomT + zoomDir * dt / (still ? .01 : .6)));
+    const was = zoomT; zoomT = adv(zoomT, zoomDir);
     if (zoomT === 0 && zoomDir < 0) { zoomDir = 0; focus = null; }
+    if (zoomT === 1 && was < 1 && !moonF) arrive = {t: 0, kind: "planet"};
   }
-  const ze = zoomT * zoomT * (3 - 2 * zoomT); zeG = focus != null ? ze : 0;
+  if (moonDir) {
+    const was = moonT; moonT = adv(moonT, moonDir);
+    if (moonT === 0 && moonDir < 0) { moonDir = 0; moonF = null; }
+    if (moonT === 1 && was < 1) arrive = {t: 0, kind: "moon"};
+  }
+  if (sunZ) {
+    const was = sunT; sunT = adv(sunT, sunZ);
+    if (sunT === 0 && sunZ < 0) { sunZ = 0; sunF = false; }
+    if (sunT === 1 && was < 1) arrive = {t: 0, kind: "sun"};
+  }
+  const ze = smooth(zoomT); zeG = focus != null ? ze : 0;
+  const me = smooth(moonT); meG = moonF ? me : 0;
+  const se = smooth(sunT); seG = sunF ? se : 0;
+  moonClock += dt * (1 - .92 * meG);   // moons slow almost to a stop while you look at one
   zoomed = focus != null && ze > .999;
   if (still || dragging || skyN++ % 3 === 0) drawSky();   // the sky layer only needs ~20 updates a second
   // a big comet crosses the sky now and then
@@ -1042,14 +1153,38 @@ function frame(now) {
     if (s.t >= 1) shooting = null;
   }
   const pp = PLANET.map((_, i) => planetPos(i));
-  if (focus != null) {
-    const [fx, fy] = pp[focus];
-    cam.k = 1 + (zoomScale(focus) - 1) * ze; cam.x = W / 2 + (fx - W / 2) * ze; cam.y = H / 2 + (fy - H / 2) * ze;
-  } else { cam.k = 1; cam.x = W / 2; cam.y = H / 2; }
+  // moon positions: spinning on rings around each planet
+  for (const s of stocks) {
+    const [px, py] = pp[s.bot], rr = ringR(s.bot, s.ring) * (1 + (1 - ease(intro.t)) * 3);
+    const a = s.ma + moonClock * (1.1 - s.ring * .25) + moonRot[s.bot];
+    s.tw = still ? 1 : .8 + .2 * Math.sin(clock * 3 + s.ma * 7);   // twinkle
+    // the satellite's scanning beam lights up the moons it passes
+    const sweep = clock * 1.6 + s.bot * 1.3, diff = ((a - sweep) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    s.shine = still ? 0 : diff > Math.PI * 2 - .45 ? 1 - (Math.PI * 2 - diff) / .45 : 0;
+    s.x = px + Math.cos(a) * rr; s.y = py + Math.sin(a) * rr * RT;
+    s.back = Math.sin(a) < 0; s.sz = s.back ? .85 : 1.1;
+  }
+  // The camera glides level by level: all planets -> a planet -> a moon (or the sun). Each step zooms on a log scale
+  // (so it never seems to speed up as it gets close) while the target slides smoothly to the middle.
+  let C = {k: 1, x: W / 2, y: H / 2};
+  const glide = (k1, x1, y1, e) => {
+    if (e <= 0) return;
+    const k = Math.exp(Math.log(C.k) + (Math.log(k1) - Math.log(C.k)) * e);
+    const w = Math.abs(k1 - C.k) < 1e-6 ? e : (1 / C.k - 1 / k) / (1 / C.k - 1 / k1);
+    C = {k, x: C.x + (x1 - C.x) * w, y: C.y + (y1 - C.y) * w};
+  };
+  if (focus != null) glide(zoomScale(focus), pp[focus][0], pp[focus][1], ze);
+  if (moonF) glide(moonScale(moonF), moonF.x, moonF.y, me);
+  if (sunF) glide(3.2, SX, SY, se);
+  const deep = Math.max(ze * (focus != null), se);
+  if (!still && deep > 0) { C.x += Math.sin(clock * .31) * 1.6 / C.k * deep; C.y += Math.cos(clock * .23) * 1.1 / C.k * deep; }   // a slow drift, like a camera floating in space
+  cam.k = C.k; cam.x = C.x; cam.y = C.y;
   setCam();
+  const vo = Math.round(deep * 80) / 100; if (vig._o !== vo) { vig._o = vo; vig.style.opacity = vo; }
+  const ps = Math.round((1 + .045 * Math.log(cam.k)) * 1000) / 1000; if (skyScale !== ps) { skyScale = ps; skyN = 0; }   // the stars swell a little as you zoom: a sense of depth
   // zoomed in: anything that isn't around the chosen planet is skipped
   const fR = focus != null ? ringR(focus, RINGS - 1) * 1.3 : 0;
-  const far = (x, y) => zoomed && Math.hypot(x - pp[focus][0], (y - pp[focus][1]) / RT) > fR;
+  const far = (x, y) => zoomed && (meG > .5 || Math.hypot(x - pp[focus][0], (y - pp[focus][1]) / RT) > fR);
   // orbits, with a fading trail behind each planet
   PLANET.forEach((p, i) => {
     if (!usedOf(i) || zoomed) return;
@@ -1071,32 +1206,27 @@ function frame(now) {
     }
     cx.globalAlpha = 1;
   }
-  // moon positions: spinning on rings around each planet
-  for (const s of stocks) {
-    const [px, py] = pp[s.bot], rr = ringR(s.bot, s.ring) * (1 + (1 - ease(intro.t)) * 3);
-    const a = s.ma + clock * (1.1 - s.ring * .25) + moonRot[s.bot];
-    s.tw = still ? 1 : .8 + .2 * Math.sin(clock * 3 + s.ma * 7);   // twinkle
-    // the satellite's scanning beam lights up the moons it passes
-    const sweep = clock * 1.6 + s.bot * 1.3, diff = ((a - sweep) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-    s.shine = still ? 0 : diff > Math.PI * 2 - .45 ? 1 - (Math.PI * 2 - diff) / .45 : 0;
-    s.x = px + Math.cos(a) * rr; s.y = py + Math.sin(a) * rr * RT;
-    s.back = Math.sin(a) < 0; s.sz = s.back ? .85 : 1.1;
-  }
   // back-to-front: planets behind the sun first
   const order = PLANET.map((_, i) => i).filter(usedOf).sort((a, b) => pp[a][1] - pp[b][1]);
   const drawSystem = i => { const [x, y] = pp[i]; drawRings(i, x, y, true); drawScanner(i, x, y); drawMoons(i, true); drawBand(i, x, y, true);
     drawPlanet(i, x, y); drawBand(i, x, y, false); drawRings(i, x, y, false); drawMoons(i, false); };
-  if (!zoomed) {
-    for (const i of order) if (pp[i][1] < SY) drawSystem(i);
+  if (!zoomed && !(focus != null && ze > .92)) {   // the rest of the system (the chosen planet is drawn once, after the fade)
+    const skip = focus != null && ze > 0 ? focus : -1;
+    for (const i of order) if (pp[i][1] < SY && i !== skip) drawSystem(i);
     drawSun(now);
-    for (const i of order) if (pp[i][1] >= SY) drawSystem(i);
+    for (const i of order) if (pp[i][1] >= SY && i !== skip) drawSystem(i);
   }
   if (focus != null && ze > 0) {   // fly-in: fade everything else away, then draw only the chosen planet
     if (!zoomed) {   // fade what's already drawn toward clear sky
       cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.globalCompositeOperation = "destination-out";
-      cx.globalAlpha = ze; cx.fillRect(0, 0, W, H); cx.globalAlpha = 1; cx.globalCompositeOperation = "source-over"; setCam();
+      cx.fillStyle = "#000"; cx.globalAlpha = ze; cx.fillRect(0, 0, W, H); cx.globalAlpha = 1; cx.globalCompositeOperation = "source-over"; setCam();
     }
     drawSystem(focus);
+    if (moonF && meG > 0) {   // flying to a moon: its planet and neighbours fade into space, the moon comes forward
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.globalCompositeOperation = "destination-out";
+      cx.fillStyle = "#000"; cx.globalAlpha = Math.min(1, meG * 1.15); cx.fillRect(0, 0, W, H); cx.globalAlpha = 1; cx.globalCompositeOperation = "source-over"; setCam();
+      drawMoonGlobe(moonF, moonR(moonF));
+    }
   }
   // ripples where a stock signalled, and shockwaves on the sun
   for (let i = waves.length - 1; i >= 0; i--) {
@@ -1157,23 +1287,34 @@ function frame(now) {
     cx.beginPath(); cx.arc(t.x, t.y, (4 + t.t * 26) / cam.k, 0, Math.PI * 2); cx.stroke();
   }
   // "New high" when the account beats its best
-  if (highFlash > 0) {
+  if (highFlash > 0 && cam.k < 1.5) {
     cx.font = "800 15px -apple-system, system-ui, sans-serif"; cx.textAlign = "center";
     cx.fillStyle = `rgba(255,215,110,${highFlash})`; cx.fillText("NEW HIGH", SX, SY - 44 - (1 - highFlash) * 22);
     highFlash = Math.max(0, highFlash - dt * .45);
   }
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (arrive && !still) {
+    arrive.t += dt / .9;
+    const [ax, ay, ar] = arrive.kind === "moon" && moonF ? [...toScreen(moonF.x, moonF.y), moonR(moonF) * cam.k] :
+      arrive.kind === "sun" ? [...toScreen(SX, SY), 16 * cam.k] : focus != null ? [...toScreen(...pp[focus]), planetR(focus) * cam.k] : [0, 0, 0];
+    const q = arrive.t, rr = ar * (1.15 + q * .55);
+    if (ar > 0 && q < 1) {
+      cx.globalAlpha = (1 - q) * (1 - q) * .55; cx.strokeStyle = "rgba(190,225,255,1)"; cx.lineWidth = 1.5 + (1 - q) * 1.5;
+      cx.beginPath(); cx.arc(ax, ay, rr, 0, Math.PI * 2); cx.stroke(); cx.globalAlpha = 1;
+    }
+    if (q >= 1) arrive = null;
+  }
   // planet names
   cx.textAlign = "center"; cx.lineJoin = "round"; cx.font = "600 12px -apple-system, system-ui, sans-serif";
   if (ze < 1) for (const i of order) {
     const [x, y] = toScreen(pp[i][0], pp[i][1] - ringR(i, RINGS - 1) * RT - 7 / cam.k);
-    cx.globalAlpha = i === focus ? 1 - ze : 1 - ze * 1.5;
+    cx.globalAlpha = (i === focus ? 1 - ze : 1 - ze * 1.5) * (1 - seG);   // names fade out when you fly to the sun
     if (cx.globalAlpha <= 0) continue;
     cx.strokeStyle = "rgba(5,7,11,.9)"; cx.lineWidth = 4; cx.strokeText(LOBES[i], x, y);
     cx.fillStyle = "rgba(232,240,252,.95)"; cx.fillText(LOBES[i], x, y);
   }
-  if (focus != null && ze > .6) {   // the ticker of every moon you can see
-    cx.globalAlpha = (ze - .6) / .4; cx.font = "700 10px -apple-system, system-ui, sans-serif";
+  if (focus != null && ze > .6 && meG < .99) {   // the ticker of every moon you can see
+    cx.globalAlpha = (ze - .6) / .4 * (1 - meG); cx.font = "700 10px -apple-system, system-ui, sans-serif";
     const boxes = [];
     for (const s of [...moonsOf[focus]].sort((a, b) => b.y - a.y)) {   // nearest moons get their label first
       if (s.back) continue;
@@ -1348,17 +1489,38 @@ function pickAt(mx, my) {
   return {type: "space", x: mx, y: my};
 }
 let lastTap = null;
+// Double-tap (or pinch out) to go one level closer: a planet, then any of its moons; or the sun.
+// Double-tap again (or pinch in) to go back out one level.
+function zoomInAt(mx, my, toggle) {
+  const t = pickAt(mx, my);
+  if (moonF) return toggle && zoomOut();
+  if (focus != null) return t.type === "moon" && t.s.bot === focus ? zoomMoon(t.s) : toggle && zoomOut();
+  if (sunF) return toggle && zoomOut();
+  if (t.type === "planet" || t.type === "sat") return zoomTo(t.i);
+  if (t.type === "moon") return zoomMoon(t.s);
+  if (t.type === "sun") return zoomSun();
+}
+const touches = new Map(); let pinch = null;
+cv.addEventListener("pointerdown", e => {
+  touches.set(e.pointerId, local(e));
+  if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch = {d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, done: false}; dragging = null; }
+});
+cv.addEventListener("pointermove", e => {
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, local(e));
+  if (!pinch || pinch.done || touches.size < 2) return;
+  const [a, b] = [...touches.values()], r = Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d0;
+  if (r > 1.3) { pinch.done = true; zoomInAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, false); }
+  else if (r < .75) { pinch.done = true; zoomOut(); }
+});
+const lift = e => { touches.delete(e.pointerId); if (touches.size < 2) { if (pinch) lastTap = {t: 0, x: -1e9, y: 0}; pinch = null; } };
+cv.addEventListener("pointerup", lift); cv.addEventListener("pointercancel", lift);
 function tapAt(mx, my) {
   const [wx, wy] = toWorld(mx, my);
   if (!still) { taps.push({x: wx, y: wy, t: 0}); burst(wx, wy, "255,255,255", 10, 40 / cam.k, .6, 1.2 / cam.k); }
   const now = performance.now(), dbl = lastTap && now - lastTap.t < 350 && Math.hypot(mx - lastTap.x, my - lastTap.y) < 34;
   lastTap = dbl ? null : {t: now, x: mx, y: my};
-  if (dbl) {   // double tap: zoom into a planet, or back out
-    if (focus != null && zoomDir >= 0) return zoomOut();
-    const t = pickAt(mx, my), i = t.type === "planet" || t.type === "sat" ? t.i : t.type === "moon" ? t.s.bot : null;
-    if (i != null) return zoomTo(i);
-    return;
-  }
+  if (dbl) return zoomInAt(mx, my, true);
   const t = pickAt(mx, my);
   if (t.type === "space" && openT) return closeBubble();
   if (t.type === "moon") {
@@ -1369,6 +1531,7 @@ function tapAt(mx, my) {
 }
 const local = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 cv.addEventListener("pointerdown", e => {
+  if (touches.size >= 2) return;   // two fingers: that's a pinch, not a drag
   const [sx0, sy0] = local(e), [mx, my] = toWorld(sx0, sy0);
   let planet = focus;
   if (planet == null)
