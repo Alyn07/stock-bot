@@ -139,6 +139,31 @@ def stretch(bars: pd.DataFrame) -> dict:
             "day_change": round(float(c.iloc[-1] / c.iloc[-2] - 1), 4) if len(c) > 1 else 0.0}
 
 
+def market_context(all_bars: dict, benchmark: str) -> dict:
+    """What every buy decision should know about the whole market, worked out once per scan:
+    - risk_on: the benchmark (SPY for stocks, BTC for crypto) is above its 200-day average. Momentum
+      strategies crash in falling markets (Daniel & Moskowitz); this filter historically cut big drawdowns (Faber).
+    - momentum rank of every symbol: 6-month return skipping the last month (Jegadeesh & Titman), as a
+      percentile of everything scanned (1.0 = strongest).
+    - average dollar volume over 20 days (liquidity)."""
+    out = {"risk_on": None, "rank": {}, "dollar_vol": {}}
+    b = all_bars.get(benchmark)
+    if b is not None and len(b) >= 200:
+        c = b["close"].astype(float)
+        out["risk_on"] = bool(float(c.iloc[-1]) > float(c.tail(200).mean()))
+    moms = {}
+    for sym, df in all_bars.items():
+        c = df["close"].astype(float)
+        if len(c) >= 130:
+            moms[sym] = float(c.iloc[-22] / c.iloc[-127] - 1)
+        if "volume" in df and len(df) >= 20:
+            out["dollar_vol"][sym] = float((c.tail(20) * df["volume"].astype(float).tail(20)).mean())
+    order = sorted(moms, key=moms.get)
+    n = max(1, len(order) - 1)
+    out["rank"] = {s: i / n for i, s in enumerate(order)}
+    return out
+
+
 # ---------------------------------------------------------------- Time Machine
 def _first_hit(lows: np.ndarray, highs: np.ndarray, stop: float, target: float) -> np.ndarray:
     """Per path: 1 = target first, -1 = stop first, 0 = neither. Lows/highs: (paths, days).
@@ -233,6 +258,17 @@ def pre_trade_checks(*, qty: float, plan: dict, odds: dict | None, limits: dict,
         ok = plan["stretch_atr"] <= ms and plan["rsi"] <= mr and plan["day_change"] <= md
         add("Not chasing", ok, f"{plan['stretch_atr']:.1f}× daily range above its 10-day average (max {ms:g}), "
                                f"RSI {plan['rsi']:.0f} (max {mr:g}), today {plan['day_change']:+.1%} (max {md:+.0%})")
+    if plan.get("risk_on") is not None and limits.get("require_market_uptrend", True):
+        bench = limits.get("benchmark_name", "the S&P 500")
+        add("Market trend", plan["risk_on"], f"{bench} {'above' if plan['risk_on'] else 'below'} its 200-day average"
+            + ("" if plan["risk_on"] else ": no new buys in a falling market"))
+    if plan.get("mom_rank") is not None:
+        need = float(limits.get("min_momentum_rank", 0.6))
+        add("Momentum rank", plan["mom_rank"] >= need - 1e-9,
+            f"stronger than {plan['mom_rank']:.0%} of the market over 6 months (need {need:.0%})")
+    if plan.get("dollar_vol") is not None and float(limits.get("min_dollar_volume", 0)) > 0:
+        need = float(limits["min_dollar_volume"])
+        add("Liquidity", plan["dollar_vol"] >= need, f"${plan['dollar_vol'] / 1e6:,.0f}M traded a day (need ${need / 1e6:,.0f}M)")
     if check_window:
         add("Entry window", in_entry_window(now), "9:45 AM – 3:45 PM ET")
     if odds and odds.get("replays"):

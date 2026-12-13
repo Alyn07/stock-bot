@@ -2629,6 +2629,17 @@ $("list").addEventListener("toggle", e => {
     else h += cg.trades.slice(0, 25).map(t => row(esc(t.ticker), `${esc(t.member)}${t.owner ? " (" + esc(t.owner) + ")" : ""} · traded ${esc(t.date || "?")} · filed ${esc(t.filed || "")}`,
         `<span class="${t.type === "purchase" ? "up" : "down"}">${esc(t.type)}</span>`, esc(t.amount || ""), "sub", t.ticker)).join("")
       + `<div class="hint">Public STOCK Act filings, posted days or weeks after the trade. Not inside information, not advice.</div>`;
+    const bt = d.backtest;
+    if (bt) {
+      const r = bt.result, pc = v => v == null ? "—" : `<span class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : ""}${(+v).toFixed(1)}%</span>`;
+      h += `<div class="sect">Backtest: the bot's rules on past prices</div>`;
+      if (r) {
+        h += row("Bot", `${esc(r.trades)} trades · ${r.win_rate_pct ?? "—"}% winners · profit factor ${r.profit_factor ?? "—"}`, pc(r.total_return_pct), `worst drop ${(+r.max_drawdown_pct).toFixed(1)}%`, "")
+          + row("Just holding SPY", "same days", pc(r.spy_return_pct), r.spy_max_drawdown_pct != null ? `worst drop ${(+r.spy_max_drawdown_pct).toFixed(1)}%` : "", "")
+          + `<div class="hint">${esc(r.symbols)} symbols · ${esc(r.days)} trading days · ${esc(r.source)} · ${esc(when(r.finished))}. Past results don't predict the future.</div>`;
+      } else h += `<div class="empty">No backtest yet.</div>`;
+      h += `<button class="sbtn" id="btRun" style="width:100%;margin:10px 0 0;border:0"${bt.running ? " disabled" : ""}>${bt.running ? "Backtest running… (a few minutes)" : "Run a backtest (about 5 minutes)"}</button>`;
+    }
     h += `<div class="sect">What the bot checks before every buy</div><ul class="notes">
       <li class="ok">✓ <b>Chart scanner:</b> a named setup (20-day high breakout, bull flag, oversold bounce) or a trend turn, plus a research score</li>
       <li class="ok">✓ <b>Exit plan first:</b> stop under the pattern, target ${esc(pb.reward_risk ?? 1.5)}× the risk, out within a set number of days; the stop moves to the buy price once the trade is up 1× its risk</li>
@@ -2636,12 +2647,19 @@ $("list").addEventListener("toggle", e => {
       <li class="ok">✓ <b>Buy low:</b> prefers dips in uptrends, and never chases a stock that already ran (too far above its average, overheated, or up 5%+ today)</li>
       <li class="ok">✓ <b>Sell high:</b> once a trade is up, the stop follows the price up; at the target it keeps riding and sells on the first dip</li>
       <li class="ok">✓ <b>AI second opinion:</b> ${data.ai && data.ai.enabled ? `${esc(data.ai.models.join(" + "))} review every buy (${esc(data.ai.mode)} mode · ${esc(data.ai.calls_today)} of ${esc(data.ai.max_calls)} reviews today)` : "add ANTHROPIC_API_KEY (Claude) and/or XAI_API_KEY (Grok) on Render to have them review every buy"}</li>
+      <li class="ok">✓ <b>Market trend:</b> no new buys while ${DESK === "crypto" ? "Bitcoin" : "the S&P 500"} is below its 200-day average (momentum strategies crash in falling markets)</li>
+      <li class="ok">✓ <b>Momentum rank:</b> only ${DESK === "crypto" ? "coins" : "stocks"} stronger than most of the market over 6 months, the most-studied edge in stock picking</li>
+      <li class="ok">✓ <b>Liquidity:</b> only stocks that trade at least $20M a day</li>
       <li class="ok">✓ <b>Budget:</b> shares = most you're willing to lose ÷ risk per share</li>
       <li class="ok">✓ <b>Risk check:</b> max loss per trade, daily loss limit, trades per day, reward to risk, entry window (not the first or last 15 minutes)</li>
       <li class="ok">✓ <b>News and Congress trades</b> on every stock you tap</li></ul>
       <div class="hint">Simulations use the past and can't see the future. Not financial advice: most people who trade often lose money.</div>`;
     return h;
   }
+  $("list").addEventListener("click", async e => {
+    if (!e.target.closest("#btRun")) return;
+    const r = await sendJSON("/api/backtest", {}); toast(r && r.message || ""); refresh();
+  });
   $("list").addEventListener("click", async e => {
     if (!e.target.closest("#apSw")) return;
     const on = !(data.playbook || {}).approve_mode;

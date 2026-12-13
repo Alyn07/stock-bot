@@ -80,12 +80,16 @@ def scanner_bot(bot_id, symbols, cfg: Config, out_q: mp.Queue,
     cycles = 0
     quiet: dict[str, float] = {}
     every = [sym for _, lst in groups for sym in lst]
+    bench = "BTC/USD" if getattr(cfg, "desk", "stocks") == "crypto" else "SPY"   # for the market trend
+    fetch = every + ([bench] if bench not in every else [])
     log.info("tracking %d symbols: %s ...", len(every), ", ".join(every[:5]))
 
     while not stop.is_set():
         t0 = time.time()
         try:
-            all_bars = data.get_bars(every)
+            all_bars = data.get_bars(fetch)
+            from .playbook import market_context
+            market = market_context(all_bars, bench)
         except Exception as e:  # keep the bot alive through API hiccups
             log.exception("scan failed: %s", e)
             for b, _ in groups:
@@ -104,7 +108,7 @@ def scanner_bot(bot_id, symbols, cfg: Config, out_q: mp.Queue,
                 for sym, b in bars.items():
                     if time.time() - quiet.get(sym, 0) < 1800:
                         continue   # gave a buy idea for this stock in the last 30 minutes
-                    sig = evaluate(sym, b, cfg.strategy, peer, cfg.playbook)
+                    sig = evaluate(sym, b, cfg.strategy, peer, cfg.playbook, market)
                     if sig:
                         if sig.action == "buy":
                             quiet[sym] = time.time()
@@ -262,6 +266,37 @@ class ExecutionBot:
             return None
         t = schwab_tokens(self.cfg)
         return {"configured": t.configured, **t.status(), "connect_url": "/schwab/connect"}
+
+    # ---- backtest from the phone: a separate low-priority process, one at a time
+    _bt_proc = None
+
+    def backtest_status(self) -> dict:
+        f = self.cfg.root / "state" / "backtest.json"
+        try:
+            res = json.loads(f.read_text())
+        except Exception:
+            res = None
+        running = self._bt_proc is not None and self._bt_proc.poll() is None
+        return {"running": running, "result": res}
+
+    def start_backtest(self) -> str:
+        import os
+        import subprocess
+        import sys
+        if self._bt_proc is not None and self._bt_proc.poll() is None:
+            return "A backtest is already running."
+        try:   # leave room in the plan's memory for the live bot
+            used = int(Path("/sys/fs/cgroup/memory.current").read_text()) / 2 ** 20
+            if used > 360:
+                return f"Not enough free memory right now ({used:.0f} MB in use). Try again later."
+        except Exception:
+            pass
+        (self.cfg.root / "state").mkdir(exist_ok=True)
+        self._bt_proc = subprocess.Popen([sys.executable, "-m", "bot.backtest", "--symbols", "120", "--days", "500"],
+                                         cwd=str(self.cfg.root), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                         preexec_fn=lambda: os.nice(15))
+        log.info("backtest started from phone")
+        return "Backtest started: 120 stocks, about 2 years. It takes a few minutes; results appear here."
 
     def notice(self, text: str) -> None:
         log.info(text)
@@ -502,6 +537,7 @@ class ExecutionBot:
                              "blocked": list(self.blocked)[:12],
                              "plans": self.plans},
                 "congress": self.congress.snapshot() if self.congress else None,
+                "backtest": self.backtest_status() if self.desk == "stocks" else None,
             }
 
     def broker_info(self) -> dict:

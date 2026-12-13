@@ -45,6 +45,24 @@ rebuilt into this bot (it holds stocks for days, on daily bars):
 All the settings are in `config.yaml` under `playbook:`. Not financial advice: the replays use the past and
 can't see the future, and most people who trade often lose money.
 
+### Research-backed rules and the backtester
+
+From studying other bots (Freqtrade, Jesse, Lumibot, QuantConnect LEAN) and the research they lean on:
+
+- **Market trend** (Faber; Daniel & Moskowitz): no new buys while SPY (or Bitcoin, for crypto) is below its
+  200-day average. Momentum strategies tend to crash in falling markets.
+- **Momentum rank** (Jegadeesh & Titman): buys only stocks stronger than 60% of the market over 6 months,
+  skipping the latest month. The most-studied edge in stock picking.
+- **Liquidity**: at least $20M traded a day, so orders fill near the quoted price.
+- **More symbols**: Nasdaq-100 leaders outside the S&P 500 (ASML, ARM, MELI, PDD, AZN, TRI, MSTR) and major
+  ETFs (SPY, QQQ, IWM, DIA, SMH, sector funds, gold, long bonds).
+- **Backtester**: `python -m bot.backtest` (or **Plan tab → Run a backtest** on the phone) replays the bot's
+  exact rules over about 2 years of daily prices for 120 stocks, never looking past each day, with slippage,
+  and compares the result with simply holding SPY.
+
+Honest limits: nobody can know ahead of time which stocks will be very profitable. These rules tilt the odds
+using decades of evidence, but backtests overstate live results, so paper-trade first.
+
 ### The crypto galaxy
 
 A second desk trades coins 24/7 through Alpaca, with its own galaxy on the phone (tap **₿ Crypto** at the top,

@@ -29,6 +29,30 @@ SECTOR_ETF = {
 }
 
 
+# Beyond the S&P 500: Nasdaq-100 leaders that aren't in it, and the big index and sector ETFs.
+EXTRAS = {
+    "ASML": ("ASML Holding (ADR)", "Information Technology", "Semiconductor equipment"),
+    "ARM": ("Arm Holdings (ADR)", "Information Technology", "Chip designs"),
+    "TRI": ("Thomson Reuters", "Industrials", "Information services"),
+    "MSTR": ("Strategy Inc", "Information Technology", "Software and bitcoin holdings"),
+    "MELI": ("MercadoLibre", "Consumer Discretionary", "E-commerce and payments"),
+    "PDD": ("PDD Holdings (ADR)", "Consumer Discretionary", "E-commerce"),
+    "AZN": ("AstraZeneca (ADR)", "Health Care", "Pharmaceuticals"),
+    "SPY": ("SPDR S&P 500 ETF", "ETF", "The 500 largest US companies"),
+    "QQQ": ("Invesco QQQ (Nasdaq-100)", "ETF", "The 100 largest Nasdaq companies"),
+    "IWM": ("iShares Russell 2000", "ETF", "US small companies"),
+    "DIA": ("SPDR Dow Jones Industrial", "ETF", "The 30 Dow stocks"),
+    "SMH": ("VanEck Semiconductor ETF", "ETF", "Chip makers"),
+    "XLK": ("Technology Select Sector SPDR", "ETF", "S&P 500 technology"),
+    "XLF": ("Financial Select Sector SPDR", "ETF", "S&P 500 financials"),
+    "XLE": ("Energy Select Sector SPDR", "ETF", "S&P 500 energy"),
+    "XLV": ("Health Care Select Sector SPDR", "ETF", "S&P 500 health care"),
+    "XLI": ("Industrial Select Sector SPDR", "ETF", "S&P 500 industrials"),
+    "GLD": ("SPDR Gold Shares", "ETF", "Gold"),
+    "TLT": ("iShares 20+ Year Treasury Bond", "ETF", "Long-term US government bonds"),
+}
+
+
 def load_profiles(path: Path) -> dict[str, dict]:
     """Company facts for each stock, from the same CSV (name, sector, headquarters, ...)."""
     out: dict[str, dict] = {}
@@ -41,4 +65,6 @@ def load_profiles(path: Path) -> dict[str, dict]:
                         "hq": g("Headquarters Location"), "added": g("Date added"), "founded": g("Founded"),
                         "cik": g("CIK"), "etfs": (["SPY", "IVV", "VOO"] + ([SECTOR_ETF[sector]] if sector in SECTOR_ETF else []))
                         if g("Security") else []}
+    for sym, (name, sector, what) in EXTRAS.items():
+        out.setdefault(sym, {"name": name, "sector": sector, "industry": what, "etfs": []})
     return out
