@@ -269,7 +269,7 @@ function planetPos(i) {
   const p = PLANET[i], a = p.phase + clock * p.speed * .1;
   return [SX + Math.cos(a) * RX * p.orbit, SY + Math.sin(a) * RY * p.orbit, a];
 }
-const ringR = (i, k) => PLANET[i].r + 7 + k * 6;
+const ringR = (i, k) => PLANET[i].r + 8 + k * 7;
 const RT = .45;   // ring tilt
 
 function drawPlanet(i, x, y) {
@@ -301,14 +301,19 @@ function drawRings(i, x, y, back) {
 function drawMoons(i, back) {
   for (const s of stocks) {
     if (s.bot !== i || s.back !== back) continue;
-    const held = !!ex.pos[s.sym], depth = back ? .55 : 1;
-    if (held) { cx.fillStyle = `rgba(191,233,255,${.22 * depth})`; cx.beginPath(); cx.arc(s.x, s.y, 4.5 * s.sz, 0, Math.PI * 2); cx.fill(); }
+    const held = !!ex.pos[s.sym], depth = back ? .7 : 1;
+    if (held) { cx.fillStyle = `rgba(191,233,255,${.22 * depth})`; cx.beginPath(); cx.arc(s.x, s.y, 6.5 * s.sz, 0, Math.PI * 2); cx.fill(); }
     if (s.heat > .02) {
       cx.fillStyle = `rgba(${RGB[s.col]},${s.heat * .4})`;
       cx.beginPath(); cx.arc(s.x, s.y, 3 + s.heat * 9, 0, Math.PI * 2); cx.fill();
       cx.fillStyle = `rgb(${RGB[s.col]})`; s.heat *= still ? .9 : .965;
-    } else cx.fillStyle = held ? `rgba(191,233,255,${depth})` : `rgba(205,215,232,${.75 * depth})`;
-    cx.beginPath(); cx.arc(s.x, s.y, (held ? 1.9 : 1.35) * s.sz, 0, Math.PI * 2); cx.fill();
+    } else {
+      // soft glow around every moon
+      cx.fillStyle = held ? `rgba(191,233,255,${.18 * depth})` : `rgba(235,242,255,${.14 * depth})`;
+      cx.beginPath(); cx.arc(s.x, s.y, 4.6 * s.sz, 0, Math.PI * 2); cx.fill();
+      cx.fillStyle = held ? `rgba(205,240,255,${depth})` : `rgba(240,245,255,${.97 * depth})`;
+    }
+    cx.beginPath(); cx.arc(s.x, s.y, (held ? 2.9 : 2.3) * s.sz, 0, Math.PI * 2); cx.fill();
   }
 }
 function drawSun(now) {
@@ -369,7 +374,7 @@ function frame(now) {
     const [px, py] = pp[s.bot], rr = ringR(s.bot, s.ring);
     const a = s.ma + clock * (1.1 - s.ring * .25);
     s.x = px + Math.cos(a) * rr; s.y = py + Math.sin(a) * rr * RT;
-    s.back = Math.sin(a) < 0; s.sz = s.back ? .8 : 1.1;
+    s.back = Math.sin(a) < 0; s.sz = s.back ? .85 : 1.1;
   }
   // back-to-front: planets behind the sun first
   const order = PLANET.map((_, i) => i).filter(usedOf).sort((a, b) => pp[a][1] - pp[b][1]);
