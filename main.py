@@ -184,9 +184,9 @@ def main() -> None:
                     crypto.switch(ccfg, cbroker)
             crypto.shards = cshards
             cq = ctx.Queue()
-            procs += [ctx.Process(target=scanner_bot, args=(i, s_, ccfg, cq, stop, args.cycles), daemon=True)
-                      for i, s_ in enumerate(cshards) if s_]
-            n_c = sum(1 for s_ in cshards if s_)
+            ids = [i for i, s_ in enumerate(cshards) if s_]   # all coin families share one process (saves memory)
+            procs.append(ctx.Process(target=scanner_bot, args=(ids, [cshards[i] for i in ids], ccfg, cq, stop, args.cycles), daemon=True))
+            n_c = len(ids)
             cthread = threading.Thread(target=crypto.run, args=(cq, n_c, stop), daemon=True, name="crypto-desk")
         for p in procs:
             p.start()

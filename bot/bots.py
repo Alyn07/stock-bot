@@ -69,46 +69,60 @@ def make_broker(cfg: Config):
 
 
 # --------------------------------------------------------------------------- #
-def scanner_bot(bot_id: int, symbols: list[str], cfg: Config, out_q: mp.Queue,
+def scanner_bot(bot_id, symbols, cfg: Config, out_q: mp.Queue,
                 stop: mp.Event, max_cycles: int | None = None) -> None:
-    logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [scanner-{bot_id}] %(message)s")
-    data = make_data(cfg, bot_id)
+    """One scanner bot, or several sharing one process (bot_id and symbols as lists): the crypto desk's
+    five small bots run together, which saves memory on a small cloud plan."""
+    groups = list(zip(bot_id, symbols)) if isinstance(bot_id, list) else [(bot_id, symbols)]
+    name = ",".join(str(b) for b, _ in groups)
+    logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [scanner-{name}] %(message)s")
+    data = make_data(cfg, groups[0][0])
     cycles = 0
     quiet: dict[str, float] = {}
-    log.info("tracking %d stocks: %s ...", len(symbols), ", ".join(symbols[:5]))
+    every = [sym for _, lst in groups for sym in lst]
+    log.info("tracking %d symbols: %s ...", len(every), ", ".join(every[:5]))
 
     while not stop.is_set():
         t0 = time.time()
         try:
-            bars = data.get_bars(symbols)
-            prices = {sym: float(b["close"].iloc[-1]) for sym, b in bars.items() if len(b)}
-            out_q.put(("prices", bot_id, prices))
-            # Research context: how the typical stock this bot watches has done lately.
-            moms = sorted(momentum(b["close"]) for b in bars.values() if len(b) > 21)
-            peer = moms[len(moms) // 2] if moms else 0.0
-            out_q.put(("stats", bot_id, {sym: stock_stats(b, cfg.strategy, peer) for sym, b in bars.items()}))
-            n_sig = 0
-            for sym, b in bars.items():
-                if time.time() - quiet.get(sym, 0) < 1800:
-                    continue   # gave a buy idea for this stock in the last 30 minutes
-                sig = evaluate(sym, b, cfg.strategy, peer, cfg.playbook)
-                if sig:
-                    if sig.action == "buy":
-                        quiet[sym] = time.time()
-                    sig.bot_id = bot_id
-                    out_q.put(("signal", bot_id, sig))
-                    n_sig += 1
-            out_q.put(("heartbeat", bot_id, {"tracked": len(symbols), "got_data": len(bars),
-                                             "signals": n_sig, "secs": round(time.time() - t0, 2)}))
+            all_bars = data.get_bars(every)
         except Exception as e:  # keep the bot alive through API hiccups
             log.exception("scan failed: %s", e)
-            out_q.put(("error", bot_id, str(e)))
+            for b, _ in groups:
+                out_q.put(("error", b, str(e)))
+            all_bars = None
+        for bid, syms in groups if all_bars is not None else []:
+            try:
+                bars = {k: all_bars[k] for k in syms if k in all_bars}
+                prices = {sym: float(b["close"].iloc[-1]) for sym, b in bars.items() if len(b)}
+                out_q.put(("prices", bid, prices))
+                # Research context: how the typical stock this bot watches has done lately.
+                moms = sorted(momentum(b["close"]) for b in bars.values() if len(b) > 21)
+                peer = moms[len(moms) // 2] if moms else 0.0
+                out_q.put(("stats", bid, {sym: stock_stats(b, cfg.strategy, peer) for sym, b in bars.items()}))
+                n_sig = 0
+                for sym, b in bars.items():
+                    if time.time() - quiet.get(sym, 0) < 1800:
+                        continue   # gave a buy idea for this stock in the last 30 minutes
+                    sig = evaluate(sym, b, cfg.strategy, peer, cfg.playbook)
+                    if sig:
+                        if sig.action == "buy":
+                            quiet[sym] = time.time()
+                        sig.bot_id = bid
+                        out_q.put(("signal", bid, sig))
+                        n_sig += 1
+                out_q.put(("heartbeat", bid, {"tracked": len(syms), "got_data": len(bars),
+                                              "signals": n_sig, "secs": round(time.time() - t0, 2)}))
+            except Exception as e:
+                log.exception("scan failed: %s", e)
+                out_q.put(("error", bid, str(e)))
 
         cycles += 1
         if max_cycles and cycles >= max_cycles:
             break
         stop.wait(max(0.0, cfg.scan_interval_seconds - (time.time() - t0)))
-    out_q.put(("done", bot_id, None))
+    for b, _ in groups:
+        out_q.put(("done", b, None))
 
 
 # --------------------------------------------------------------------------- #
