@@ -188,8 +188,11 @@ def main() -> None:
                 executor.news = NewsFeed(cfg.api_key, cfg.secret_key)
             except Exception as e:
                 log.warning("news unavailable: %s", e)
-        procs = [ctx.Process(target=scanner_bot, args=(i, s_, cfg, q, stop, args.cycles), daemon=True)
-                 for i, s_ in enumerate(shards)]
+        # the scanner bots share a few processes (each process costs ~25 MB; a 512 MB plan has no room for 13)
+        n_proc = max(1, min(len(shards), int(os.getenv("SCANNER_PROCESSES") or cfg.dashboard.get("scanner_processes") or 2)))
+        groups = [list(range(len(shards)))[k::n_proc] for k in range(n_proc)]
+        procs = [ctx.Process(target=scanner_bot, args=(g, [shards[i] for i in g], cfg, q, stop, args.cycles), daemon=True)
+                 for g in groups if g]
         cthread = None
         if crypto and ccfg:
             if crypto.cfg is not ccfg:
