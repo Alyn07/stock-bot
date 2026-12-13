@@ -61,7 +61,7 @@ a dashboard page where you can see what it's doing and control it.
    Log in with username `bot` and your password.
 5. Tap **Share → Add to Home Screen**. It now opens full-screen like an app.
 
-The dashboard is drawn as a solar system: the sun is the trading bot, each planet is a scanner bot, and each stock is a moon circling the planet whose bot watches it. A moon flashes green (buy) or red (sell) and sends a comet to the sun when it signals. Stocks you own glow blue, and you can tap any moon to see which stock it is. Double-tap a planet to zoom in on just that bot and its stocks; double-tap again or tap ‹ All planets to zoom out. Below it shows account value with a chart, today's change, open positions with profit/loss,
+The dashboard is drawn as a solar system: the sun is the trading bot, each planet is a scanner bot, and each stock is a moon circling the planet whose bot watches it. A moon flashes green (buy) or red (sell) and sends a comet to the sun when it signals. Stocks you own glow blue, and you can tap any moon to see which stock it is. Planets are real 3D spheres that spin on tilted axes, lit by the sun (Earth has oceans, clouds and city lights; Saturn has rings). Double-tap a planet to zoom in on just that bot and its stocks; double-tap again or tap ‹ All planets to zoom out. Below it shows account value with a chart, today's change, open positions with profit/loss,
 recent trades, and the health of each scanner bot. It refreshes every 5 seconds. Buttons:
 
 * **Pause buying**: no new buys. Stop-losses and take-profits keep running.

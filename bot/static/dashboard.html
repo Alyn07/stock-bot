@@ -341,7 +341,7 @@ function layout() {
   const limb = sg.createRadialGradient(sr, sr, sr * .55, sr, sr, sr);
   limb.addColorStop(0, "rgba(160,50,0,0)"); limb.addColorStop(1, "rgba(160,50,0,.45)");
   sg.fillStyle = limb; sg.fillRect(0, 0, sr * 2, sr * 2);
-  textures = PLANET.map((p, i) => planetTexture(p, 100 + i)); texHD = [];
+  textures = []; texHD = [];   // planets are drawn as 3D spheres now (see "3D planets")
   if (!moonSprites) makeMoonSprites();
   moonCache = new Map(); atlas = null;
   nebulae = [["50,140,170", 0], ["190,110,60", 2]].map(([col]) => {   // soft clouds, drawn small and stretched
@@ -425,40 +425,335 @@ function planetPos(i) {
   return [SX + Math.cos(a) * RX * p.orbit * k, SY + Math.sin(a) * RY * p.orbit * k, a];
 }
 let zeG = 0;   // how far the camera has flown in (0..1)
-const SPREAD = 1.5;   // zoomed in, rings sit this much further apart
-const ringR = (i, k, z = i === focus ? zeG : 0) => PLANET[i].r + (7 + k * 5.5) * (1 + SPREAD * z);
+const SPREAD = 1.1, PS = z => 1.35 + 1.25 * z;   // planet size: overview -> zoomed in   // zoomed in, rings sit this much further apart
+const ringR = (i, k, z = i === focus ? zeG : 0) => PLANET[i].r * PS(z) * (PLANET[i].band ? 1 + 1.35 * z : 1) + (7 + k * 5.5) * (1 + SPREAD * z);
 const RT = .45;   // ring tilt
 
-function drawPlanet(i, x, y) {
-  const p = PLANET[i], R = p.r, tex = cam.k > 1.3 ? (texHD[i] ||= planetTexture(p, 100 + i, Math.min(cam.k * 1.2, 8))) : textures[i];
-  // spinning surface
-  cx.save(); cx.beginPath(); cx.arc(x, y, R, 0, Math.PI * 2); cx.clip();
-  const span = R * 2, off = ((clock * p.spin * 4 + plOff[i]) % span + span) % span;   // texture is two planets wide
-  cx.drawImage(tex, x - R - off, y - R, R * 4, R * 2);
-  // light from the sun, darkness on the far side
-  const dx = SX - x, dy = SY - y, d = Math.hypot(dx, dy) || 1, lx = x + dx / d * R * .55, ly = y + dy / d * R * .55;
-  const shade = cx.createRadialGradient(lx, ly, R * .1, lx, ly, R * 2.1);
-  shade.addColorStop(0, "rgba(255,250,235,.28)"); shade.addColorStop(.45, "rgba(0,0,0,0)"); shade.addColorStop(.8, "rgba(0,0,8,.72)"); shade.addColorStop(1, "rgba(0,0,8,.9)");
-  cx.fillStyle = shade; cx.fillRect(x - R, y - R, R * 2, R * 2);
-  const hx0 = x + dx / d * R * .45, hy0 = y + dy / d * R * .45 - R * .15, spec = cx.createRadialGradient(hx0, hy0, 0, hx0, hy0, R * .45);
-  spec.addColorStop(0, "rgba(255,255,255,.22)"); spec.addColorStop(1, "rgba(255,255,255,0)");
-  cx.fillStyle = spec; cx.fillRect(x - R, y - R, R * 2, R * 2);
-  cx.restore();
-  const sa = Math.atan2(dy, dx);   // sunlit rim
-  cx.strokeStyle = "rgba(255,238,210,.45)"; cx.lineWidth = .9;
-  cx.beginPath(); cx.arc(x, y, R - .3, sa - 1.1, sa + 1.1); cx.stroke();
-  if (p.atmo) {  // thin glowing atmosphere
-    const at = cx.createRadialGradient(x, y, R * .85, x, y, R * 1.45);
-    at.addColorStop(0, rgb(p.atmo, .45)); at.addColorStop(1, rgb(p.atmo, 0));
-    cx.fillStyle = at; cx.beginPath(); cx.arc(x, y, R * 1.45, 0, Math.PI * 2); cx.fill();
+// ---------------- 3D planets ----------------
+// Every planet is a real sphere. Each pixel knows which latitude and longitude of the planet it shows
+// (worked out once per size), so spinning is just sliding the longitude. Surfaces are made from 3D
+// noise sampled on the sphere, so they wrap with no seams. Each frame every pixel is lit by the sun:
+// bumpy craters and mountains, oceans that catch the light, drifting clouds, city lights on Earth's
+// night side, darker edges on the gas giants, a thin glowing atmosphere, and Saturn's ring shadow.
+const LOOKS = ["mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune"];
+const INCL = .3;   // every axis leans this far toward us, so we see a little of each north pole
+const LOOKCFG = {   // axial tilt (radians), night glow, soft terminator, edge darkening, air colour and strength, bump strength
+  mercury: {tilt: .03,  amb: .025, soft: 0,   limb: .15, air: null,            airK: 0,   bump: 1.2},
+  venus:   {tilt: -.05, amb: .03,  soft: .18, limb: .35, air: [255, 222, 165], airK: .7,  bump: 0},
+  earth:   {tilt: .41,  amb: .02,  soft: .07, limb: .08, air: [95, 155, 255],  airK: 1.1, bump: .9},
+  mars:    {tilt: -.44, amb: .025, soft: .04, limb: .12, air: [235, 160, 120], airK: .35, bump: 1},
+  jupiter: {tilt: .05,  amb: .025, soft: .06, limb: .5,  air: [235, 215, 185], airK: .25, bump: 0},
+  saturn:  {tilt: .47,  amb: .025, soft: .06, limb: .5,  air: [240, 225, 185], airK: .2,  bump: 0},
+  uranus:  {tilt: 1.71, amb: .03,  soft: .1,  limb: .55, air: [175, 238, 248], airK: .55, bump: 0},
+  neptune: {tilt: -.49, amb: .03,  soft: .1,  limb: .5,  air: [115, 155, 255], airK: .6,  bump: 0},
+};
+
+// value noise in 3D
+const NP = new Uint8Array(512), NV = new Float32Array(256);
+{ const r = rng(77); for (let i = 0; i < 256; i++) { NP[i] = i; NV[i] = r(); }
+  for (let i = 255; i > 0; i--) { const j = (r() * (i + 1)) | 0, t = NP[i]; NP[i] = NP[j]; NP[j] = t; }
+  for (let i = 0; i < 256; i++) NP[i + 256] = NP[i]; }
+function noise3(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const X = xi & 255, Y = yi & 255, Z = zi & 255, P = NP, V = NV;
+  const a = P[X] + Y, aa = P[a] + Z, ab = P[a + 1] + Z, b = P[X + 1] + Y, ba = P[b] + Z, bb = P[b + 1] + Z;
+  const x1 = V[P[aa]] + (V[P[ba]] - V[P[aa]]) * u, x2 = V[P[ab]] + (V[P[bb]] - V[P[ab]]) * u;
+  const x3 = V[P[aa + 1]] + (V[P[ba + 1]] - V[P[aa + 1]]) * u, x4 = V[P[ab + 1]] + (V[P[bb + 1]] - V[P[ab + 1]]) * u;
+  const y1 = x1 + (x2 - x1) * v, y2 = x3 + (x4 - x3) * v;
+  return y1 + (y2 - y1) * w;
+}
+function fbm(x, y, z, oct) {
+  let s = 0, a = .5, n = 0;
+  for (let o = 0; o < oct; o++) { s += a * noise3(x, y, z); n += a; a *= .5; x = x * 2.03 + 17.1; y = y * 2.03 + 3.7; z = z * 2.03 + 9.2; }
+  return s / n;
+}
+// craters: a bowl with a raised rim around random points
+function crater(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), P = NP, V = NV; let h = 0;
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+    const cx_ = xi + dx, cy_ = yi + dy, cz_ = zi + dz, hs = P[P[P[cx_ & 255] + (cy_ & 255)] + (cz_ & 255)];
+    if (V[hs] > .6) continue;
+    const rad = .12 + .4 * V[P[hs + 4]] ** 2;
+    const ex = x - cx_ - V[P[hs + 1]], ey = y - cy_ - V[P[hs + 2]], ez = z - cz_ - V[P[hs + 3]];
+    const d2 = (ex * ex + ey * ey + ez * ez) / (rad * rad);
+    if (d2 > 2.4) continue;
+    const d = Math.sqrt(d2);
+    h += (d < 1 ? -.75 * (1 - d2) : 0) + Math.exp(-(((d - 1) / .2) ** 2)) * .35;
+  }
+  return h;
+}
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mixc = (c, d, t, o) => { o[0] = c[0] + (d[0] - c[0]) * t; o[1] = c[1] + (d[1] - c[1]) * t; o[2] = c[2] + (d[2] - c[2]) * t; return o; };
+const wrapA = a => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+// Saturn's rings, as seen edge to edge (distance in planet radii): faint C ring, bright B ring, the Cassini gap, the A ring with the Encke gap
+function ringOp(r) {
+  if (r < 1.24 || r > 2.27) return 0;
+  const fine = .82 + .18 * Math.sin(r * 233) * Math.sin(r * 97);
+  if (r < 1.53) return (.12 + .14 * (r - 1.24) / .29) * fine;
+  if (r < 1.95) return (.7 + .22 * Math.sin((r - 1.53) * 9)) * fine;
+  if (r < 2.03) return .06;
+  if (r > 2.205 && r < 2.225) return .05;
+  return .55 * fine;
+}
+
+// One texel of each planet's surface. x,y,z is the point on the unit sphere (y = north).
+const C = {
+  ocean: [8, 30, 74], shallow: [28, 96, 148], forest: [30, 72, 32], grass: [92, 118, 58], desert: [206, 176, 126], tundra: [124, 118, 98],
+  rock: [118, 102, 88], snow: [242, 244, 248],
+};
+function texel(look, x, y, z, lat, lon, o, tmp) {
+  o.h = 0; o.sea = 0; o.light = 0; o.cloud = 0;
+  const al = Math.abs(lat), c = o.c;
+  if (look === "earth") {
+    const e = fbm(x * 1.6 + 3, y * 1.6, z * 1.6, 7), SEA = .52;
+    const ice = al + (fbm(x * 6, y * 6, z * 6, 3) - .5) * .35 > 1.22;
+    if (e < SEA) {
+      mixc(C.shallow, C.ocean, sstep(0, .09, SEA - e), c); o.sea = 1;
+    } else {
+      const hgt = (e - SEA) / (1 - SEA), m = fbm(x * 3 + 11, y * 3, z * 3, 5);
+      mixc(C.forest, C.grass, sstep(.38, .62, m), c);
+      const dry = Math.exp(-(((al - .4) / .2) ** 2)) * (1.3 - m * 1.4) + (hgt < .08 ? -.2 : 0);
+      if (dry > .25) mixc(c, C.desert, sstep(.25, .55, dry), c);
+      if (al > .95) mixc(c, C.tundra, sstep(.95, 1.15, al), c);
+      if (hgt > .4) mixc(c, C.rock, sstep(.4, .62, hgt), c);
+      if (hgt > .62 - (al > .7 ? .2 : 0)) mixc(c, C.snow, sstep(.62, .78, hgt + (al > .7 ? .2 : 0)), c);
+      const g = .86 + .28 * fbm(x * 18, y * 18, z * 18, 3); c[0] *= g; c[1] *= g; c[2] *= g;
+      o.h = hgt * .016 + (fbm(x * 22, y * 22, z * 22, 3) - .5) * .004;
+      if (al < 1.1 && dry < .55) { const cty = fbm(x * 26 + 5, y * 26, z * 26, 3); if (cty > .56) o.light = Math.min(255, (cty - .56) * 1500 * (1 - hgt)); }
+    }
+    if (ice) { mixc(c, C.snow, .92, c); o.sea = 0; o.light = 0; }
+    const q = fbm(x * 2.2 + 30, y * 2.2, z * 2.2, 4);
+    const cl = fbm(x * 4 + q * 2.4, y * 4.6 + q * 2.4, z * 4 + q * 2.4, 6) + .1 * Math.cos(lat * 6) - (al < .3 ? .04 : 0);
+    o.cloud = sstep(.5, .7, cl) * 235;
+  } else if (look === "mercury" || look === "mars") {
+    const mars = look === "mars";
+    const cr = crater(x * 5, y * 5, z * 5) + .5 * crater(x * 11 + 7, y * 11, z * 11) + .25 * crater(x * 24 + 3, y * 24, z * 24);
+    const e = fbm(x * 2.2, y * 2.2, z * 2.2, 6), alb = fbm(x * 1.4 + 9, y * 1.4, z * 1.4, 5);
+    if (mars) {
+      mixc([196, 104, 60], [112, 62, 40], sstep(.5, .66, alb), c);
+      mixc(c, [222, 150, 98], sstep(.5, .3, alb) * .6, c);
+      const canyon = Math.abs(lat + .14 + Math.sin(lon * 3) * .03) < .025 && lon > -1.4 && lon < .2;   // a long canyon near the equator
+      o.h = (e - .5) * .025 + cr * (canyon ? 0 : .007) - (canyon ? .012 : 0);
+      if (canyon) mixc(c, [95, 50, 32], .7, c);
+      if (al + (fbm(x * 7, y * 7, z * 7, 3) - .5) * .3 > 1.3) { mixc(c, [244, 238, 232], .95, c); }
+      const g = .9 + .2 * e; c[0] *= g; c[1] *= g; c[2] *= g;
+    } else {
+      const g = .72 + .6 * alb + cr * .1; c[0] = 142 * g; c[1] = 133 * g; c[2] = 124 * g;
+      o.h = cr * .016 + (e - .5) * .01;
+    }
+  } else if (look === "venus") {
+    const q = fbm(x * 1.8, y * 1.8, z * 1.8, 4);
+    const v = fbm(x * 2 + q * 1.8, y * 6 + q, z * 2 + q * 1.8, 6) + Math.abs(lat) * .08;
+    mixc([206, 168, 108], [250, 236, 196], sstep(.32, .72, v), c);
+  } else if (look === "jupiter" || look === "saturn") {
+    const sat = look === "saturn";
+    const q = fbm(x * 3, y * 3, z * 3, 4), w = fbm(x * 9 + q * 2, y * 9, z * 9 + q * 2, 5);
+    const t = lat + (q - .5) * (sat ? .03 : .075) + (w - .5) * (sat ? .012 : .035);
+    const s = Math.sin(t * (sat ? 11 : 15.5) + .6), fine = Math.sin(t * (sat ? 52 : 46) + w * 2.4);
+    if (sat) mixc([196, 164, 112], [242, 226, 184], s * .5 + .5, c);
+    else mixc([158, 104, 70], [240, 228, 206], sstep(-.55, .55, s), c);
+    const f = 1 + fine * (sat ? .035 : .06) + (w - .5) * (sat ? .08 : .22); c[0] *= f; c[1] *= f; c[2] *= f;
+    if (al > 1.05) mixc(c, sat ? [150, 160, 158] : [148, 132, 122], sstep(1.05, 1.4, al) * .8, c);
+    if (!sat) {
+      const dl = wrapA(lon - 1), e2 = (dl / .2) ** 2 + ((lat + .38) / .095) ** 2;   // the Great Red Spot
+      if (e2 < 1.7) {
+        const sw = .85 + .15 * Math.sin(Math.sqrt(e2) * 10 + Math.atan2(lat + .38, dl) * 2);
+        if (e2 < 1) mixc(c, [196 * sw, 94 * sw, 58 * sw], (1 - e2) ** .45, c); else mixc(c, [242, 230, 210], (1.7 - e2) * .6, c);
+      }
+      for (const L0 of [-1.6, -.4, .6, 2.3]) { const e3 = (wrapA(lon - L0) / .06) ** 2 + ((lat + .6) / .04) ** 2; if (e3 < 1) mixc(c, [246, 242, 232], (1 - e3) ** .5, c); }
+    }
+  } else if (look === "uranus") {
+    const v = fbm(x * 3, y * 14, z * 3, 4);
+    mixc([158, 212, 222], [196, 238, 242], sstep(.3, .7, v * .3 + .35 + Math.sin(lat * 9) * .05 + (lat > .9 ? .25 : 0)), c);
+  } else {   // neptune
+    const v = fbm(x * 3, y * 12, z * 3, 5), b = Math.sin(lat * 7) * .06;
+    mixc([40, 68, 172], [78, 118, 222], sstep(.3, .7, v * .5 + .25 + b), c);
+    const e2 = (wrapA(lon - 2) / .2) ** 2 + ((lat + .38) / .09) ** 2;   // the Great Dark Spot
+    if (e2 < 1) mixc(c, [26, 38, 112], (1 - e2) ** .5, c);
+    const st = fbm(x * 6 + 4, y * 40, z * 6, 4);
+    if (Math.abs(Math.abs(lat) - .45) < .2 && st > .6) mixc(c, [236, 244, 255], sstep(.6, .72, st) * .9, c);
   }
 }
-function drawBand(i, x, y, back) {   // Saturn's ring: far half behind the planet, near half in front
-  const p = PLANET[i]; if (!p.band) return;
-  for (const [f, w, col] of [[1.62, .32, "rgba(236,214,170,.65)"], [2.0, .38, "rgba(205,184,140,.45)"], [2.35, .2, "rgba(190,170,130,.3)"]]) {
-    cx.strokeStyle = col; cx.lineWidth = p.r * w;
-    cx.beginPath(); cx.ellipse(x, y, p.r * f, p.r * f * .32, -.18, back ? Math.PI : 0, back ? Math.PI * 2 : Math.PI); cx.stroke();
+
+// Surface maps, built a few rows at a time so the page never stalls.
+let genLeft = 8;   // milliseconds of map-making allowed this frame
+function makeMaps(look, tw, th) {
+  const bump = LOOKCFG[look].bump > 0, earth = look === "earth";
+  return {look, tw, th, row: 0, done: false, rgb: new Uint8ClampedArray(tw * th * 3), h: bump ? new Float32Array(tw * th) : null,
+    sx: null, sy: null, sea: earth ? new Uint8Array(tw * th) : null, lights: earth ? new Uint8Array(tw * th) : null, clouds: earth ? new Uint8Array(tw * th) : null};
+}
+function stepMaps(m) {
+  if (m.done) return true;
+  const t0 = performance.now(), o = {c: [0, 0, 0]}, {tw, th} = m;
+  while (m.row < th && (genLeft === Infinity || performance.now() - t0 < genLeft)) {
+    const y = m.row++, lat = (.5 - (y + .5) / th) * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat);
+    for (let x = 0; x < tw; x++) {
+      const lon = ((x + .5) / tw - .5) * Math.PI * 2, px = cl * Math.sin(lon), pz = cl * Math.cos(lon), t = y * tw + x;
+      texel(m.look, px, sl, pz, lat, lon, o);
+      m.rgb[t * 3] = o.c[0]; m.rgb[t * 3 + 1] = o.c[1]; m.rgb[t * 3 + 2] = o.c[2];
+      if (m.h) m.h[t] = o.h;
+      if (m.sea) { m.sea[t] = o.sea; m.lights[t] = o.light; m.clouds[t] = o.cloud; }
+    }
   }
+  if (genLeft !== Infinity) genLeft = Math.max(0, genLeft - (performance.now() - t0));
+  if (m.row < th) return false;
+  if (m.h) {   // slopes east and north, for bump lighting
+    const {h} = m, sx = m.sx = new Float32Array(tw * th), sy = m.sy = new Float32Array(tw * th);
+    const du = 2 * Math.PI * 2 / tw, dv = 2 * Math.PI / th;
+    for (let y = 0; y < th; y++) {
+      const cl = Math.max(.08, Math.cos((.5 - (y + .5) / th) * Math.PI)), yn = Math.max(0, y - 1) * tw, ys = Math.min(th - 1, y + 1) * tw;
+      for (let x = 0; x < tw; x++) {
+        const t = y * tw + x;
+        sx[t] = (h[y * tw + (x + 1) % tw] - h[y * tw + (x - 1 + tw) % tw]) / (du * cl);
+        sy[t] = (h[yn + x] - h[ys + x]) / dv;
+      }
+    }
+    m.h = null;
+  }
+  return m.done = true;
+}
+
+// Which bit of the surface each pixel shows, for a sphere n pixels wide with a given tilt.
+const lutCache = new Map();
+function sphereLUT(n, tilt, tw, th) {
+  const key = n + "|" + tilt + "|" + tw;
+  let L = lutCache.get(key);
+  if (L) return L;
+  const A = [Math.sin(tilt) * Math.cos(INCL), -Math.cos(tilt) * Math.cos(INCL), Math.sin(INCL)];   // spin axis (screen y points down)
+  let zx = -A[2] * A[0], zy = -A[2] * A[1], zz = 1 - A[2] * A[2]; const zl = Math.hypot(zx, zy, zz); zx /= zl; zy /= zl; zz /= zl;
+  const xx = A[1] * zz - A[2] * zy, xy = A[2] * zx - A[0] * zz, xz = A[0] * zy - A[1] * zx;
+  const rp = n / 2 - 1, idx = [], buf = [];
+  for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) {
+    const sx = (px + .5 - n / 2) / rp, sy = (py + .5 - n / 2) / rp, d = Math.hypot(sx, sy);
+    if (d > 1 + 1 / rp) continue;
+    const al = Math.min(1, Math.max(0, (1 - d) * rp + .5)), dd = Math.min(d, .9995), k = d > 0 ? dd / d : 0;
+    const nx = sx * k, ny = sy * k, nz = Math.sqrt(1 - dd * dd);
+    const lat = Math.asin(Math.max(-1, Math.min(1, nx * A[0] + ny * A[1] + nz * A[2]))), lon = Math.atan2(nx * xx + ny * xy + nz * xz, nx * zx + ny * zy + nz * zz);
+    let ex = A[1] * nz - A[2] * ny, ey = A[2] * nx - A[0] * nz, ez = A[0] * ny - A[1] * nx; const el = Math.hypot(ex, ey, ez) || 1; ex /= el; ey /= el; ez /= el;
+    const qx = ny * ez - nz * ey, qy = nz * ex - nx * ez, qz = nx * ey - ny * ex;
+    const u = Math.min(tw - 1, Math.floor((lon / (Math.PI * 2) + .5) * tw)), v = Math.min(th - 1, Math.floor((.5 - lat / Math.PI) * th));
+    idx.push(py * n + px); buf.push(nx, ny, nz, ex, ey, ez, qx, qy, qz, u, v * tw, al * 255);
+  }
+  const cnt = idx.length;
+  L = {n, cnt, A, idx: Int32Array.from(idx), f: Float32Array.from(buf)};
+  lutCache.set(key, L);
+  if (lutCache.size > 24) lutCache.delete(lutCache.keys().next().value);
+  return L;
+}
+
+const globes = PLANET.map((p, i) => ({look: LOOKS[i] || "mercury", lo: null, hi: null, views: {}}));
+function globeView(g, n) {
+  let v = g.views[n];
+  if (!v) {
+    const c = document.createElement("canvas"); c.width = c.height = n;
+    const x = c.getContext("2d"), img = x.createImageData(n, n);
+    v = g.views[n] = {c, x, img, buf: new Uint32Array(img.data.buffer)};
+    const keys = Object.keys(g.views); if (keys.length > 3) delete g.views[keys[0]];
+  }
+  return v;
+}
+function renderGlobe(i, n, m, lonOff, cloudOff, Lx, Ly, Lz) {
+  const g = globes[i], S = LOOKCFG[g.look], lut = sphereLUT(n, S.tilt, m.tw, m.th), v = globeView(g, n);
+  const {idx, f, cnt, A} = lut, buf = v.buf, {rgb, sx, sy, sea, lights, clouds, tw} = m;
+  const TAU = Math.PI * 2, offT = ((Math.floor(lonOff / TAU * tw) % tw) + tw) % tw, offC = ((Math.floor(cloudOff / TAU * tw) % tw) + tw) % tw;
+  let hx = Lx, hy = Ly, hz = Lz + 1; const hl = Math.hypot(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
+  const amb = S.amb, soft = S.soft, limb = S.limb, bump = S.bump, air = S.air, airK = S.airK, ring = g.look === "saturn";
+  const LA = Lx * A[0] + Ly * A[1] + Lz * A[2];
+  for (let k = 0, j = 0; k < cnt; k++, j += 12) {
+    let u = f[j + 9] + offT; if (u >= tw) u -= tw;
+    const t = f[j + 10] + u, nx0 = f[j], ny0 = f[j + 1], nz0 = f[j + 2];
+    let nx = nx0, ny = ny0, nz = nz0;
+    if (sx) {
+      const a = sx[t] * bump, b = sy[t] * bump;
+      nx -= a * f[j + 3] + b * f[j + 6]; ny -= a * f[j + 4] + b * f[j + 7]; nz -= a * f[j + 5] + b * f[j + 8];
+      const il = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= il; ny *= il; nz *= il;
+    }
+    const d0 = nx0 * Lx + ny0 * Ly + nz0 * Lz;
+    let d = nx * Lx + ny * Ly + nz * Lz;
+    d = soft ? (d + soft) / (1 + soft) : d; if (d < 0) d = 0;
+    if (soft && d0 < 0) d *= Math.max(0, 1 + d0 / soft * .5);
+    if (ring && d > 0 && LA !== 0) {   // shadow of Saturn's rings on the planet
+      const tt = -(nx0 * A[0] + ny0 * A[1] + nz0 * A[2]) / LA;
+      if (tt > 0) { const qx = nx0 + tt * Lx, qy = ny0 + tt * Ly, qz = nz0 + tt * Lz; d *= 1 - ringOp(Math.sqrt(qx * qx + qy * qy + qz * qz)) * .85; }
+    }
+    const e = 1 - nz0, lf = 1 - limb * e * e, lit = (amb + d * 1.12) * lf;
+    let r = rgb[t * 3] * lit, gg = rgb[t * 3 + 1] * lit, b = rgb[t * 3 + 2] * lit;
+    if (sea) {
+      let uc = f[j + 9] + offC; if (uc >= tw) uc -= tw;
+      const cl = clouds[f[j + 10] + uc] / 255;
+      if (sea[t] && d > 0) { let s = nx0 * hx + ny0 * hy + nz0 * hz; if (s > 0) { s *= s; s *= s; s *= s; s *= s; s *= s; s *= s; const sp = s * 300 * (1 - cl); r += sp; gg += sp * .95; b += sp * .85; } }
+      if (d0 < .12 && lights[t]) { const nl = lights[t] * Math.min(1, (.12 - d0) * 5) * (1 - cl); r += nl; gg += nl * .72; b += nl * .38; }
+      if (cl > 0) { const cw = 250 * (amb + d * 1.1) * lf; r += (cw - r) * cl; gg += (cw - gg) * cl; b += (cw * 1.02 - b) * cl; }
+    }
+    if (air) { const fr = e * e * e * airK * Math.max(0, d0 + .25); r += air[0] * fr; gg += air[1] * fr; b += air[2] * fr; }
+    buf[idx[k]] = (f[j + 11] << 24) | ((b > 255 ? 255 : b) << 16) | ((gg > 255 ? 255 : gg) << 8) | (r > 255 ? 255 : r);
+  }
+  v.x.putImageData(v.img, 0, 0);
+  return v.c;
+}
+const planetR = i => PLANET[i].r * PS(i === focus ? zeG : 0);
+// sunlight direction for a planet at x,y: from its place on the orbit, turned toward us a little so the near side isn't black
+function sunDir(i, x, y) {
+  const p = PLANET[i]; let ca = (x - SX) / (RX * p.orbit), sa = (y - SY) / (RY * p.orbit); const l = Math.hypot(ca, sa) || 1; ca /= l; sa /= l;
+  let Lx = -ca, Ly = -sa * TILT, Lz = -sa * .78 + .32;
+  if (i === focus) Lz += (Math.max(Lz, .7) - Lz) * zeG;
+  const n = Math.hypot(Lx, Ly, Lz); return [Lx / n, Ly / n, Lz / n];
+}
+function drawPlanet(i, x, y) {
+  const p = PLANET[i], g = globes[i], R = planetR(i), S = LOOKCFG[g.look];
+  const [Lx, Ly, Lz] = sunDir(i, x, y);
+  if (!g.lo) g.lo = makeMaps(g.look, 256, 128);
+  const big = i === focus && zoomT > 0;
+  if (big && !g.hi) g.hi = makeMaps(g.look, 1024, 512);
+  if (big && !g.hi.done) stepMaps(g.hi);
+  if (!g.lo.done) stepMaps(g.lo);
+  const m = big && g.hi.done ? g.hi : g.lo.done ? g.lo : null;
+  if (!m) {   // surface still being made: a plain lit ball for a moment
+    const gr = cx.createRadialGradient(x + Lx * R * .4, y + Ly * R * .4, 0, x, y, R);
+    gr.addColorStop(0, rgb(p.base)); gr.addColorStop(1, rgb(p.dark, 1));
+    cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y, R, 0, Math.PI * 2); cx.fill(); return;
+  }
+  const n = big ? Math.min(440, Math.ceil(PLANET[i].r * PS(1) * zoomScale(i) * dpr) * 2) : Math.max(12, Math.ceil(R * dpr) * 2 + 2);
+  if (!(n >= 8)) return;   // canvas not laid out yet
+  const lonOff = (clock * p.spin * 4 + plOff[i]) / p.r;
+  // small planets in the overview are re-shaded every other frame (half each frame); the zoomed one every frame
+  g.tick = (g.tick || 0) + 1;
+  const fresh = big || !g.last || g.last.n !== n || g.last.m !== m || (g.tick + i) % 2 === 0 || still;
+  const img = fresh ? renderGlobe(i, n, m, lonOff, lonOff * 1.15 + clock * .03, Lx, Ly, Lz) : g.last.img;
+  if (fresh) g.last = {n, m, img};
+  const s = R / (n / 2 - 1);
+  cx.drawImage(img, x - n / 2 * s, y - n / 2 * s, n * s, n * s);
+  if (S.air) {   // thin glow of air around the lit edge
+    const ox = x + Lx * R * .1, oy = y + Ly * R * .1, at = cx.createRadialGradient(ox, oy, R * .96, ox, oy, R * 1.22);
+    at.addColorStop(0, rgb(S.air, .32 * S.airK)); at.addColorStop(1, rgb(S.air, 0));
+    cx.fillStyle = at; cx.beginPath(); cx.arc(ox, oy, R * 1.22, 0, Math.PI * 2); cx.fill();
+  }
+}
+let ringImg = null;
+function makeRing() {
+  const N = 640, c = document.createElement("canvas"); c.width = c.height = N;
+  const x = c.getContext("2d"), img = x.createImageData(N, N), d = img.data;
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const r = Math.hypot(px + .5 - N / 2, py + .5 - N / 2) / (N / 2) * 2.3, o = ringOp(r);
+    if (!o) continue;
+    const k = (py * N + px) * 4, col = r < 1.53 ? [150, 136, 118] : r < 1.95 ? [228, 210, 172] : [206, 192, 162];
+    d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = Math.min(255, o * 255);
+  }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+function drawBand(i, x, y, back) {   // Saturn's rings, in the plane of its equator: far half behind the planet, near half in front
+  if (!PLANET[i].band) return;
+  const R = planetR(i), S = LOOKCFG[globes[i].look], [Lx, Ly, Lz] = sunDir(i, x, y);
+  ringImg ||= makeRing();
+  const A = [Math.sin(S.tilt) * Math.cos(INCL), -Math.cos(S.tilt) * Math.cos(INCL), Math.sin(INCL)];
+  const lit = .35 + .65 * Math.min(1, Math.abs(Lx * A[0] + Ly * A[1] + Lz * A[2]) * 2.2);
+  cx.save(); cx.translate(x, y); cx.rotate(S.tilt); cx.scale(1, Math.sin(INCL));
+  const E = R * 2.4; cx.beginPath(); back ? cx.rect(-E, -E, E * 2, E) : cx.rect(-E, 0, E * 2, E); cx.clip();
+  cx.globalAlpha = lit; cx.drawImage(ringImg, -2.3 * R, -2.3 * R, 4.6 * R, 4.6 * R); cx.globalAlpha = 1;
+  cx.restore();
 }
 function drawRings(i, x, y, back) {
   // faint ring paths; the half behind the planet is drawn before it, the near half after
@@ -658,6 +953,7 @@ function frame(now) {
   if (!dragging || dragging.planet != null || !dragging.moved) { sysRot += sysVel * dt; sysVel *= fr; }
   PLANET.forEach((_, i) => { if (!dragging || dragging.planet !== i || !dragging.moved) { plOff[i] += plVel[i] * dt; moonRot[i] += moonVel[i] * dt; plVel[i] *= fr; moonVel[i] *= fr; } });
   cx.clearRect(0, 0, W, H);
+  genLeft = 8;
   // zoom animation and camera
   if (zoomDir) {
     zoomT = Math.min(1, Math.max(0, zoomT + zoomDir * dt / (still ? .01 : .6)));
@@ -786,7 +1082,7 @@ function frame(now) {
     const q = parts[i]; q.life -= dt;
     if (q.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
     q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= K.drag; q.vy *= K.drag;
-    if (far(q.x, q.y)) continue;
+    if (far(q.x, q.y) || (zoomed && q.c !== "255,255,255")) continue;   // zoomed in: only your own tap sparkles
     const dot = dots.get(q.c) || makeDot(q.c), d = q.s * 1.6;
     cx.globalAlpha = (q.life / q.max) * .95;
     cx.drawImage(dot, q.x - d, q.y - d, d * 2, d * 2);
@@ -979,7 +1275,7 @@ function drawSelection() {
 function pickAt(mx, my) {
   [mx, my] = toWorld(mx, my);
   const z = cam.k, used = focus != null ? [focus] : PLANET.map((_, i) => i).filter(usedOf);
-  for (const i of used) { const [x, y] = planetPos(i); if (Math.hypot(x - mx, y - my) < PLANET[i].r + 5 / z) return {type: "planet", i}; }
+  for (const i of used) { const [x, y] = planetPos(i); if (Math.hypot(x - mx, y - my) < planetR(i) + 5 / z) return {type: "planet", i}; }
   let best = null, bd = 15 / z;
   for (const s of focus != null ? moonsOf[focus] : stocks) { const d = Math.hypot(s.x - mx, s.y - my) - (s.back ? 0 : 2); if (d < bd) { bd = d; best = s; } }
   if (best) return {type: "moon", s: best};
