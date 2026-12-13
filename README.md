@@ -45,6 +45,14 @@ rebuilt into this bot (it holds stocks for days, on daily bars):
 All the settings are in `config.yaml` under `playbook:`. Not financial advice: the replays use the past and
 can't see the future, and most people who trade often lose money.
 
+### Deep space on the phone
+
+Past the planets, each object shows something about your money:
+the **Milky Way** glows brighter when most stocks are rising; the **black hole** grows with today's losses
+(losing sales spiral into it); the **pulsar nebula** blooms with today's gains (winning sales fly in as gold);
+the **wormhole** opens when a buy waits for your yes; the **Capitol station** carries Congress's stock trades;
+**meteors** are buys the risk check blocked, burning up on the sun's shield. Tap any of them for details.
+
 ## Run it in the cloud and open it on your iPhone (recommended)
 
 This runs the bot 24/7 on Render (about $7/month) and gives you a secure `https://` link.

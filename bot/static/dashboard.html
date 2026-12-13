@@ -381,6 +381,7 @@ function layout() {
     gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(.5, `rgba(${col},.35)`); gr.addColorStop(1, `rgba(${col},0)`);
     g.fillStyle = gr; g.fillRect(0, 0, 96, 96); return c;
   });
+  spacePlace(); buildMilky();
 }
 
 // ---- HD moons: each is a small sphere with craters, coloured by sector and lit by the sun ----
@@ -1087,6 +1088,342 @@ function zoomOut() {   // one level back out
   else if (focus != null && !moonF) { zoomDir = -1; hideHud(); }
 }
 let skyScale = 1;
+// ---------------- Deep space: things out past the planets that show what your money is doing ----------------
+//   Milky Way      glows brighter the more stocks are rising today (dimmer and redder when most fall)
+//   Black hole     today's losses: it grows with them, and every losing sale spirals into it
+//   Pulsar nebula  today's gains: it blooms with them, and every winning sale flies into it as gold
+//   Wormhole       opens when a buy is waiting for your yes; its ring is the time left
+//   Space station  Congress's stock trades: its lights blink when there are new public filings
+//   Meteors        buy ideas the risk check blocked: they burn up on the sun's shield
+// The page that hosts the solar system supplies the numbers through spaceData() and calls spaceEvent().
+const SPACE = {bh: [0, 0], nb: [0, 0], wh: [0, 0], st: [0, 0], open: 0, grow: {bh: 0, nb: 0}, meteors: [], streams: [], ripples: [], last: {}};
+const sdata = () => { try { return (typeof spaceData === "function" && spaceData()) || {}; } catch (e) { return {}; } };
+function spacePlace() {   // corners of the canvas, clear of the orbits
+  SPACE.bh = [W * .105, H * .125]; SPACE.wh = [W * .895, H * .125]; SPACE.nb = [W * .885, H * .885]; SPACE.st = [W * .115, H * .875];
+}
+const sclamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---- the Milky Way: thousands of faint stars in a band, glowing gas, dark dust lanes and a warm core
+let milky = null, milkyR = 0, bright = [], starSpr = {};
+function buildMilky() {
+  const reach = Math.ceil(Math.hypot(W, H) / 2) + 8, sd = 1, n = Math.ceil(reach * 2 * sd);
+  milkyR = reach; milky = document.createElement("canvas"); milky.width = milky.height = n;
+  const g = milky.getContext("2d"), r = rng(11), c = reach;
+  g.setTransform(sd, 0, 0, sd, 0, 0);
+  const ang = -.42, ca = Math.cos(ang), sa = Math.sin(ang), wid = reach * .3;
+  const along = t => [c + ca * t, c + sa * t], across = (t, o) => [c + ca * t - sa * o, c + sa * t + ca * o];
+  // glowing gas: many soft blobs along the band, bluer at the edges, warm toward the core
+  for (let i = 0; i < 160; i++) {
+    const t = (r() * 2 - 1) * reach * 1.05, o = (r() + r() + r() - 1.5) / 1.5 * wid, [x, y] = across(t, o);
+    const core = Math.exp(-((t - reach * .35) ** 2) / (2 * (reach * .3) ** 2));
+    const rad = wid * (.35 + r() * .7), gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    const col = core > .4 && r() < .7 ? "255,214,170" : r() < .5 ? "170,190,255" : "210,200,255";
+    gr.addColorStop(0, `rgba(${col},${(.035 + .05 * core) * (1 - Math.abs(o) / wid / 1.4)})`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // star dust: dense in the middle of the band
+  for (let i = 0; i < 5200; i++) {
+    const t = (r() * 2 - 1) * reach * 1.05, o = (r() + r() + r() + r() - 2) / 2 * wid, [x, y] = across(t, o);
+    const a = (.18 + r() * .55) * (1 - Math.min(1, Math.abs(o) / wid));
+    g.fillStyle = r() < .15 ? `rgba(255,220,190,${a})` : r() < .3 ? `rgba(190,210,255,${a})` : `rgba(235,240,255,${a})`;
+    const s = r() < .97 ? .35 + r() * .45 : .8 + r() * .5; g.fillRect(x, y, s, s);
+  }
+  // dark dust lanes winding through the middle
+  g.globalCompositeOperation = "destination-out";
+  let o = 0;
+  for (let t = -reach * 1.05; t < reach * 1.05; t += 3) {
+    o += (r() - .5) * 2.2; o *= .97;
+    const [x, y] = across(t, o - wid * .08), rad = wid * (.08 + .12 * r()) * (1 + .6 * Math.sin(t * .03));
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, "rgba(0,0,0,.33)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  g.globalCompositeOperation = "source-over";
+  // a few bright stars with sparkle spikes, scattered over the whole sky
+  starSpr = {};
+  for (const col of ["255,226,190", "200,220,255", "255,255,255"]) {
+    const c2 = document.createElement("canvas"); c2.width = c2.height = 64; const q = c2.getContext("2d"), m = 32;
+    const gr = q.createRadialGradient(m, m, 0, m, m, 14); gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(.25, `rgba(${col},.45)`); gr.addColorStop(1, `rgba(${col},0)`);
+    q.fillStyle = gr; q.fillRect(0, 0, 64, 64);
+    const ln = q.createLinearGradient(0, 0, 64, 0); ln.addColorStop(0, `rgba(${col},0)`); ln.addColorStop(.5, `rgba(${col},.8)`); ln.addColorStop(1, `rgba(${col},0)`);
+    q.fillStyle = ln; q.fillRect(0, m - .6, 64, 1.2);
+    const lv = q.createLinearGradient(0, 0, 0, 64); lv.addColorStop(0, `rgba(${col},0)`); lv.addColorStop(.5, `rgba(${col},.8)`); lv.addColorStop(1, `rgba(${col},0)`);
+    q.fillStyle = lv; q.fillRect(m - .6, 0, 1.2, 64);
+    starSpr[col] = c2;
+  }
+  bright = Array.from({length: 9}, () => ({x: (r() * 2 - 1) * reach * .9, y: (r() * 2 - 1) * reach * .9, s: 2.2 + r() * 2.6,
+    col: r() < .4 ? "255,226,190" : r() < .7 ? "200,220,255" : "255,255,255", ph: r() * 6}));
+}
+function drawMilky(rot) {
+  if (!milky) return;
+  const d = sdata(), br = d.breadth == null ? .5 : d.breadth;   // share of stocks rising
+  const a = .42 + .5 * br;
+  kx.save(); kx.translate(SX, SY); kx.rotate(rot);
+  kx.globalAlpha = a; kx.drawImage(milky, -milkyR, -milkyR, milkyR * 2, milkyR * 2);
+  if (br < .4) {   // a falling market: the band takes on a faint red tint
+    kx.globalCompositeOperation = "source-atop"; kx.globalAlpha = (.4 - br) * .35; kx.fillStyle = "rgb(255,80,70)"; kx.fillRect(-milkyR, -milkyR, milkyR * 2, milkyR * 2);
+    kx.globalCompositeOperation = "source-over";
+  }
+  kx.globalAlpha = 1;
+  for (const b of bright) {   // bright stars twinkle with four-point spikes
+    const tw = still ? 1 : .65 + .35 * Math.sin(clock * 1.3 + b.ph), s = b.s * tw * 3.4;
+    kx.globalAlpha = .9 * tw;
+    kx.drawImage(starSpr[b.col], b.x - s, b.y - s, s * 2, s * 2);
+  }
+  kx.restore(); kx.globalAlpha = 1;
+}
+
+// ---- events from the host page
+function spaceEvent(kind, p = {}) {
+  if (still) return;
+  const s = p.sym && typeof bySym === "object" && bySym ? bySym[p.sym] : null;
+  const from = s && s.x != null ? [s.x, s.y] : [SX + (Math.random() - .5) * RX, SY + (Math.random() - .5) * RY];
+  if (kind === "loss" || kind === "gain") {   // a sale streams into the black hole (loss) or the nebula (gain)
+    const to = kind === "loss" ? SPACE.bh : SPACE.nb, n = 26;
+    for (let i = 0; i < n; i++) SPACE.streams.push({x: from[0], y: from[1], to, kind, t: -i * .03, sp: .55 + Math.random() * .3,
+      bend: (Math.random() - .5) * .8, life: 1});
+    SPACE.grow[kind === "loss" ? "bh" : "nb"] = 1;
+  } else if (kind === "blocked") {   // a meteor from the edge of the sky, burning up on the sun's shield
+    const a = Math.random() * Math.PI * 2, R = Math.hypot(W, H) * .6;
+    SPACE.meteors.push({x: SX + Math.cos(a) * R, y: SY + Math.sin(a) * R * .7, a, t: 0, sym: p.symbol || p.sym || "", reason: p.reason || "", trail: []});
+  }
+}
+
+// ---- drawing (in world space, behind the planets; hidden while zoomed in)
+function drawSpace(fade) {
+  if (fade <= .01) return;
+  const d = sdata(), eq = Math.max(1, d.equity || 1);
+  const lossPct = (d.loss || 0) / eq * 100, gainPct = (d.gain || 0) / eq * 100;
+  SPACE.grow.bh *= Math.pow(.2, K.dt); SPACE.grow.nb *= Math.pow(.2, K.dt);
+  cx.save(); cx.globalAlpha = fade;
+  drawNebula(SPACE.nb, 9 + sclamp(gainPct * 7, 0, 11) + SPACE.grow.nb * 4, gainPct);
+  drawBlackHole(SPACE.bh, 6 + sclamp(lossPct * 7, 0, 10) + SPACE.grow.bh * 3, lossPct);
+  drawStation(SPACE.st, (d.congress || []).length, d.congressNew);
+  const tk = d.tickets || [];
+  SPACE.open += ((tk.length ? 1 : 0) - SPACE.open) * Math.min(1, K.dt * 3);
+  if (SPACE.open > .02) drawWormhole(SPACE.wh, SPACE.open, tk);
+  drawStreams(); drawMeteors();
+  cx.restore(); cx.globalAlpha = 1;
+}
+let bhHalo = null, bhCols = null;
+function drawBlackHole([x, y], r, lossPct) {
+  const t = still ? 0 : clock;
+  if (!bhHalo) {
+    bhHalo = document.createElement("canvas"); bhHalo.width = bhHalo.height = 96; const q = bhHalo.getContext("2d");
+    const g = q.createRadialGradient(48, 48, 9.6, 48, 48, 48);
+    g.addColorStop(0, "rgba(255,140,60,.28)"); g.addColorStop(.4, "rgba(170,70,160,.10)"); g.addColorStop(1, "rgba(80,40,120,0)");
+    q.fillStyle = g; q.fillRect(0, 0, 96, 96);
+    bhCols = [];   // [ring][brightness step] -> colour, so no colour strings are built per frame
+    for (let ring = 0; ring < 7; ring++) { const hot = 1 - ring / 8; bhCols.push([0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => { const dop = k / 8;
+      return `rgba(255,${(150 + 90 * hot) | 0},${(70 + 90 * dop) | 0},${((.25 + .55 * dop) * hot).toFixed(3)})`; })); }
+  }
+  cx.drawImage(bhHalo, x - r * 4, y - r * 4, r * 8, r * 8);   // lensed glow around it
+  // accretion disk: hot gas racing round, brighter on the side coming toward us
+  const tilt = .32;
+  cx.globalCompositeOperation = "lighter";
+  for (let k = 0; k < 2; k++) {   // back half first, then the black ball, then the front half
+    if (k === 1) {
+      cx.globalCompositeOperation = "source-over";
+      cx.fillStyle = "#000"; cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
+      cx.strokeStyle = "rgba(255,200,140,.85)"; cx.lineWidth = .9; cx.beginPath(); cx.arc(x, y, r * 1.08, 0, Math.PI * 2); cx.stroke();   // photon ring
+      cx.globalCompositeOperation = "lighter";
+    }
+    for (let i = 0; i < 56; i++) {
+      const ring = i % 7, rr = r * (1.35 + ring * .22), sp = 2.2 / Math.sqrt(rr / r), a = i * 2.39996 + t * sp;
+      const sy = Math.sin(a); if ((k === 0) !== (sy < 0)) continue;
+      const px = x + Math.cos(a) * rr, py = y + sy * rr * tilt;
+      const dop = .55 + .45 * Math.cos(a + Math.PI / 2);
+      cx.fillStyle = bhCols[ring][Math.round(dop * 8)];
+      cx.fillRect(px - .8, py - .8, 1.6 + dop, 1.6 + dop);
+    }
+  }
+  cx.globalCompositeOperation = "source-over";
+  if (lossPct > .5 && !still) {   // a big loss day: it flickers
+    cx.strokeStyle = `rgba(255,90,78,${.3 + .25 * Math.sin(t * 6)})`; cx.lineWidth = 1.2;
+    cx.beginPath(); cx.arc(x, y, r * 2.2 + Math.sin(t * 3) * 1.5, 0, Math.PI * 2); cx.stroke();
+  }
+}
+let nebImg = null, pulsarImg = null;
+function drawNebula([x, y], r, gainPct) {
+  if (!nebImg) {
+    nebImg = document.createElement("canvas"); nebImg.width = nebImg.height = 128;
+    const g = nebImg.getContext("2d"), rr = rng(5);
+    for (const [col, ox, oy, s] of [["80,220,200", -14, 6, 44], ["230,90,200", 14, -8, 40], ["255,200,90", 2, 10, 30], ["120,150,255", -6, -16, 34]]) {
+      for (let k = 0; k < 6; k++) {
+        const cx0 = 64 + ox + (rr() - .5) * 20, cy0 = 64 + oy + (rr() - .5) * 20, gr = g.createRadialGradient(cx0, cy0, 0, cx0, cy0, s * (.5 + rr() * .5));
+        gr.addColorStop(0, `rgba(${col},.22)`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      }
+    }
+    for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(255,255,255,${.3 + rr() * .6})`; g.fillRect(20 + rr() * 88, 20 + rr() * 88, .9, .9); }
+  }
+  const t = still ? 0 : clock, breathe = 1 + .06 * Math.sin(t * .8);
+  cx.save(); cx.translate(x, y); cx.rotate(t * .05);
+  cx.globalAlpha *= .55 + sclamp(gainPct, 0, 1) * .45;
+  cx.drawImage(nebImg, -r * 2.2 * breathe, -r * 2.2 * breathe, r * 4.4 * breathe, r * 4.4 * breathe);
+  cx.restore();
+  // the pulsar in the middle: a spinning neutron star sweeping two beams
+  if (!pulsarImg) {
+    pulsarImg = document.createElement("canvas"); pulsarImg.width = 128; pulsarImg.height = 16; const q = pulsarImg.getContext("2d");
+    const g = q.createLinearGradient(0, 0, 128, 0);
+    g.addColorStop(0, "rgba(200,240,255,0)"); g.addColorStop(.5, "rgba(220,245,255,.8)"); g.addColorStop(1, "rgba(200,240,255,0)");
+    q.fillStyle = g; q.fillRect(0, 7, 128, 2.2);
+    const c = q.createRadialGradient(64, 8, 0, 64, 8, 8); c.addColorStop(0, "rgba(255,255,255,1)"); c.addColorStop(1, "rgba(160,220,255,0)");
+    q.fillStyle = c; q.fillRect(56, 0, 16, 16);
+  }
+  const a = t * 2.4;
+  cx.globalCompositeOperation = "lighter";
+  cx.save(); cx.translate(x, y); cx.scale(1, .45); cx.rotate(a);
+  cx.globalAlpha *= .75 + .25 * Math.abs(Math.sin(a * 2));
+  cx.drawImage(pulsarImg, -r * 2.8, -4, r * 5.6, 8);
+  cx.restore();
+  cx.globalCompositeOperation = "source-over";
+}
+function drawWormhole([x, y], open, tickets) {
+  const t = still ? 0 : clock, r = 13 * (.4 + .6 * open);
+  cx.save(); cx.globalAlpha *= open;
+  const glow = cx.createRadialGradient(x, y, 0, x, y, r * 2.2);
+  glow.addColorStop(0, "rgba(20,0,40,1)"); glow.addColorStop(.45, "rgba(120,80,255,.45)"); glow.addColorStop(1, "rgba(80,160,255,0)");
+  cx.fillStyle = glow; cx.beginPath(); cx.arc(x, y, r * 2.2, 0, Math.PI * 2); cx.fill();
+  cx.lineCap = "round";
+  for (let k = 0; k < 5; k++) {   // spiral arms swirling inward
+    cx.strokeStyle = `rgba(${k % 2 ? "170,140,255" : "120,210,255"},.7)`; cx.lineWidth = 1.1;
+    cx.beginPath();
+    for (let j = 0; j <= 24; j++) {
+      const u = j / 24, rr = r * (1.9 - 1.6 * u), a = k * Math.PI * 2 / 5 + u * 3.4 - t * 1.6;
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * .8;
+      j ? cx.lineTo(px, py) : cx.moveTo(px, py);
+    }
+    cx.stroke();
+  }
+  cx.fillStyle = "#05030c"; cx.beginPath(); cx.ellipse(x, y, r * .45, r * .36, 0, 0, Math.PI * 2); cx.fill();
+  // time left on the oldest ticket
+  const tk = tickets[0];
+  if (tk && tk.expires_in != null) {
+    const left = sclamp(tk.expires_in / ((tk.ttl || 900)), 0, 1);
+    cx.strokeStyle = "rgba(255,210,110,.9)"; cx.lineWidth = 1.8;
+    cx.beginPath(); cx.arc(x, y, r * 2.1, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); cx.stroke();
+    cx.font = "700 9px -apple-system, system-ui, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(255,225,150,.95)";
+    cx.fillText(tickets.length > 1 ? `${tickets.length} waiting` : `${tk.symbol}?`, x, y + r * 2.1 + 11);
+  }
+  cx.restore();
+}
+function drawStation([x0, y0], n, fresh) {
+  const t = still ? 0 : clock, a = t * .35, x = x0 + Math.cos(a) * 6, y = y0 + Math.sin(a) * 3;
+  cx.save(); cx.translate(x, y); cx.rotate(Math.sin(t * .4) * .3);
+  cx.fillStyle = "rgba(70,110,190,.9)";   // solar panels
+  for (const s of [-1, 1]) { cx.fillRect(s * 6 - (s < 0 ? 8 : 0), -3.2, 8, 6.4); }
+  cx.strokeStyle = "rgba(160,190,240,.6)"; cx.lineWidth = .5;
+  for (const s of [-1, 1]) for (let k = 1; k < 4; k++) { const px = s * 6 + (s < 0 ? -8 : 0) + k * 2; cx.beginPath(); cx.moveTo(px, -3.2); cx.lineTo(px, 3.2); cx.stroke(); }
+  cx.fillStyle = "rgb(205,210,220)"; cx.fillRect(-6, -1, 12, 2);   // truss
+  cx.fillStyle = "rgb(235,235,240)"; cx.beginPath(); cx.arc(0, 0, 3, 0, Math.PI * 2); cx.fill();   // the module
+  cx.fillStyle = "rgb(150,155,170)"; cx.fillRect(-1, -6, 2, 4);   // antenna
+  const on = (Math.sin(t * (fresh ? 9 : 3)) > 0);
+  cx.fillStyle = on ? "rgba(255,70,70,1)" : "rgba(80,255,140,1)";
+  cx.beginPath(); cx.arc(0, -6.5, 1.1, 0, Math.PI * 2); cx.fill();
+  cx.restore();
+  if (n) {
+    cx.font = "700 8.5px -apple-system, system-ui, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(200,215,240,.75)";
+    cx.fillText(`🏛 ${n}`, x0, y0 + 16);
+  }
+}
+function drawStreams() {
+  cx.globalCompositeOperation = "lighter";
+  for (let i = SPACE.streams.length - 1; i >= 0; i--) {
+    const q = SPACE.streams[i]; q.t += K.dt * q.sp;
+    if (q.t < 0) continue;
+    if (q.t >= 1) {
+      SPACE.streams.splice(i, 1);
+      if (q.kind === "loss") SPACE.grow.bh = 1; else SPACE.grow.nb = 1;
+      continue;
+    }
+    const [tx, ty] = q.to, k = q.t * q.t * (3 - 2 * q.t);
+    // spiral in: the path curls around the target at the end
+    const mx = (q.x + tx) / 2 - (ty - q.y) * q.bend, my = (q.y + ty) / 2 + (tx - q.x) * q.bend;
+    let px = (1 - k) ** 2 * q.x + 2 * (1 - k) * k * mx + k * k * tx, py = (1 - k) ** 2 * q.y + 2 * (1 - k) * k * my + k * k * ty;
+    if (k > .75) { const sw = (k - .75) / .25, a = sw * 7, rr = (1 - sw) * 10; px = tx + (px - tx) * (1 - sw) + Math.cos(a) * rr; py = ty + (py - ty) * (1 - sw) + Math.sin(a) * rr * .5; }
+    cx.fillStyle = q.kind === "loss" ? `rgba(255,${(110 - 60 * k) | 0},80,${.85 - .4 * k})` : `rgba(255,${(200 + 40 * k) | 0},90,${.9 - .3 * k})`;
+    cx.beginPath(); cx.arc(px, py, 1.5 - .7 * k, 0, Math.PI * 2); cx.fill();
+  }
+  cx.globalCompositeOperation = "source-over";
+}
+function drawMeteors() {
+  const shield = 34;
+  for (let i = SPACE.meteors.length - 1; i >= 0; i--) {
+    const m = SPACE.meteors[i]; m.t += K.dt / 2.2;
+    const k = Math.min(1, m.t), R = Math.hypot(W, H) * .6 * (1 - k) + shield * k;
+    m.x = SX + Math.cos(m.a + k * .5) * R; m.y = SY + Math.sin(m.a + k * .5) * R * .7;
+    m.trail.unshift([m.x, m.y]); if (m.trail.length > 16) m.trail.pop();
+    cx.lineCap = "round";
+    for (let j = 1; j < m.trail.length; j++) {
+      const f = 1 - j / m.trail.length;
+      cx.strokeStyle = `rgba(255,${(150 + 80 * f) | 0},${(60 + 60 * f) | 0},${.75 * f})`; cx.lineWidth = 2.6 * f + .4;
+      cx.beginPath(); cx.moveTo(...m.trail[j - 1]); cx.lineTo(...m.trail[j]); cx.stroke();
+    }
+    cx.fillStyle = "rgba(255,245,220,1)"; cx.beginPath(); cx.arc(m.x, m.y, 2, 0, Math.PI * 2); cx.fill();
+    if (k >= 1) {   // hits the shield: a flash, sparks and a ripple on the shield
+      SPACE.meteors.splice(i, 1);
+      if (typeof burst === "function") burst(m.x, m.y, "255,170,80", 16, 60, .8);
+      SPACE.ripples.push({a: Math.atan2((m.y - SY) / .7, m.x - SX), t: 0});
+    }
+  }
+  for (let i = SPACE.ripples.length - 1; i >= 0; i--) {   // the shield glows where it was hit
+    const p = SPACE.ripples[i]; p.t += K.dt / 1.1; if (p.t >= 1) { SPACE.ripples.splice(i, 1); continue; }
+    cx.strokeStyle = `rgba(120,200,255,${.7 * (1 - p.t)})`; cx.lineWidth = 2.4 * (1 - p.t) + .6;
+    cx.beginPath(); cx.ellipse(SX, SY, shield + p.t * 6, (shield + p.t * 6) * .7, 0, p.a - .7 - p.t * .5, p.a + .7 + p.t * .5); cx.stroke();
+  }
+}
+
+// ---- taps
+function spacePick(mx, my) {
+  const near = ([x, y], r) => Math.hypot(x - mx, y - my) < r;
+  for (const m of SPACE.meteors) if (near([m.x, m.y], 16)) return {type: "meteor", x: m.x, y: m.y, m};
+  if (SPACE.open > .3 && near(SPACE.wh, 26)) return {type: "wormhole"};
+  if (near(SPACE.bh, 26)) return {type: "blackhole"};
+  if (near(SPACE.nb, 28)) return {type: "nebula"};
+  if (near(SPACE.st, 22)) return {type: "station"};
+  return null;
+}
+function spaceAnchor(t) {
+  return {blackhole: [...SPACE.bh, 16], nebula: [...SPACE.nb, 16], wormhole: [...SPACE.wh, 18], station: [...SPACE.st, 12],
+    meteor: t.m ? [t.m.x, t.m.y, 8] : null}[t.type] || null;
+}
+function spaceDescribe(t) {
+  const d = sdata(), f$ = n => n == null ? "—" : "$" + (+n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const sym = s => typeof symChip === "function" ? symChip(s) : xe(s);
+  const head = (e, name, sub) => `<div class="bh"><span class="bsym">${e} ${name}</span><span class="bname">${sub}</span></div>`;
+  if (t.type === "blackhole") {
+    const L = d.losers || [];
+    return head("🕳️", "Black hole", "today's losses") + `<p class="mut">It grows with today's losses. Every sale at a loss spirals into it.</p>`
+      + kv([["Down today", d.loss ? `<span class="down">−${f$(d.loss)}</span>` : "nothing: it's quiet"], ["Losing positions", L.length]])
+      + (L.length ? `<h4>Biggest drags</h4><div class="chips">${L.slice(0, 6).map(x => sym(x.sym) + ` <span class="down">${x.pct.toFixed(1)}%</span>`).join(" ")}</div>` : "");
+  }
+  if (t.type === "nebula") {
+    const G = d.winners || [];
+    return head("✨", "Pulsar nebula", "today's gains") + `<p class="mut">It blooms with today's gains. Every winning sale flies into it as gold dust.</p>`
+      + kv([["Up today", d.gain ? `<span class="up">+${f$(d.gain)}</span>` : "nothing yet"], ["Winning positions", G.length]])
+      + (G.length ? `<h4>Best performers</h4><div class="chips">${G.slice(0, 6).map(x => sym(x.sym) + ` <span class="up">+${x.pct.toFixed(1)}%</span>`).join(" ")}</div>` : "");
+  }
+  if (t.type === "wormhole") {
+    const T = d.tickets || [];
+    return head("🌀", "Wormhole", "buys waiting for your yes") + (T.length ? kv(T.map(k => [sym(k.symbol), `${f$(k.cost)} · ${Math.ceil((k.expires_in || 0) / 60)} min left`]))
+      + `<p style="margin:8px 0 0"><button class="chip" data-go="tickets">Open the tickets ↑</button></p>` : `<p class="mut">Nothing waiting. It opens when the bot needs your yes.</p>`);
+  }
+  if (t.type === "station") {
+    const C = d.congress || [];
+    return head("🛰️", "Capitol station", "Congress's stock trades") + `<p class="mut">Public STOCK Act filings by members of the House, posted days or weeks after the trade. Its lights blink faster when a new one arrives.</p>`
+      + (C.length ? kv(C.slice(0, 8).map(c => [`${sym(c.ticker)} <span class="mut">${xe(c.member || "")}</span>`, `<span class="${c.type === "purchase" ? "up" : "down"}">${xe(c.type || "")}</span> ${xe(c.amount || "")}`]))
+        : `<p class="mut">${xe(d.congressStatus || "No filings yet.")}</p>`);
+  }
+  if (t.type === "meteor") {
+    const m = t.m || {};
+    return head("☄️", "Blocked buy", m.sym ? xe(m.sym) : "") + `<p>The risk check stopped this buy. It burns up on the sun's shield.</p>`
+      + (m.reason ? `<p class="down" style="margin:0">${xe(m.reason)}</p>` : "");
+  }
+  return null;
+}
+window.spaceEvent = spaceEvent; window.SPACE = SPACE;   // the host page and tests reach these
+window.spaceStocks = () => stocks;
+
 function drawSky() {
   const mul = 1, sd = Math.min(dpr, 2), q = skyScale;
   kx.setTransform(sd, 0, 0, sd, 0, 0); kx.clearRect(0, 0, W, H);
@@ -1097,6 +1434,7 @@ function drawSky() {
     kx.drawImage(nebulae[k], nx - rad, ny - rad, rad * 2, rad * 2);
   });
   const rc = Math.cos(clock * .006 + sysRot * .15), rs = Math.sin(clock * .006 + sysRot * .15);
+  drawMilky(clock * .006 + sysRot * .15);   // the galaxy turns with the stars
   kx.fillStyle = "rgb(225,235,255)";
   for (const st of stars) {
     const x = SX + st.x * rc - st.y * rs, y = SY + st.x * rs + st.y * rc;
@@ -1232,6 +1570,7 @@ function frame(now) {
     }
     cx.globalAlpha = 1;
   }
+  drawSpace(1 - zeG);   // black hole, nebula, wormhole, station, meteors (they fade away as you fly in)
   // back-to-front: planets behind the sun first
   const order = PLANET.map((_, i) => i).filter(usedOf).sort((a, b) => pp[a][1] - pp[b][1]);
   const drawSystem = i => { const [x, y] = pp[i]; drawRings(i, x, y, true); drawScanner(i, x, y); drawMoons(i, true); drawBand(i, x, y, true);
@@ -1420,6 +1759,10 @@ document.addEventListener("pointerdown", e => {
   if (!openT || bub.contains(e.target) || e.target === cv || e.target.closest("[data-sym]")) return;
   closeBubble();
 });
+bub.addEventListener("click", e => {   // "Open the tickets" inside the wormhole's bubble
+  const g = e.target.closest("[data-go]"); if (!g) return;
+  const el = document.getElementById(g.dataset.go); closeBubble(); if (el) el.scrollIntoView({behavior: "smooth", block: "start"});
+});
 bub.addEventListener("click", e => {   // a stock named inside a bubble opens that stock
   const b = e.target.closest("[data-sym]"); if (!b) return;
   const s = bySym[b.dataset.sym]; if (s) openBubble({type: "moon", s}, openT && openT.sheet);
@@ -1428,6 +1771,7 @@ bub.addEventListener("click", e => {   // a stock named inside a bubble opens th
 // Where on the canvas a target is right now (for the pointer line and highlight ring).
 function anchorScreen(t) { const [x, y, r] = anchorOf(t), [sx, sy] = toScreen(x, y); return [sx, sy, t.type === "moon" ? Math.max(7, 3.6 * cam.k + 3) : r * cam.k]; }
 function anchorOf(t) {
+  const sa = spaceAnchor(t); if (sa) return sa;
   if (t.type === "moon") return [t.s.x, t.s.y, 7];
   if (t.type === "planet") { const [x, y] = planetPos(t.i); return [x, y, PLANET[t.i].r + 4]; }
   if (t.type === "sat") return [...satPos[t.i], 6];
@@ -1437,7 +1781,7 @@ function anchorOf(t) {
 
 async function fillBubble() {
   const t = openT, seq = ++fillSeq;
-  let html = describe(t);
+  let html = spaceDescribe(t) ?? describe(t);
   if (html && html.then) {
     if (!bb.dataset.k || bb.dataset.k !== t.key) bb.innerHTML = `<div class="load" style="width:40%"></div><div class="load"></div><div class="load" style="width:70%"></div>`;
     try { html = await html; } catch (e) { html = `<p class="mut">Couldn't load this right now. Try again in a moment.</p>`; }
@@ -1505,6 +1849,7 @@ function pickAt(mx, my) {
     return {type: "space", x: mx, y: my};
   }
   for (const i of used) if (Math.hypot(satPos[i][0] - mx, satPos[i][1] - my) < 10) return {type: "sat", i};
+  { const so = spacePick(mx, my); if (so) return so; }
   if (Math.hypot(SX - mx, SY - my) < 30) return {type: "sun"};
   for (const q of pulses) if (q.hx != null && Math.hypot(q.hx - mx, q.hy - my) < 14) return {type: "moon", s: q.s};
   if (bigComet && Math.hypot(bigComet.x - mx, bigComet.y - my) < 22) return {type: "comet", x: mx, y: my};
@@ -1674,7 +2019,9 @@ const movers = list => {   // list of [sym, changePct]
 };
 const legendCard = () => `<div class="bh"><span class="bsym" style="font-size:18px">How to read the solar system</span></div>
   ${kv([["☀️ Sun", "the trading bot (places every order)"], ["🪐 Planets", `the ${PLANET.length} scanner bots`], ["🌑 Moons", `the ${stocks.length} stocks they watch`],
-    ["☄️ Comets", "buy (green) or sell (red) signals flying to the sun"], ["🛰️ Satellites", "each bot scanning its moons"], ["🪨 Asteroid belt", "market breadth"]])}
+    ["☄️ Comets", "buy (green) or sell (red) signals flying to the sun"], ["🛰️ Satellites", "each bot scanning its moons"], ["🪨 Asteroid belt", "market breadth"],
+    ["🌌 Milky Way", "brighter when most stocks rise"], ["🕳️ Black hole", "today's losses (losing sales spiral in)"], ["✨ Pulsar nebula", "today's gains (winning sales fly in)"],
+    ["🌀 Wormhole", "a buy waiting for your yes"], ["🛰️ Capitol station", "Congress's stock trades"], ["☄️ Meteors", "buys the risk check blocked"]])}
   <h4>Moon colour = sector</h4><div class="chips">${Object.entries(SECTOR_COL).map(([k, c]) => `<span class="chip">${sdot(c, "display:inline-block;width:8px;height:8px;margin-right:5px;vertical-align:0")}${xe(k)}</span>`).join("")}</div>
   <h4>Controls</h4><p style="margin:0">Tap anything for details. Double-tap a planet to zoom in on it. Swipe sideways in space to spin the solar system. Swipe across a planet to spin it and its moons. A blue ring means you own that stock.</p>`;
 
@@ -2027,9 +2374,26 @@ $("list").addEventListener("toggle", e => {
   $("banner").addEventListener("click", () => { if ($("banner").classList.contains("link")) document.querySelector('[data-tab=broker]').click(); });
   $("mode").addEventListener("click", () => document.querySelector('[data-tab=broker]').click());
 
+  const seenB = new Set(), seenT = new Set(); let spaceReady = false, congressN = 0, congressAt = 0;
+  function feedSpace(d) {
+    const ch = d.changes || {}, v = Object.values(ch), up = v.filter(x => x > 0).length, dn = v.filter(x => x < 0).length;
+    const pos = d.positions || [], pb = d.playbook || {}, cg = d.congress || {}, ct = cg.trades || [];
+    if (ct.length > congressN && spaceReady) congressAt = Date.now();
+    congressN = ct.length;
+    window.__space = {equity: d.equity, gain: Math.max(0, d.day_pnl || 0), loss: Math.max(0, -(d.day_pnl || 0)), breadth: up + dn ? up / (up + dn) : .5,
+      losers: pos.filter(p => p.pl_pct < 0).sort((a, b) => a.pl_pct - b.pl_pct).map(p => ({sym: p.symbol, pct: +p.pl_pct})),
+      winners: pos.filter(p => p.pl_pct > 0).sort((a, b) => b.pl_pct - a.pl_pct).map(p => ({sym: p.symbol, pct: +p.pl_pct})),
+      tickets: (pb.tickets || []).map(t => ({...t, ttl: (pb.ticket_minutes || 15) * 60})),
+      congress: ct, congressStatus: cg.status === "ok" ? "No House stock trades in these companies lately." : cg.status, congressNew: Date.now() - congressAt < 60000};
+    for (const b of pb.blocked || []) { const k = b.time + b.symbol; if (!seenB.has(k)) { seenB.add(k); if (spaceReady && typeof spaceEvent === "function") spaceEvent("blocked", b); } }
+    for (const t of d.recent_trades || []) { const k = t.time + t.symbol + t.action; if (!seenT.has(k)) { seenT.add(k);
+      if (spaceReady && t.action === "sell" && t.profit != null && typeof spaceEvent === "function") spaceEvent(t.profit >= 0 ? "gain" : "loss", {sym: t.symbol}); } }
+    spaceReady = true;
+  }
+  window.spaceData = () => window.__space;
   async function refresh() {
     try {
-      data = await getJSON("/api/status"); lastOk = Date.now();
+      data = await getJSON("/api/status"); lastOk = Date.now(); feedSpace(data);
       ex.paused = data.paused; ex.halted = data.halted;
       setMood(data.day_change_pct);
       if (highWater && data.equity > highWater * 1.002) { celebrate(); highWater = data.equity; }

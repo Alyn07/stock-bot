@@ -389,6 +389,7 @@ class ExecutionBot:
                 "min_score": self.cfg.strategy.get("min_research_score", 60),
                 "bar_timeframe": self.cfg.strategy.get("bar_timeframe", "1Day"),
                 "playbook": {"approve_mode": self.approve_mode, "buys_today": self.buys_today,
+                             "ticket_minutes": self.pb.get("ticket_minutes", 15),
                              "max_trades_per_day": self.pb.get("max_trades_per_day", 20),
                              "max_loss_per_trade": round(self.risk.budget(eq) * float(self.pb.get("max_loss_per_trade_pct", 0.005)), 2),
                              "reward_risk": self.pb.get("reward_risk", 1.5),
