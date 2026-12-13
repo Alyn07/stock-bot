@@ -89,6 +89,33 @@ def research(bars: pd.DataFrame, params: dict, peer_momentum: float = 0.0) -> tu
     return score, notes
 
 
+def stock_stats(bars: pd.DataFrame, params: dict, peer_momentum: float = 0.0) -> dict:
+    """Everything the phone shows when you tap a stock: research score, checks and indicators."""
+    close = bars["close"]
+    out: dict = {"bars": len(close)}
+    if len(close) < 2:
+        return out
+    price = float(close.iloc[-1])
+    out.update(price=round(price, 2), change_pct=round((price / float(close.iloc[-2]) - 1) * 100, 2),
+               high=round(float(close.max()), 2), low=round(float(close.min()), 2),
+               closes=[round(float(x), 2) for x in close.tail(60)])
+    if len(close) >= params["slow_sma"]:
+        score, notes = research(bars, params, peer_momentum)
+        f = float(close.tail(params["fast_sma"]).mean())
+        s = float(close.tail(params["slow_sma"]).mean())
+        out.update(score=score, notes=notes, rsi=round(float(rsi(close, params["rsi_period"]).iloc[-1]), 1),
+                   sma_fast=round(f, 2), sma_slow=round(s, 2), trend="up" if f > s else "down",
+                   momentum_pct=round(momentum(close) * 100, 2), peer_momentum_pct=round(peer_momentum * 100, 2),
+                   volatility_pct=round(float(close.pct_change().tail(20).std()) * 100, 2))
+        n = params.get("trend_sma", 50)
+        if len(close) >= n:
+            out["sma_long"] = round(float(close.tail(n).mean()), 2)
+        if "volume" in bars and len(bars) > 21:
+            vol = bars["volume"]
+            out["volume_ratio"] = round(float(vol.tail(3).mean() / max(vol.iloc[-23:-3].mean(), 1)), 2)
+    return out
+
+
 def evaluate(symbol: str, bars: pd.DataFrame | pd.Series, params: dict, peer_momentum: float = 0.0) -> Signal | None:
     """Return a buy (if research passes) or sell signal when the averages cross."""
     if isinstance(bars, pd.Series):

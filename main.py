@@ -13,7 +13,7 @@ import signal
 from bot.bots import ExecutionBot, scanner_bot
 from bot.config import load_config
 from bot.dashboard import start_dashboard
-from bot.universe import load_universe, shard
+from bot.universe import load_profiles, load_universe, shard
 
 
 def main() -> None:
@@ -41,6 +41,7 @@ def main() -> None:
 
     executor = ExecutionBot(cfg)  # build before starting scanners so bad keys fail fast
     executor.shards = shards
+    executor.profiles = load_profiles(cfg.root / cfg.universe_file)
     if cfg.dashboard.get("enabled", True):
         start_dashboard(executor, int(cfg.dashboard.get("port", 8080)))
     procs = [ctx.Process(target=scanner_bot, args=(i, s, cfg, q, stop, args.cycles), daemon=True)

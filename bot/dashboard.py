@@ -18,6 +18,7 @@ import threading
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 log = logging.getLogger("bot")
 STATIC = Path(__file__).parent / "static"
@@ -100,7 +101,13 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
             if self.path == "/manifest.json":
                 return self._send(MANIFEST, "application/manifest+json")
             if self.path == "/api/universe":  # which bot watches which stock (for the brain)
-                return self._send(json.dumps({"shards": executor.shards}).encode(), "application/json")
+                return self._send(json.dumps({"shards": executor.shards, "profiles": executor.profiles}).encode(),
+                                  "application/json")
+            if self.path.startswith("/api/stock/"):  # tap a stock: company facts + the bot's research
+                info = executor.stock_info(unquote(self.path[len("/api/stock/"):])[:12])
+                if info is None:
+                    return self._send(b'{"error":"unknown stock"}', "application/json", 404)
+                return self._send(json.dumps(info).encode(), "application/json")
             if self.path == "/api/status":
                 return self._send(json.dumps(executor.snapshot()).encode(), "application/json")
             self._send(b"not found", "text/plain", 404)

@@ -59,7 +59,7 @@ dialog p{margin:0 0 16px}
 dialog .buttons{margin:0}dialog button{background:var(--line)}
 footer{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
 #mind{position:relative;margin:0 -14px 12px;background:radial-gradient(ellipse 40% 38% at 50% 50%,#1c1407 0%,var(--bg) 72%)}
-#brain{display:block;width:100%;touch-action:manipulation}
+#brain{display:block;width:100%;touch-action:pan-y;-webkit-user-select:none;user-select:none}
 #mindcap{display:flex;justify-content:space-between;gap:10px;padding:0 14px;font-size:13px;color:var(--muted)}
 #mindcap b{color:var(--ink);font-weight:600}
 .legend{display:flex;gap:12px;flex-wrap:wrap}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
@@ -107,7 +107,7 @@ button:active{transform:scale(.94)}
 </style>
 <body>
 <header><h1>Stock Bot</h1><span class="pill" id="mode">…</span></header>
-<p class="demo">Live from your bot. Tap a moon to see its stock.</p>
+<p class="demo">Live from your bot. Tap anything for details. Swipe sideways to spin.</p>
 
 <div id="mind">
   <canvas id="brain" aria-label="The bot as a solar system: the sun is the trading bot, each planet is a scanner bot, and the moons circling each planet are the stocks it watches. A moon flashes and sends a comet to the sun when its stock gives a buy or sell signal."></canvas>
@@ -164,7 +164,7 @@ const esc = v => String(v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;",
 function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-let stocks = [], bySym = {}, shards = [], data = null, lastOk = 0, lastSeq = null, tab = "positions";
+let stocks = [], bySym = {}, PROFILES = {}, shards = [], data = null, lastOk = 0, lastSeq = null, tab = "positions";
 const ex = {pos: {}, paused: false, halted: false};   // what the solar system reads
 const lobeOf = bot => bot % 5;                         // more than 5 bots share planets
 const lobeUsed = i => i < shards.length;
@@ -183,7 +183,7 @@ async function getJSON(url) {
 
 (async () => {
   while (!shards.length) {
-    try { shards = (await getJSON("/api/universe")).shards; } catch (e) {}
+    try { const u = await getJSON("/api/universe"); shards = u.shards; PROFILES = u.profiles || {}; } catch (e) {}
     if (!shards.length) { $("foot").textContent = "Waiting for the bot…"; await new Promise(r => setTimeout(r, 3000)); }
   }
   shards.forEach((list, b) => list.forEach(sym => stocks.push({sym, bot: lobeOf(b), botId: b, price: 0, signal: ""})));
@@ -201,6 +201,15 @@ const PLANET = [
 const xe = v => String(v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const usedOf = i => typeof lobeUsed === "function" ? lobeUsed(i) : true;
 const RINGS = 3;
+// Moon colour = the company's sector.
+const SECTOR_COL = {
+  "Information Technology": [170, 205, 255], "Health Care": [160, 236, 200], "Financials": [242, 214, 140],
+  "Consumer Discretionary": [255, 172, 120], "Communication Services": [206, 176, 255], "Industrials": [196, 204, 218],
+  "Consumer Staples": [230, 214, 176], "Energy": [240, 120, 96], "Utilities": [120, 224, 236],
+  "Real Estate": [244, 160, 186], "Materials": [204, 196, 128]};
+const OTHER_COL = [228, 232, 240];
+const profOf = sym => (typeof PROFILES === "object" && PROFILES && PROFILES[sym]) || null;
+const colOf = sym => SECTOR_COL[(profOf(sym) || {}).sector] || OTHER_COL;
 {
   // Moons sit evenly spaced on 3 rings around their planet, so you can see them spin.
   const groups = PLANET.map(() => []);
@@ -210,7 +219,7 @@ const RINGS = 3;
     s.ring = k % RINGS;
     // uneven spacing: clumps and gaps make the spin easy to see
     s.ma = r() < .3 ? r() * Math.PI * 2 : (Math.floor(r() * 5) / 5) * Math.PI * 2 + r() * .9;
-    s.heat = 0; s.col = "buy"; s.x = 0; s.y = 0; s.sz = 1;
+    s.heat = 0; s.col = "buy"; s.x = 0; s.y = 0; s.sz = 1; s.v = Math.floor(r() * 3);
   }));
 }
 const pulses = [], waves = [];
@@ -234,7 +243,7 @@ const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
 // A wide strip of surface for each planet; scrolling it makes the planet spin.
 function planetTexture(p, seed) {
-  const size = Math.ceil(p.r * 2 * dpr * 2), w = size * 2, c = document.createElement("canvas");
+  const size = Math.ceil(p.r * 2 * dpr * 3), w = size * 2, c = document.createElement("canvas");
   c.width = w; c.height = size;
   const g = c.getContext("2d"), r = rng(seed);
   g.fillStyle = rgb(p.base); g.fillRect(0, 0, w, size);
@@ -253,11 +262,31 @@ function planetTexture(p, seed) {
     for (let i = 0; i < 26; i++) blob(r() * w, r() * size, size * (.08 + r() * .15), rgb(r() < .5 ? p.dark : [250, 235, 200], .35));
   } else {
     for (let i = 0; i < 30; i++) blob(r() * w, r() * size, size * (.02 + r() * .07), rgb(p.dark, .5 + r() * .4));
+    // craters with a lit rim
+    for (let i = 0; i < 26; i++) {
+      const x = r() * w, y = size * (.1 + r() * .8), rad = size * (.015 + r() * .05);
+      for (const dx of [0, w, -w]) {
+        g.fillStyle = "rgba(0,0,0,.28)"; g.beginPath(); g.arc(x + dx, y, rad, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = "rgba(255,240,225,.22)"; g.lineWidth = Math.max(1, rad * .25); g.beginPath(); g.arc(x + dx - rad * .15, y - rad * .15, rad, 2.3, 5.2); g.stroke();
+      }
+    }
+  }
+  if (p.kind === "earth") {   // green-brown land detail and swirling cloud bands
+    for (let i = 0; i < 40; i++) blob(r() * w, size * (.25 + r() * .5), size * (.01 + r() * .03), rgb(r() < .5 ? [120, 150, 80] : [150, 130, 90], .7));
+    for (let i = 0; i < 30; i++) blob(r() * w, r() * size, size * (.05 + r() * .06), "rgba(255,255,255,.22)");
+  }
+  if (p.kind === "bands") {   // turbulent edges between Jupiter's bands
+    for (let i = 0; i < 260; i++) blob(r() * w, r() * size, size * (.01 + r() * .025), rgb(r() < .5 ? p.dark : [245, 228, 200], .3));
+  }
+  // fine grain so it looks sharp up close
+  for (let i = 0; i < size * 14; i++) {
+    g.fillStyle = r() < .5 ? "rgba(255,255,255,.07)" : "rgba(0,0,0,.09)";
+    g.fillRect(r() * w, r() * size, 1 + r() * 1.5, 1 + r() * 1.5);
   }
   return c;
 }
 function layout() {
-  dpr = Math.min(devicePixelRatio || 1, 2);
+  dpr = Math.min(devicePixelRatio || 1, 3);
   W = cv.clientWidth; H = Math.round(Math.min(W * .82, 480));
   cv.style.height = H + "px"; cv.width = W * dpr; cv.height = H * dpr;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -281,12 +310,63 @@ function layout() {
   base.addColorStop(0, "#fffbe8"); base.addColorStop(.5, "#ffd36b"); base.addColorStop(.85, "#ff9b2e"); base.addColorStop(1, "#e8641a");
   sg.fillStyle = base; sg.beginPath(); sg.arc(sr, sr, sr, 0, Math.PI * 2); sg.fill();
   sg.globalCompositeOperation = "source-atop";
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 420; i++) {
     const a = r() * Math.PI * 2, d = Math.sqrt(r()) * sr;
-    sg.fillStyle = r() < .5 ? "rgba(255,255,220,.18)" : "rgba(200,80,10,.16)";
-    sg.beginPath(); sg.arc(sr + Math.cos(a) * d, sr + Math.sin(a) * d, 2 + r() * 6, 0, Math.PI * 2); sg.fill();
+    sg.fillStyle = r() < .5 ? "rgba(255,255,220,.16)" : "rgba(200,80,10,.14)";
+    sg.beginPath(); sg.arc(sr + Math.cos(a) * d, sr + Math.sin(a) * d, .8 + r() * 3.5, 0, Math.PI * 2); sg.fill();
   }
+  for (let i = 0; i < 3; i++) {   // sunspots
+    const a = r() * Math.PI * 2, d = r() * sr * .6, x = sr + Math.cos(a) * d, y = sr + Math.sin(a) * d;
+    sg.fillStyle = "rgba(120,40,0,.35)"; sg.beginPath(); sg.arc(x, y, 3 + r() * 2, 0, Math.PI * 2); sg.fill();
+    sg.fillStyle = "rgba(70,20,0,.5)"; sg.beginPath(); sg.arc(x, y, 1.4, 0, Math.PI * 2); sg.fill();
+  }
+  const limb = sg.createRadialGradient(sr, sr, sr * .55, sr, sr, sr);
+  limb.addColorStop(0, "rgba(160,50,0,0)"); limb.addColorStop(1, "rgba(160,50,0,.45)");
+  sg.fillStyle = limb; sg.fillRect(0, 0, sr * 2, sr * 2);
   textures = PLANET.map((p, i) => planetTexture(p, 100 + i));
+  if (!moonSprites) makeMoonSprites();
+}
+
+// ---- HD moons: each is a small sphere with craters, coloured by sector and lit by the sun ----
+let moonSprites = null, halos = null;
+function makeMoonSprites() {
+  const S = 56, R = S / 2 - 1;
+  const sprite = (col, seed) => {
+    const c = document.createElement("canvas"); c.width = c.height = S;
+    const g = c.getContext("2d"), r = rng(seed);
+    g.save(); g.beginPath(); g.arc(S / 2, S / 2, R, 0, Math.PI * 2); g.clip();
+    g.fillStyle = rgb(col); g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 26; i++) {   // light and dark plains
+      g.fillStyle = r() < .5 ? "rgba(255,255,255,.16)" : rgb(col.map(v => v * .55), .35);
+      g.beginPath(); g.ellipse(r() * S, r() * S, 3 + r() * 9, 2 + r() * 7, r() * 3, 0, Math.PI * 2); g.fill();
+    }
+    for (let i = 0; i < 9; i++) {    // craters with bright rims
+      const x = 8 + r() * (S - 16), y = 8 + r() * (S - 16), rad = 1.5 + r() * 4.5;
+      g.fillStyle = "rgba(0,0,0,.22)"; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1; g.beginPath(); g.arc(x, y, rad, 2.4, 5.4); g.stroke();
+    }
+    for (let i = 0; i < 160; i++) { g.fillStyle = r() < .5 ? "rgba(255,255,255,.1)" : "rgba(0,0,0,.12)"; g.fillRect(r() * S, r() * S, 1, 1); }
+    // sunlight comes from the left; the right side falls into night
+    const L = g.createRadialGradient(S * .28, S * .4, R * .05, S * .4, S * .5, R * 1.3);
+    L.addColorStop(0, "rgba(255,255,255,.55)"); L.addColorStop(.3, "rgba(255,255,255,0)");
+    L.addColorStop(.6, "rgba(0,0,12,.38)"); L.addColorStop(1, "rgba(0,0,14,.94)");
+    g.fillStyle = L; g.fillRect(0, 0, S, S);
+    g.restore();
+    g.strokeStyle = "rgba(255,255,255,.4)"; g.lineWidth = 1.2;   // thin bright edge on the sunny side
+    g.beginPath(); g.arc(S / 2, S / 2, R - .6, Math.PI * .62, Math.PI * 1.38); g.stroke();
+    return c;
+  };
+  moonSprites = new Map();
+  let seed = 500;
+  for (const col of [...Object.values(SECTOR_COL), OTHER_COL]) moonSprites.set(col, [0, 1, 2].map(() => sprite(col, seed++)));
+  const glow = col => {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, `rgba(${col},.9)`); gr.addColorStop(.35, `rgba(${col},.35)`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c;
+  };
+  halos = {plain: glow("235,242,255"), held: glow("150,225,255"), shine: glow("120,255,215"),
+    buy: glow(RGB.buy), sell: glow(RGB.sell), gold: glow(RGB.gold)};
 }
 
 let last = performance.now(), clock = 0, shooting = null;
@@ -311,8 +391,12 @@ const belt = [];   // asteroid belt between Mars and Jupiter
 { const r = rng(21); for (let k = 0; k < 170; k++) belt.push({a: r() * Math.PI * 2, o: .87 + (r() - .5) * .075, s: .5 + r() * 1.1, sp: .025 + r() * .03, b: .25 + r() * .5}); }
 const flares = [0, 1, 2].map(k => ({a: k * 2.1, t: k * .33}));
 const taps = [];
+// You can spin things: drag in space to turn the whole solar system, drag a planet to spin it and its moons.
+let sysRot = 0, sysVel = 0, dragging = null;
+const plOff = PLANET.map(() => 0), plVel = PLANET.map(() => 0), moonRot = PLANET.map(() => 0), moonVel = PLANET.map(() => 0);
+const satPos = PLANET.map(() => [0, 0]);
 function planetPos(i) {
-  const p = PLANET[i], e = ease(intro.t), a = p.phase + clock * p.speed * .1 - (1 - e) * 2.5, k = 1 + (1 - e) * 1.4;
+  const p = PLANET[i], e = ease(intro.t), a = p.phase + clock * p.speed * .1 + sysRot - (1 - e) * 2.5, k = 1 + (1 - e) * 1.4;
   return [SX + Math.cos(a) * RX * p.orbit * k, SY + Math.sin(a) * RY * p.orbit * k, a];
 }
 const ringR = (i, k) => PLANET[i].r + 8 + k * 7;
@@ -322,14 +406,20 @@ function drawPlanet(i, x, y) {
   const p = PLANET[i], R = p.r, tex = textures[i];
   // spinning surface
   cx.save(); cx.beginPath(); cx.arc(x, y, R, 0, Math.PI * 2); cx.clip();
-  const span = R * 2, off = ((clock * p.spin * 4) % span + span) % span;   // texture is two planets wide
+  const span = R * 2, off = ((clock * p.spin * 4 + plOff[i]) % span + span) % span;   // texture is two planets wide
   cx.drawImage(tex, x - R - off, y - R, R * 4, R * 2);
   // light from the sun, darkness on the far side
   const dx = SX - x, dy = SY - y, d = Math.hypot(dx, dy) || 1, lx = x + dx / d * R * .55, ly = y + dy / d * R * .55;
   const shade = cx.createRadialGradient(lx, ly, R * .1, lx, ly, R * 2.1);
   shade.addColorStop(0, "rgba(255,250,235,.28)"); shade.addColorStop(.45, "rgba(0,0,0,0)"); shade.addColorStop(.8, "rgba(0,0,8,.72)"); shade.addColorStop(1, "rgba(0,0,8,.9)");
   cx.fillStyle = shade; cx.fillRect(x - R, y - R, R * 2, R * 2);
+  const hx0 = x + dx / d * R * .45, hy0 = y + dy / d * R * .45 - R * .15, spec = cx.createRadialGradient(hx0, hy0, 0, hx0, hy0, R * .45);
+  spec.addColorStop(0, "rgba(255,255,255,.22)"); spec.addColorStop(1, "rgba(255,255,255,0)");
+  cx.fillStyle = spec; cx.fillRect(x - R, y - R, R * 2, R * 2);
   cx.restore();
+  const sa = Math.atan2(dy, dx);   // sunlit rim
+  cx.strokeStyle = "rgba(255,238,210,.45)"; cx.lineWidth = .9;
+  cx.beginPath(); cx.arc(x, y, R - .3, sa - 1.1, sa + 1.1); cx.stroke();
   if (p.atmo) {  // thin glowing atmosphere
     const at = cx.createRadialGradient(x, y, R * .85, x, y, R * 1.45);
     at.addColorStop(0, rgb(p.atmo, .45)); at.addColorStop(1, rgb(p.atmo, 0));
@@ -347,24 +437,20 @@ function drawRings(i, x, y, back) {
 function drawMoons(i, back) {
   for (const s of stocks) {
     if (s.bot !== i || s.back !== back) continue;
-    const held = !!ex.pos[s.sym], depth = (back ? .7 : 1) * (s.tw || 1);
-    if (held) { cx.fillStyle = `rgba(191,233,255,${.22 * depth})`; cx.beginPath(); cx.arc(s.x, s.y, 6.5 * s.sz, 0, Math.PI * 2); cx.fill(); }
-    if (s.heat > .02) {
-      cx.fillStyle = `rgba(${RGB[s.col]},${s.heat * .4})`;
-      cx.beginPath(); cx.arc(s.x, s.y, 3 + s.heat * 9, 0, Math.PI * 2); cx.fill();
-      cx.fillStyle = `rgb(${RGB[s.col]})`; s.heat *= still ? .9 : .965;
-    } else {
-      // soft glow around every moon
-      cx.fillStyle = held ? `rgba(191,233,255,${.18 * depth})` : `rgba(235,242,255,${.14 * depth})`;
-      cx.beginPath(); cx.arc(s.x, s.y, 4.6 * s.sz, 0, Math.PI * 2); cx.fill();
-      cx.fillStyle = held ? `rgba(205,240,255,${depth})` : `rgba(240,245,255,${.97 * depth})`;
-    }
-    cx.beginPath(); cx.arc(s.x, s.y, (held ? 2.9 : 2.3) * s.sz, 0, Math.PI * 2); cx.fill();
-    if (s.shine > 0) {
-      cx.fillStyle = `rgba(120,255,215,${.45 * s.shine})`;
-      cx.beginPath(); cx.arc(s.x, s.y, 3 + 4 * s.shine, 0, Math.PI * 2); cx.fill();
-    }
+    const held = !!ex.pos[s.sym], depth = (back ? .65 : 1) * (s.tw || 1), rad = (held ? 3.6 : 2.9) * s.sz;
+    const halo = (img, k, a) => { cx.globalAlpha = a; cx.drawImage(img, s.x - rad * k, s.y - rad * k, rad * k * 2, rad * k * 2); };
+    halo(held ? halos.held : halos.plain, 2.4, (held ? .5 : .16) * depth);
+    if (s.heat > .02) { halo(halos[s.col], 2.2 + s.heat * 2.4, s.heat); s.heat *= still ? .9 : .965; }
+    if (s.shine > 0) halo(halos.shine, 2.8, .75 * s.shine);
+    // the moon itself, turned so its bright side faces the sun
+    const ang = Math.atan2(SY - s.y, SX - s.x) - Math.PI, c = Math.cos(ang), sn = Math.sin(ang);
+    cx.globalAlpha = back ? .8 : 1;
+    cx.setTransform(c * dpr, sn * dpr, -sn * dpr, c * dpr, s.x * dpr, s.y * dpr);
+    cx.drawImage(s.spr || (s.spr = moonSprites.get(colOf(s.sym))[s.v]), -rad, -rad, rad * 2, rad * 2);
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (held) { cx.globalAlpha = .9 * depth; cx.strokeStyle = "rgba(150,225,255,.9)"; cx.lineWidth = 1; cx.beginPath(); cx.arc(s.x, s.y, rad + 1.6, 0, Math.PI * 2); cx.stroke(); }
   }
+  cx.globalAlpha = 1;
 }
 // Each scanner bot is a little satellite circling its planet, sweeping a beam across the moons.
 function drawScanner(i, x, y) {
@@ -375,7 +461,8 @@ function drawScanner(i, x, y) {
   cx.fillStyle = beam; cx.beginPath(); cx.moveTo(x, y);
   for (let k = 0; k <= 8; k++) { const a = sweep - .45 + k / 8 * .45; cx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer * RT); }
   cx.closePath(); cx.fill();
-  const sx = x + Math.cos(sweep) * outer, sy = y + Math.sin(sweep) * outer * RT, blink = Math.sin(clock * 9 + i) > .3;
+  const sx = x + Math.cos(sweep) * outer, sy = y + Math.sin(sweep) * outer * RT; satPos[i] = [sx, sy];
+  const blink = Math.sin(clock * 9 + i) > .3;
   cx.fillStyle = "rgba(220,255,245,.95)"; cx.fillRect(sx - 2, sy - 1, 4, 2);
   cx.fillStyle = "rgba(160,200,255,.9)"; cx.fillRect(sx - 4.5, sy - .6, 2, 1.2); cx.fillRect(sx + 2.5, sy - .6, 2, 1.2);   // solar panels
   if (blink) { cx.fillStyle = "rgba(255,90,78,.95)"; cx.beginPath(); cx.arc(sx, sy - 2, 1, 0, Math.PI * 2); cx.fill(); }
@@ -425,6 +512,10 @@ function frame(now) {
   if (!W) layout();
   const dt = Math.min((now - last) / 1000, .05); last = now;
   if (!still) { clock += dt; intro.t = Math.min(1, intro.t + dt / 2.4); }
+  // spin momentum after you let go
+  const fr = Math.pow(.12, dt);
+  if (!dragging || dragging.planet != null || !dragging.moved) { sysRot += sysVel * dt; sysVel *= fr; }
+  PLANET.forEach((_, i) => { if (!dragging || dragging.planet !== i || !dragging.moved) { plOff[i] += plVel[i] * dt; moonRot[i] += moonVel[i] * dt; plVel[i] *= fr; moonVel[i] *= fr; } });
   cx.drawImage(bg, 0, 0, W, H);
   // drifting, breathing nebulae
   if (!still) for (const [x, y, col, ph] of [[.2, .25, "50,140,170", 0], [.82, .8, "190,110,60", 2]]) {
@@ -434,7 +525,7 @@ function frame(now) {
     cx.fillStyle = n; cx.fillRect(0, 0, W, H);
   }
   // twinkling stars, slowly turning around the sun
-  const rc = Math.cos(clock * .006), rs = Math.sin(clock * .006);
+  const rc = Math.cos(clock * .006 + sysRot * .15), rs = Math.sin(clock * .006 + sysRot * .15);
   for (const st of stars) {
     const x = SX + st.x * rc - st.y * rs, y = SY + st.x * rs + st.y * rc;
     if (x < 0 || y < 0 || x > W || y > H) continue;
@@ -480,14 +571,14 @@ function frame(now) {
   });
   // asteroid belt
   if (usedOf(4)) for (const b of belt) {
-    const a = b.a + clock * b.sp, k = 1 + (1 - ease(intro.t)) * 1.4;
+    const a = b.a + clock * b.sp + sysRot, k = 1 + (1 - ease(intro.t)) * 1.4;
     cx.fillStyle = `rgba(190,175,160,${b.b})`;
     cx.fillRect(SX + Math.cos(a) * RX * b.o * k, SY + Math.sin(a) * RY * b.o * k, b.s, b.s);
   }
   // moon positions: spinning on rings around each planet
   for (const s of stocks) {
     const [px, py] = pp[s.bot], rr = ringR(s.bot, s.ring) * (1 + (1 - ease(intro.t)) * 3);
-    const a = s.ma + clock * (1.1 - s.ring * .25);
+    const a = s.ma + clock * (1.1 - s.ring * .25) + moonRot[s.bot];
     s.tw = still ? 1 : .8 + .2 * Math.sin(clock * 3 + s.ma * 7);   // twinkle
     // the satellite's scanning beam lights up the moons it passes
     const sweep = clock * 1.6 + s.bot * 1.3, diff = ((a - sweep) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
@@ -518,7 +609,7 @@ function frame(now) {
     }
     const t = q.fromCore ? 1 - q.t : q.t, k = t * t * (3 - 2 * t);
     const ax = q.s.x, ay = q.s.y, mx = (ax + SX) / 2 - (SY - ay) * q.bend, my = (ay + SY) / 2 + (SX - ax) * q.bend;
-    const hx = (1 - k) ** 2 * ax + 2 * (1 - k) * k * mx + k * k * SX, hy = (1 - k) ** 2 * ay + 2 * (1 - k) * k * my + k * k * SY;
+    const hx = q.hx = (1 - k) ** 2 * ax + 2 * (1 - k) * k * mx + k * k * SX, hy = q.hy = (1 - k) ** 2 * ay + 2 * (1 - k) * k * my + k * k * SY;
     q.trail.unshift([hx, hy]); if (q.trail.length > 14) q.trail.pop();
     for (let j = 1; j < q.trail.length; j++) {
       cx.strokeStyle = `rgba(${RGB[q.action]},${(1 - j / q.trail.length) * .8})`; cx.lineWidth = 2.6 * (1 - j / q.trail.length) + .4;
@@ -564,13 +655,7 @@ function frame(now) {
     cx.strokeStyle = "rgba(5,7,11,.9)"; cx.lineWidth = 4; cx.strokeText(LOBES[i], x, ly);
     cx.fillStyle = "rgba(232,240,252,.95)"; cx.fillText(LOBES[i], x, ly);
   }
-  // the moon you tapped
-  if (picked && now < pickedUntil) {
-    cx.strokeStyle = "rgba(255,255,255,.9)"; cx.lineWidth = 1.5;
-    cx.beginPath(); cx.arc(picked.x, picked.y, 6, 0, Math.PI * 2); cx.stroke();
-    cx.font = "700 12px -apple-system, system-ui, sans-serif"; cx.strokeStyle = "rgba(5,7,11,.9)"; cx.lineWidth = 4;
-    cx.strokeText(picked.sym, picked.x, picked.y - 10); cx.fillStyle = "#fff"; cx.fillText(picked.sym, picked.x, picked.y - 10);
-  }
+  drawSelection();
   const th = lastThought || "Orbiting…";
   if (th !== shownThought) {
     const el = $("thought"); el.innerHTML = th; shownThought = th;
@@ -580,18 +665,343 @@ function frame(now) {
 }
 const ro2 = new ResizeObserver(() => { W = 0; }); ro2.observe(cv);
 
-// Tap a moon to see which stock it is.
-cv.addEventListener("click", e => {
-  const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+// ---------------- Tap anything for an info bubble; drag to spin ----------------
+const ETF_NAMES = {SPY: "SPDR S&P 500 ETF", IVV: "iShares Core S&P 500", VOO: "Vanguard S&P 500",
+  XLC: "Communication Services Select SPDR", XLY: "Consumer Discretionary Select SPDR", XLP: "Consumer Staples Select SPDR",
+  XLE: "Energy Select SPDR", XLF: "Financial Select SPDR", XLV: "Health Care Select SPDR", XLI: "Industrial Select SPDR",
+  XLK: "Technology Select SPDR", XLB: "Materials Select SPDR", XLRE: "Real Estate Select SPDR", XLU: "Utilities Select SPDR"};
+const SECTOR_ETF = {"Communication Services": "XLC", "Consumer Discretionary": "XLY", "Consumer Staples": "XLP", "Energy": "XLE",
+  "Financials": "XLF", "Health Care": "XLV", "Industrials": "XLI", "Information Technology": "XLK", "Materials": "XLB",
+  "Real Estate": "XLRE", "Utilities": "XLU"};
+{
+  const st = document.createElement("style");
+  st.textContent = `
+#bubble{position:absolute;z-index:60;width:min(344px,calc(100vw - 20px));max-height:var(--mh,60vh);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  background:linear-gradient(180deg,rgba(26,32,48,.92),rgba(10,13,22,.94));-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);
+  border:1px solid rgba(150,200,255,.25);border-radius:18px;box-shadow:0 14px 44px rgba(0,0,0,.6),0 0 24px rgba(120,190,255,.12);
+  color:#e8eef8;padding:14px 14px 12px;font-size:13.5px;line-height:1.4;transform-origin:var(--ox,50%) var(--oy,0)}
+#bubble.sheet{position:fixed;left:10px!important;right:10px;top:auto!important;bottom:calc(10px + env(safe-area-inset-bottom));width:auto;max-height:70vh;--ox:50%;--oy:100%}
+#bubble.in{animation:bubIn .32s cubic-bezier(.2,.9,.3,1.25) both}
+@keyframes bubIn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+#bubble .bx{position:sticky;float:right;top:0;margin:-6px -6px 0 8px;width:34px;height:34px;min-height:34px;border-radius:50%;background:rgba(255,255,255,.1);color:#e8eef8;font-size:15px;z-index:1}
+#bubble .bh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-right:30px}
+#bubble .bsym{font-size:21px;font-weight:800;letter-spacing:.3px}
+#bubble .bname{font-size:15px;font-weight:600;color:#c9d4e6}
+#bubble .sdot{width:12px;height:12px;border-radius:50%;box-shadow:0 0 8px currentColor;flex-shrink:0}
+#bubble .bpx{margin:6px 0 2px;font-size:15px;font-variant-numeric:tabular-nums}#bubble .bpx b{font-size:19px}
+#bubble .up{color:#3ee07a}#bubble .down{color:#ff5a4e}#bubble .mut{color:#8d9ab0}
+#bubble h4{margin:12px 0 6px;font-size:11px;letter-spacing:.9px;text-transform:uppercase;color:#8fb6e6}
+#bubble .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px}#bubble .kv>span{color:#8d9ab0}#bubble .kv b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+#bubble .chips{display:flex;flex-wrap:wrap;gap:6px}
+#bubble .chip{font-size:12px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);color:#dfe7f3;min-height:0;font-weight:600}
+#bubble button.chip{cursor:pointer}
+#bubble .meter{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.1);margin:4px 0 6px;overflow:visible}
+#bubble .meter i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:linear-gradient(90deg,#ff9b4a,#3ee07a)}
+#bubble .meter em{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;border-radius:1px}
+#bubble .checks{list-style:none;margin:0;padding:0}#bubble .checks li{padding:2px 0}
+#bubble .checks li.ok::first-letter{color:#3ee07a}#bubble .checks li.no::first-letter{color:#ff5a4e}
+#bubble svg{display:block;width:100%;height:64px;margin:6px 0 2px}
+#bubble .bfoot{margin-top:12px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08);color:#8d9ab0;font-size:12px}
+#bubble .load{height:12px;border-radius:6px;margin:8px 0;background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(255,255,255,.16),rgba(255,255,255,.06));background-size:200% 100%;animation:shimmer 1.2s linear infinite}
+#bubble p{margin:6px 0}
+.tap{cursor:pointer}.symlink{text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){#bubble.in{animation:none}}`;
+  document.head.appendChild(st);
+}
+const bub = document.createElement("div");
+bub.id = "bubble"; bub.hidden = true; bub.setAttribute("role", "dialog"); bub.setAttribute("aria-live", "polite");
+bub.innerHTML = `<button class="bx" aria-label="Close">✕</button><div class="bb"></div>`;
+document.body.appendChild(bub);
+const bb = bub.querySelector(".bb");
+let openT = null, tail = null, fillSeq = 0;
+cv.style.touchAction = "pan-y";   // vertical swipes still scroll the page; sideways swipes spin
+
+function closeBubble() { openT = null; tail = null; bub.hidden = true; }
+bub.querySelector(".bx").onclick = closeBubble;
+addEventListener("keydown", e => { if (e.key === "Escape") closeBubble(); });
+document.addEventListener("pointerdown", e => {
+  if (!openT || bub.contains(e.target) || e.target === cv || e.target.closest("[data-sym]")) return;
+  closeBubble();
+});
+bub.addEventListener("click", e => {   // a stock named inside a bubble opens that stock
+  const b = e.target.closest("[data-sym]"); if (!b) return;
+  const s = bySym[b.dataset.sym]; if (s) openBubble({type: "moon", s}, openT && openT.sheet);
+});
+
+// Where on the canvas a target is right now (for the pointer line and highlight ring).
+function anchorOf(t) {
+  if (t.type === "moon") return [t.s.x, t.s.y, 7];
+  if (t.type === "planet") { const [x, y] = planetPos(t.i); return [x, y, PLANET[t.i].r + 4]; }
+  if (t.type === "sat") return [...satPos[t.i], 6];
+  if (t.type === "sun") return [SX, SY, 24];
+  return [t.x, t.y, 10];
+}
+
+async function fillBubble() {
+  const t = openT, seq = ++fillSeq;
+  let html = describe(t);
+  if (html && html.then) {
+    if (!bb.dataset.k || bb.dataset.k !== t.key) bb.innerHTML = `<div class="load" style="width:40%"></div><div class="load"></div><div class="load" style="width:70%"></div>`;
+    try { html = await html; } catch (e) { html = `<p class="mut">Couldn't load this right now. Try again in a moment.</p>`; }
+  }
+  if (seq !== fillSeq || openT !== t) return;
+  const top = bub.scrollTop;
+  bb.innerHTML = html; bb.dataset.k = t.key; bub.scrollTop = top;
+}
+function placeBubble() {
+  const t = openT; if (!t) return;
+  if (t.sheet) { tail = null; return; }
+  const rect = cv.getBoundingClientRect(), [x, y, r] = anchorOf(t);
+  const ax = rect.left + x, ay = rect.top + y, vw = document.documentElement.clientWidth, vh = innerHeight;
+  const below = vh - (ay + r) > ay - r;
+  bub.style.setProperty("--mh", Math.max(200, (below ? vh - ay - r : ay - r) - 28) + "px");
+  const bw = bub.offsetWidth, bh = bub.offsetHeight;
+  const left = Math.max(10, Math.min(vw - bw - 10, ax - bw / 2));
+  const top = below ? ay + r + 14 : ay - r - 14 - bh;
+  bub.style.left = left + scrollX + "px"; bub.style.top = top + scrollY + "px";
+  bub.style.setProperty("--ox", (ax - left) + "px"); bub.style.setProperty("--oy", below ? "0" : "100%");
+  tail = [ax - rect.left, (below ? top : top + bh) - rect.top];   // canvas coords of the bubble edge
+}
+async function openBubble(t, sheet = false) {
+  t.sheet = sheet;
+  t.key = t.type + ":" + (t.s ? t.s.sym : t.i ?? "");
+  const same = openT && openT.key === t.key && openT.sheet === sheet;
+  openT = t; bub.hidden = false; bub.classList.toggle("sheet", sheet);
+  if (!same) { bb.dataset.k = ""; bub.scrollTop = 0; }
+  if (t.type === "moon") t.s.heat = Math.max(t.s.heat, .6);
+  const p = fillBubble(); placeBubble();
+  if (!same) { bub.classList.remove("in"); void bub.offsetWidth; bub.classList.add("in"); }
+  await p; if (openT === t) placeBubble();
+}
+// Keep an open bubble's numbers live.
+setInterval(() => { if (openT && !document.hidden) fillBubble(); }, 5000);
+addEventListener("resize", () => { if (openT && !openT.sheet) closeBubble(); });
+
+// The highlight ring and a glowing line from the bubble to the thing it describes.
+function drawSelection() {
+  if (!openT) return;
+  const [x, y, r] = anchorOf(openT), pulse = still ? 0 : Math.sin(clock * 5) * 1.5;
+  cx.strokeStyle = "rgba(255,255,255,.95)"; cx.lineWidth = 1.6;
+  cx.beginPath(); cx.arc(x, y, r + pulse, 0, Math.PI * 2); cx.stroke();
+  cx.strokeStyle = "rgba(150,210,255,.35)"; cx.lineWidth = 4;
+  cx.beginPath(); cx.arc(x, y, r + 3 + pulse, 0, Math.PI * 2); cx.stroke();
+  if (tail) {
+    const d = Math.hypot(x - tail[0], y - tail[1]) || 1, ex2 = x + (tail[0] - x) / d * (r + 2), ey = y + (tail[1] - y) / d * (r + 2);
+    const g = cx.createLinearGradient(tail[0], tail[1], ex2, ey);
+    g.addColorStop(0, "rgba(150,200,255,.75)"); g.addColorStop(1, "rgba(255,255,255,.95)");
+    cx.strokeStyle = g; cx.lineWidth = 1.4; cx.setLineDash([4, 3]); cx.lineDashOffset = -clock * 20;
+    cx.beginPath(); cx.moveTo(tail[0], tail[1]); cx.lineTo(ex2, ey); cx.stroke(); cx.setLineDash([]);
+  }
+}
+
+// What did the tap hit? Planets first, then moons, satellites, the sun, comets, the belt, orbits.
+function pickAt(mx, my) {
+  const used = PLANET.map((_, i) => i).filter(usedOf);
+  for (const i of used) { const [x, y] = planetPos(i); if (Math.hypot(x - mx, y - my) < PLANET[i].r + 5) return {type: "planet", i}; }
+  let best = null, bd = 15;
+  for (const s of stocks) { const d = Math.hypot(s.x - mx, s.y - my) - (s.back ? 0 : 2); if (d < bd) { bd = d; best = s; } }
+  if (best) return {type: "moon", s: best};
+  for (const i of used) if (Math.hypot(satPos[i][0] - mx, satPos[i][1] - my) < 10) return {type: "sat", i};
+  if (Math.hypot(SX - mx, SY - my) < 30) return {type: "sun"};
+  for (const q of pulses) if (q.hx != null && Math.hypot(q.hx - mx, q.hy - my) < 14) return {type: "moon", s: q.s};
+  if (bigComet && Math.hypot(bigComet.x - mx, bigComet.y - my) < 22) return {type: "comet", x: mx, y: my};
+  const e = Math.hypot((mx - SX) / RX, (my - SY) / RY);
+  if (usedOf(4) && e > .83 && e < .91) return {type: "belt", x: mx, y: my};
+  for (const i of used) { const k = ringR(i, RINGS - 1); const [x, y] = planetPos(i); if (Math.hypot((mx - x) / k, (my - y) / (k * RT)) < 1.15) return {type: "planet", i}; }
+  for (const i of used) if (Math.abs(e - PLANET[i].orbit) < .02) return {type: "planet", i};
+  return {type: "space", x: mx, y: my};
+}
+function tapAt(mx, my) {
   if (!still) { taps.push({x: mx, y: my, t: 0}); burst(mx, my, "255,255,255", 10, 40, .6, 1.2); }
-  let best = null, bd = 22;
-  for (const s of stocks) { const d = Math.hypot(s.x - mx, s.y - my); if (d < bd) { bd = d; best = s; } }
-  if (best) {
-    const px = best.price || (best.hist ? best.hist.at(-1) : 0);
-    best.heat = .6; picked = best; pickedUntil = performance.now() + 3500;
-    lastThought = `<b>${xe(best.sym)}</b> · ${px ? "$" + px.toFixed(2) : "no price yet"} · orbits ${LOBES[best.bot]}${ex.pos[best.sym] ? " · held" : ""}`;
+  const t = pickAt(mx, my);
+  if (t.type === "space" && openT) return closeBubble();
+  if (t.type === "moon") {
+    const px = t.s.price || (t.s.hist ? t.s.hist.at(-1) : 0);
+    lastThought = `<b>${xe(t.s.sym)}</b> · ${px ? "$" + px.toFixed(2) : "no price yet"} · orbits ${LOBES[t.s.bot]}`;
+  }
+  openBubble(t);
+}
+const local = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+cv.addEventListener("pointerdown", e => {
+  const [mx, my] = local(e);
+  let planet = null;
+  for (const i of PLANET.map((_, i) => i).filter(usedOf)) {
+    const [x, y] = planetPos(i), k = ringR(i, RINGS - 1);
+    if (Math.hypot((mx - x) / k, (my - y) / (k * RT)) < 1.1 || Math.hypot(mx - x, my - y) < PLANET[i].r + 8) { planet = i; break; }
+  }
+  dragging = {id: e.pointerId, x0: mx, y0: my, x: mx, t: performance.now(), t0: performance.now(), moved: false, planet, below: planet == null ? my > SY : my > planetPos(planet)[1]};
+});
+cv.addEventListener("pointermove", e => {
+  const d = dragging; if (!d || e.pointerId !== d.id) return;
+  const [mx, my] = local(e), now = performance.now(), dx = mx - d.x, dt = Math.max(now - d.t, 8) / 1000;
+  if (!d.moved && Math.hypot(mx - d.x0, my - d.y0) > 8) { d.moved = true; try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
+  d.x = mx; d.t = now;
+  if (!d.moved) return;
+  const sign = d.below ? -1 : 1;
+  if (d.planet != null) {   // spin this planet and swing its moons around it
+    const i = d.planet, k = ringR(i, 1);
+    plOff[i] -= dx; plVel[i] = -dx / dt;
+    moonRot[i] += sign * dx / k; moonVel[i] = sign * dx / k / dt;
+  } else {                  // turn the whole solar system
+    const k = RX * .55;
+    sysRot += sign * dx / k; sysVel = sign * dx / k / dt;
   }
 });
+const endDrag = e => {
+  const d = dragging; if (!d || e.pointerId !== d.id) return;
+  dragging = null;
+  if (performance.now() - d.t > 120) { sysVel = 0; if (d.planet != null) { plVel[d.planet] = 0; moonVel[d.planet] = 0; } }   // held still before letting go
+  if (e.type === "pointerup" && !d.moved && performance.now() - d.t0 < 700) tapAt(d.x0, d.y0);
+};
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", endDrag);
+cv.addEventListener("keydown", e => { if (e.key === "ArrowLeft") sysVel -= 1.5; if (e.key === "ArrowRight") sysVel += 1.5; });
+
+// ---- card pieces shared by every bubble ----
+const fmt$ = n => n == null || isNaN(n) ? "—" : "$" + (+n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const fmtPct = (n, d = 2) => n == null || isNaN(n) ? "—" : `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(d)}%`;
+const cls = n => n >= 0 ? "up" : "down";
+const kv = rows => `<div class="kv">${rows.filter(r => r && r[1] != null && r[1] !== "").map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join("")}</div>`;
+const symChip = (sym, extra = "") => `<button class="chip" data-sym="${xe(sym)}">${xe(sym)}${extra}</button>`;
+const sdot = (col, st = "") => `<span class="sdot" style="background:rgb(${col});color:rgb(${col});${st}"></span>`;
+function miniChart(ys) {
+  if (!ys || ys.length < 2) return "";
+  const w = 300, h = 64, lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1;
+  const pts = ys.map((y, i) => [(i / (ys.length - 1) * w).toFixed(1), (h - 4 - (y - lo) / sp * (h - 8)).toFixed(1)]);
+  const c = ys.at(-1) >= ys[0] ? "62,224,122" : "255,90,78", id = "g" + Math.random().toString(36).slice(2, 7);
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="Recent price chart"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="rgba(${c},.35)"/><stop offset="1" stop-color="rgba(${c},0)"/></linearGradient></defs>
+    <path d="M0,${h} L${pts.map(p => p.join(",")).join(" L")} L${w},${h} Z" fill="url(#${id})"/>
+    <polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="rgb(${c})" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+// One stock: company facts, price, the bot's research, indicators and your position.
+function stockCard(i) {
+  const p = profOf(i.sym) || {}, col = colOf(i.sym), chg = i.change_pct;
+  const etfs = p.sector ? ["SPY", "IVV", "VOO", SECTOR_ETF[p.sector]].filter(Boolean) : [];
+  let h = `<div class="bh">${sdot(col)}<span class="bsym">${xe(i.sym)}</span><span class="bname">${xe(p.name || "")}</span></div>
+    <div class="bpx"><b>${fmt$(i.price)}</b> ${chg != null ? `<span class="${cls(chg)}">${chg >= 0 ? "▲" : "▼"} ${Math.abs(chg).toFixed(2)}%</span> <span class="mut">${xe(i.per || "last bar")}</span>` : ""}
+    ${i.simulated ? `<div class="mut" style="font-size:12px">Simulated price (practice mode)</div>` : ""}</div>`;
+  h += miniChart(i.closes);
+  if (i.high != null) {
+    const k = i.high > i.low ? (i.price - i.low) / (i.high - i.low) : .5;
+    h += `<div class="mut" style="font-size:12px;display:flex;justify-content:space-between"><span>Low ${fmt$(i.low)}</span><span>${i.bars}-bar range</span><span>High ${fmt$(i.high)}</span></div>
+      <div class="meter"><i style="width:${(k * 100).toFixed(0)}%;background:linear-gradient(90deg,#4a7dff,#8fd0ff)"></i></div>`;
+  }
+  h += `<h4>Company</h4>` + kv([
+    ["Sector", p.sector ? `${sdot(col, "display:inline-block;width:9px;height:9px;vertical-align:0;margin-right:4px")}${xe(p.sector)}` : null],
+    ["Industry", p.industry && xe(p.industry)], ["Headquarters", p.hq && xe(p.hq)], ["Founded", p.founded && xe(p.founded)],
+    ["In the S&P 500 since", p.added && new Date(p.added + "T12:00").toLocaleDateString("en-US", {year: "numeric", month: "short", day: "numeric"})],
+    ["SEC company ID (CIK)", p.cik && xe(p.cik)]]);
+  if (!p.name) h += `<p class="mut">No company details on file for this symbol.</p>`;
+  if (etfs.length) h += `<h4>ETFs that hold it</h4><div class="chips">${etfs.map(e => `<span class="chip" title="${xe(ETF_NAMES[e] || e)}">${e} · ${xe((ETF_NAMES[e] || "").replace(/ ETF$/, ""))}</span>`).join("")}</div>`;
+  if (i.score != null) {
+    const ok = i.score >= i.min_score;
+    h += `<h4>Bot's research · ${i.score}/100</h4>
+      <div class="meter"><i style="width:${i.score}%"></i><em style="left:${i.min_score}%"></em></div>
+      <p class="${ok ? "up" : "mut"}" style="margin:2px 0 6px">${ok ? "Strong enough to buy when its trend turns up" : `Not strong enough to buy (needs ${i.min_score})`}</p>
+      <ul class="checks">${(i.notes || []).map(n => `<li class="${String(n)[0] === "✓" ? "ok" : "no"}">${xe(n)}</li>`).join("")}</ul>`;
+    h += `<h4>Indicators</h4>` + kv([
+      ["RSI (14)", i.rsi != null ? `${(+i.rsi).toFixed(0)} ${i.rsi > 70 ? "· overheated" : i.rsi < 30 ? "· oversold" : ""}` : null],
+      ["Short-term trend", i.trend ? `<span class="${i.trend === "up" ? "up" : "down"}">${i.trend === "up" ? "▲ Up" : "▼ Down"}</span>` : null],
+      [`${i.fast}-bar average`, i.sma_fast != null ? fmt$(i.sma_fast) : null], [`${i.slow}-bar average`, i.sma_slow != null ? fmt$(i.sma_slow) : null],
+      [`${i.long}-bar average`, i.sma_long != null ? fmt$(i.sma_long) : null],
+      ["20-bar gain", i.momentum_pct != null ? `<span class="${cls(i.momentum_pct)}">${fmtPct(i.momentum_pct, 1)}</span> <span class="mut">(peers ${fmtPct(i.peer_momentum_pct, 1)})</span>` : null],
+      ["Volume vs normal", i.volume_ratio != null ? `${(+i.volume_ratio).toFixed(2)}×` : null],
+      ["Typical move", i.volatility_pct != null ? `${(+i.volatility_pct).toFixed(1)}% per bar` : null]]);
+  } else h += `<p class="mut">The bot hasn't scanned this stock yet. Research appears after its first scan.</p>`;
+  if (i.position) {
+    const q = i.position;
+    h += `<h4>Your position</h4>` + kv([["Shares", (+q.qty).toLocaleString("en-US", {maximumFractionDigits: 4})], ["Average cost", fmt$(q.entry)],
+      ["Value now", fmt$(q.value)], ["Profit", `<span class="${cls(q.pl)}">${q.pl >= 0 ? "+" : "−"}${fmt$(Math.abs(q.pl))} (${fmtPct(q.pl_pct, 1)})</span>`],
+      ["Stop-loss sells at", fmt$(q.stop)], ["Take-profit sells at", fmt$(q.target)]]);
+  } else h += `<h4>Your position</h4><p class="mut" style="margin:0">Not held right now.</p>`;
+  if (i.last_signal) h += `<h4>Latest signal</h4><p style="margin:0"><span class="${i.last_signal.action === "buy" ? "up" : "down"}">${xe(String(i.last_signal.action).toUpperCase())}</span> · ${xe(i.last_signal.reason || "")} <span class="mut">${xe(i.last_signal.when || "")}</span></p>`;
+  if (i.trades && i.trades.length) h += `<h4>Recent trades</h4>` + kv(i.trades.map(t => [`<span class="${t.action === "buy" ? "up" : "down"}">${xe(t.action.toUpperCase())}</span> ${xe(t.when || "")}`,
+    `${(+t.qty).toLocaleString("en-US", {maximumFractionDigits: 4})} @ ${fmt$(t.price)}${t.profit != null ? ` <span class="${cls(t.profit)}">${t.profit >= 0 ? "+" : "−"}${fmt$(Math.abs(t.profit))}</span>` : ""}`]));
+  h += `<div class="bfoot">🪐 Moon of ${xe(LOBES[i.planet] || "")} · watched by scanner bot ${i.botNum}. Not financial advice.</div>`;
+  return h;
+}
+// The sectors around one planet, as coloured chips.
+function sectorMix(syms) {
+  const n = {};
+  for (const sym of syms) { const k = (profOf(sym) || {}).sector || "Other"; n[k] = (n[k] || 0) + 1; }
+  return `<div class="chips">${Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, c]) =>
+    `<span class="chip">${sdot(SECTOR_COL[k] || OTHER_COL, "display:inline-block;width:8px;height:8px;margin-right:5px;vertical-align:0")}${xe(k)} ${c}</span>`).join("")}</div>`;
+}
+const movers = list => {   // list of [sym, changePct]
+  const s = list.filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  if (!s.length) return "";
+  const chip = ([sym, c]) => symChip(sym, ` <span class="${cls(c)}">${fmtPct(c, 1)}</span>`);
+  return `<h4>Biggest gainers</h4><div class="chips">${s.slice(0, 4).map(chip).join("")}</div>
+    <h4>Biggest losers</h4><div class="chips">${s.slice(-4).reverse().map(chip).join("")}</div>`;
+};
+const legendCard = () => `<div class="bh"><span class="bsym" style="font-size:18px">How to read the solar system</span></div>
+  ${kv([["☀️ Sun", "the trading bot (places every order)"], ["🪐 Planets", "the 5 scanner bots"], ["🌑 Moons", `the ${stocks.length} stocks they watch`],
+    ["☄️ Comets", "buy (green) or sell (red) signals flying to the sun"], ["🛰️ Satellites", "each bot scanning its moons"], ["🪨 Asteroid belt", "market breadth"]])}
+  <h4>Moon colour = sector</h4><div class="chips">${Object.entries(SECTOR_COL).map(([k, c]) => `<span class="chip">${sdot(c, "display:inline-block;width:8px;height:8px;margin-right:5px;vertical-align:0")}${xe(k)}</span>`).join("")}</div>
+  <h4>Controls</h4><p style="margin:0">Tap anything for details. Swipe sideways in space to spin the solar system. Swipe across a planet to spin it and its moons. A blue ring means you own that stock.</p>`;
+
+// ---- What each bubble says (real bot) ----
+const when = iso => iso ? new Date(iso).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
+const perWord = () => ({"1Day": "today", "1Hour": "this hour", "15Min": "in 15 min", "5Min": "in 5 min", "1Min": "this minute"})[data && data.bar_timeframe] || "last bar";
+const planetHead = (i, sub) => `<div class="bh">${sdot(PLANET[i].base)}<span class="bsym">${LOBES[i]}</span><span class="bname">${sub}</span></div>`;
+function describe(t) {
+  const d = data || {}, ch = d.changes || {};
+  if (t.type === "moon") return getJSON("/api/stock/" + encodeURIComponent(t.s.sym)).then(r => {
+    const st = r.stats || {};
+    return stockCard({...st, sym: r.symbol, price: st.price ?? r.price, per: perWord(), simulated: d.mode === "sim",
+      min_score: r.min_score, fast: r.fast, slow: r.slow, long: r.long, position: r.position,
+      last_signal: r.last_signal && {...r.last_signal, when: when(r.last_signal.time)},
+      trades: (r.trades || []).map(x => ({...x, when: when(x.time)})),
+      planet: t.s.bot, botNum: (r.bot ?? t.s.botId) + 1});
+  });
+  if (t.type === "planet" || t.type === "sat") {
+    const i = t.i, ids = shards.map((_, b) => b).filter(b => lobeOf(b) === i), syms = ids.flatMap(b => shards[b]);
+    const hb = ids.map(b => (d.scanners || []).find(s => s.id === b)).filter(Boolean);
+    const sum = k => hb.reduce((a, s) => a + (+s[k] || 0), 0), held = syms.filter(s => ex.pos[s]).length;
+    const up = syms.filter(s => ch[s] > 0).length, down = syms.filter(s => ch[s] < 0).length;
+    const head = t.type === "sat" ? planetHead(i, "🛰️ scanner satellite") : planetHead(i, `Scanner bot ${ids.map(b => b + 1).join(", ")}`);
+    return head + `<p class="mut">${t.type === "sat" ? `This satellite is scanner bot ${ids.map(b => b + 1).join(", ")} at work: its beam sweeps across ${LOBES[i]}'s moons and the bot researches each stock it passes.` :
+      `${LOBES[i]} is a scanner bot. Each of its ${syms.length} moons is a stock it watches and researches.`}</p>`
+      + kv([["Stocks watched", syms.length], ["With fresh data", hb.length ? sum("got_data") : "—"], ["Signals in the last scan", hb.length ? sum("signals") : "—"],
+        ["Last scan took", hb.length ? Math.max(...hb.map(s => +s.secs || 0)).toFixed(1) + " s" : "—"],
+        ["Status", hb.length ? `<span class="up">● Running</span>` : `<span class="down">● Not reporting</span>`],
+        ["You own", `${held} of its stocks`], [`Up ${perWord()}`, `<span class="up">${up}</span> · down <span class="down">${down}</span>`]])
+      + movers(syms.map(s => [s, ch[s]])) + `<h4>Sectors on this planet</h4>` + sectorMix(syms)
+      + `<div class="bfoot">Swipe across ${LOBES[i]} to spin it and its moons.</div>`;
+  }
+  if (t.type === "sun") {
+    const rk = d.risk || {}, pct = x => x != null ? (x * 100).toFixed(0) + "%" : "—";
+    return `<div class="bh">${sdot([255, 200, 90])}<span class="bsym">Sun</span><span class="bname">the trading bot</span></div>
+      <p class="mut">The only bot that places orders. It checks every signal against your risk limits first.</p>`
+      + kv([["Mode", xe(String(d.mode || "").toUpperCase())], ["Status", d.halted ? `<span class="down">Loss limit hit, buying stopped</span>` : d.paused ? `<span class="down">Paused</span>` : `<span class="up">● Trading</span>`],
+        ["Account value", d.equity != null ? fmt$(d.equity) : "—"], ["Today", d.day_pnl != null ? `<span class="${cls(d.day_pnl)}">${d.day_pnl >= 0 ? "+" : "−"}${fmt$(Math.abs(d.day_pnl))} (${fmtPct(d.day_change_pct)})</span>` : "—"],
+        ["Open positions", `${(d.positions || []).length} of ${rk.max_open_positions ?? "—"} max`], ["Trades so far", d.trades ?? "—"],
+        ["Spending cap", d.max_capital ? `${fmt$(d.invested)} of ${fmt$(d.max_capital)}` : "none"], ["Running for", d.uptime_min != null ? `${d.uptime_min} min` : "—"]])
+      + `<h4>Risk rules</h4>` + kv([["Each trade", `${pct(rk.position_size_pct)} of the account`], ["Stop-loss", `sell at −${pct(rk.stop_loss_pct)}`],
+        ["Take-profit", `sell at +${pct(rk.take_profit_pct)}`], ["Daily loss limit", `stop buying at −${pct(rk.max_daily_loss_pct)}`], ["Research needed to buy", `${d.min_score ?? 60}/100`]]);
+  }
+  if (t.type === "belt") {
+    const all = stocks.map(s => [s.sym, ch[s.sym]]).filter(x => x[1] != null), up = all.filter(x => x[1] > 0).length, down = all.filter(x => x[1] < 0).length;
+    const avg = all.length ? all.reduce((a, x) => a + x[1], 0) / all.length : null;
+    return `<div class="bh">${sdot([190, 175, 160])}<span class="bsym">Asteroid belt</span><span class="bname">market breadth</span></div>
+      <p class="mut">How the whole market of ${stocks.length} stocks is moving ${perWord()}.</p>`
+      + kv([["Rising", `<span class="up">${up}</span>`], ["Falling", `<span class="down">${down}</span>`], ["Flat or no data", stocks.length - up - down],
+        ["Average move", avg == null ? "—" : `<span class="${cls(avg)}">${fmtPct(avg)}</span>`], ["Mood", avg == null ? "—" : avg > .3 ? "Bullish 🐂" : avg < -.3 ? "Bearish 🐻" : "Mixed"]])
+      + movers(all);
+  }
+  if (t.type === "comet") {
+    const tr = (d.recent_trades || [])[0];
+    return `<div class="bh"><span class="bsym">☄️ Comet</span></div><p>A passing comet. Comets that fly to the sun are trade signals; tap one of those to see its stock.</p>`
+      + (tr ? `<h4>Latest trade</h4><p><span class="${tr.action === "buy" ? "up" : "down"}">${xe(tr.action.toUpperCase())}</span> ${symChip(tr.symbol)} ${(+tr.qty).toLocaleString("en-US", {maximumFractionDigits: 4})} @ ${fmt$(tr.price)}</p>` : "");
+  }
+  return legendCard();
+}
+$("list").addEventListener("click", e => {   // tap a stock in any list for its bubble
+  const el = e.target.closest("[data-sym]"); if (!el) return;
+  e.preventDefault(); const s = bySym[el.dataset.sym]; if (s) openBubble({type: "moon", s}, true);
+});
+
 requestAnimationFrame(frame);
 
 
@@ -622,8 +1032,8 @@ requestAnimationFrame(frame);
   }
   const ro = new ResizeObserver(drawSpark); ro.observe($("spark"));
 
-  function row(left, sub, r1, r2, cls = "") {
-    return `<div class="row"><div><div class="sym">${left}</div><div class="sub">${sub}</div></div><div class="right"><div>${r1}</div><div class="${cls}">${r2}</div></div></div>`;
+  function row(left, sub, r1, r2, cls = "", sym = "") {
+    return `<div class="row${sym ? " tap" : ""}"${sym ? ` data-sym="${esc(sym)}"` : ""}><div><div class="sym">${left}</div><div class="sub">${sub}</div></div><div class="right"><div>${r1}</div><div class="${cls}">${r2}</div></div></div>`;
   }
 const signed = n => `${n >= 0 ? "+" : "−"}$${Math.abs(n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 const shares = q => (+q).toLocaleString("en-US", {maximumFractionDigits: 4});
@@ -634,7 +1044,7 @@ function tradeRow(t) {
   const notes = (t.notes || []).map(n => `<li class="${String(n)[0] === "✓" ? "ok" : "no"}">${escT(n)}</li>`).join("");
   const score = t.score != null ? `<span class="score">${escT(t.score)}</span>` : "";
   const prof = t.profit != null ? `<span class="${t.profit >= 0 ? "up" : "down"}">${signed(t.profit)}</span>` : escT(t.when);
-  const summary = row(`<span class="${t.action === "buy" ? "up" : "down"}">${escT(String(t.action).toUpperCase())}</span> ${escT(t.symbol)}${score}<span class="more">›</span>`,
+  const summary = row(`<span class="${t.action === "buy" ? "up" : "down"}">${escT(String(t.action).toUpperCase())}</span> <span class="symlink" data-sym="${escT(t.symbol)}">${escT(t.symbol)}</span>${score}<span class="more">›</span>`,
     `${escT(t.reason)} · ${escT(t.source)}`, `${shares(t.qty)} @ $${(+t.price).toFixed(2)}`, prof, "sub");
   const body = `<ul class="notes">${notes || `<li>${escT(t.reason)}</li>`}</ul>`;
   const isNew = seenTrades.size > 0 && !seenTrades.has(String(t.key)); seenTrades.add(String(t.key));
@@ -708,7 +1118,7 @@ $("list").addEventListener("toggle", e => {
     let html = "";
     if (tab === "positions") {
       html = data.positions.map(p => row(esc(p.symbol), `${shares(p.qty)} shares @ $${esc(p.entry)}`, money(p.value),
-        `${p.pl_pct >= 0 ? "+" : ""}${Number(p.pl_pct).toFixed(1)}%`, p.pl_pct >= 0 ? "up" : "down")).join("")
+        `${p.pl_pct >= 0 ? "+" : ""}${Number(p.pl_pct).toFixed(1)}%`, p.pl_pct >= 0 ? "up" : "down", p.symbol)).join("")
         || `<div class="empty">No open positions</div>`;
     } else if (tab === "trades") {
       const who = src => src === "risk manager" ? "Sun" : String(src).startsWith("scanner-") ? lobeName(+String(src).slice(8)) : src;
@@ -716,7 +1126,7 @@ $("list").addEventListener("toggle", e => {
         reason: t.reason, source: who(t.source), qty: t.qty, price: t.price, profit: t.profit, score: t.score, notes: t.notes,
         when: new Date(t.time).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})})).join("")
         || `<div class="empty">No trades yet</div>`;
-      if (data.recent_trades.length) html += `<div class="hint">Tap a trade to read the bot's research.</div>`;
+      if (data.recent_trades.length) html += `<div class="hint">Tap a trade to read the bot's research. Tap a symbol for everything about that stock.</div>`;
     } else if (tab === "pnl") {
       const t = iso => new Date(iso).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
       html = pnlHead(data.day_pnl, data.realized_today, data.win_rate, data.positions.length)
@@ -739,7 +1149,7 @@ $("list").addEventListener("toggle", e => {
       const hits = stocks.filter(s => !q || s.sym.startsWith(q)).slice(0, 40);
       html = hits.map(s => {
         const tag = s.signal ? ` · <span class="${s.signal === "buy" ? "up" : "down"}">${s.signal} signal</span>` : "";
-        return row(esc(s.sym), `${lobeName(s.botId)}${ex.pos[s.sym] ? " · held" : ""}${tag}`, s.price ? `$${s.price.toFixed(2)}` : "—", "");
+        return row(esc(s.sym), `${lobeName(s.botId)}${ex.pos[s.sym] ? " · held" : ""}${tag}`, s.price ? `$${s.price.toFixed(2)}` : "—", (data.changes || {})[s.sym] != null ? `${data.changes[s.sym] >= 0 ? "+" : ""}${data.changes[s.sym].toFixed(2)}%` : "", (data.changes || {})[s.sym] >= 0 ? "up" : "down", s.sym);
       }).join("") || `<div class="empty">No stock starts with "${esc(q)}"</div>`;
       if (!q) html += `<div class="empty">Showing 40 of ${stocks.length}. Search to find any stock.</div>`;
     }

@@ -23,7 +23,7 @@ from pathlib import Path
 from .config import Config
 from .risk import RiskManager
 from .pnl import PnLReporter
-from .strategy import Signal, evaluate, momentum
+from .strategy import Signal, evaluate, momentum, stock_stats
 
 log = logging.getLogger("bot")
 
@@ -62,6 +62,7 @@ def scanner_bot(bot_id: int, symbols: list[str], cfg: Config, out_q: mp.Queue,
             # Research context: how the typical stock this bot watches has done lately.
             moms = sorted(momentum(b["close"]) for b in bars.values() if len(b) > 21)
             peer = moms[len(moms) // 2] if moms else 0.0
+            out_q.put(("stats", bot_id, {sym: stock_stats(b, cfg.strategy, peer) for sym, b in bars.items()}))
             n_sig = 0
             for sym, b in bars.items():
                 sig = evaluate(sym, b, cfg.strategy, peer)
@@ -106,6 +107,9 @@ class ExecutionBot:
         self.prices: dict[str, float] = {}
         self.signals: deque = deque(maxlen=150)
         self.signal_seq = 0
+        self.stats: dict[str, dict] = {}       # latest research + indicators per stock (tap a moon)
+        self.profiles: dict[str, dict] = {}    # company facts (set by main.py)
+        self.last_signal: dict[str, dict] = {}
         rep = cfg.pnl_report
         self.pnl = PnLReporter(float(rep.get("every_minutes", 60)),
                                bool(rep.get("market_hours_only", True)) and cfg.mode != "sim",
@@ -114,6 +118,8 @@ class ExecutionBot:
     def _note_signal(self, sig: Signal) -> None:
         self.signal_seq += 1
         self.signals.append({"seq": self.signal_seq, "symbol": sig.symbol, "action": sig.action, "bot": sig.bot_id})
+        self.last_signal[sig.symbol] = {"action": sig.action, "reason": sig.reason,
+                                        "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
     def _market_open(self) -> bool:
         return self.broker.market_is_open() if hasattr(self.broker, "market_is_open") else True
@@ -212,7 +218,37 @@ class ExecutionBot:
                 if self.pnl.wins + self.pnl.losses else None,
                 "notifications": bool(self.pnl.topic),
                 "prices": {k: round(v, 2) for k, v in self.prices.items()},
+                "changes": {k: v["change_pct"] for k, v in self.stats.items() if "change_pct" in v},
+                "risk": {k: self.cfg.risk.get(k) for k in ("stop_loss_pct", "take_profit_pct", "max_open_positions",
+                                                           "max_daily_loss_pct", "position_size_pct")},
+                "min_score": self.cfg.strategy.get("min_research_score", 60),
+                "bar_timeframe": self.cfg.strategy.get("bar_timeframe", "1Day"),
             }
+
+    def stock_info(self, sym: str) -> dict | None:
+        """Everything about one stock, for the bubble you get when you tap it on the phone."""
+        sym = sym.strip().upper().replace("-", ".")
+        with self.lock:
+            bot = next((b for b, lst in enumerate(self.shards) if sym in lst), None)
+            if bot is None and sym not in self.profiles:
+                return None
+            pos = self.broker.get_positions().get(sym)
+            r = self.cfg.risk
+            held = None
+            if pos:
+                held = {"qty": pos.qty, "entry": round(pos.avg_entry, 2), "price": round(pos.current_price, 2),
+                        "value": round(pos.market_value, 2),
+                        "pl": round((pos.current_price - pos.avg_entry) * pos.qty, 2),
+                        "pl_pct": round((pos.current_price / pos.avg_entry - 1) * 100, 2) if pos.avg_entry else 0,
+                        "stop": round(pos.avg_entry * (1 - r["stop_loss_pct"]), 2),
+                        "target": round(pos.avg_entry * (1 + r["take_profit_pct"]), 2)}
+            return {"symbol": sym, "bot": bot, "profile": self.profiles.get(sym, {}),
+                    "stats": self.stats.get(sym, {}), "price": self.prices.get(sym),
+                    "position": held, "last_signal": self.last_signal.get(sym),
+                    "min_score": self.cfg.strategy.get("min_research_score", 60),
+                    "fast": self.cfg.strategy["fast_sma"], "slow": self.cfg.strategy["slow_sma"],
+                    "long": self.cfg.strategy.get("trend_sma", 50),
+                    "trades": [t for t in self.recent_trades if t["symbol"] == sym][:5]}
 
     def run(self, in_q: mp.Queue, n_scanners: int, stop: mp.Event) -> None:
         done, last_status = 0, 0.0
@@ -241,6 +277,8 @@ class ExecutionBot:
             self.prices.update(payload)
             for sym, px in payload.items():
                 self.broker.update_price(sym, px)
+        elif kind == "stats":
+            self.stats.update(payload)
         elif kind == "signal":
             self._note_signal(payload)
             self.handle_signal(payload)
