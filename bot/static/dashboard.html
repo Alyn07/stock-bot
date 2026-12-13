@@ -190,6 +190,28 @@ html.cinema .desks,html.cinema #tickets{visibility:hidden}
 .sparktip small{display:block;color:var(--muted);font-weight:500}
 /* confetti */
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:95}
+#sellBtn{display:none}   /* moved to the Broker tab's Emergency box, away from accidental taps */
+.buttons{display:flex!important;grid-template-columns:1fr!important}.buttons #pauseBtn{flex:1;width:100%}
+.emergency{margin:16px 0 4px;padding:14px;border-radius:14px;border:1px solid rgba(255,90,78,.45);background:rgba(255,90,78,.08)}
+.emergency b{color:#ff8a80}.emergency p{margin:6px 0 12px;font-size:13.5px;color:var(--muted);line-height:1.45}
+.emergency button{width:100%;min-height:46px;border-radius:12px;font-weight:700}
+
+/* ---- computer screens ---- */
+@media (min-width: 1000px) {
+  body{max-width:1500px;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(400px,1fr);column-gap:28px;align-items:start;padding:20px 28px 28px}
+  body > *{grid-column:2;min-width:0}
+  body > header, body > .desks, body > .tape, body > .demo{grid-column:1 / -1}
+  body > .desks{max-width:520px;justify-self:start;width:100%}
+  body > .tape{margin:-2px 0 12px;border-radius:12px}
+  #mind{grid-column:1;grid-row:5 / span 30;position:sticky;top:76px;margin:0;border-radius:20px;overflow:hidden;
+    border:1px solid rgba(150,180,230,.12);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+  #mind #mindcap{padding:6px 16px 12px}
+  #brain{cursor:grab}#brain:active{cursor:grabbing}
+  .tabs button{font-size:14px}
+  #bubble.sheet{left:auto!important;right:28px;bottom:28px;width:420px}
+  header h1{font-size:30px}
+}
+@media (min-width: 1500px) { body{grid-template-columns:minmax(0,1.7fr) minmax(440px,1fr)} }
 </style>
 <body>
 <header><h1 id="title">Stock Bot</h1><span class="right"><span class="mclock" id="mclock"></span><span class="pill" id="mode">…</span></span></header>
@@ -427,7 +449,7 @@ cv.parentNode.insertBefore(vig, cv.nextSibling);
 let skyN = 0;
 function layout() {
   dpr = Math.min(devicePixelRatio || 1, dprCap);
-  W = cv.clientWidth; H = document.documentElement.classList.contains("cinema") ? Math.round(innerHeight - 40) : Math.round(Math.min(W * .95, 520));
+  W = cv.clientWidth; H = document.documentElement.classList.contains("cinema") ? Math.round(innerHeight - 40) : innerWidth >= 1000 ? Math.round(Math.max(420, Math.min(W * .78, innerHeight - 150))) : Math.round(Math.min(W * .95, 520));
   cv.style.height = H + "px"; cv.width = W * dpr; cv.height = H * dpr;
   const sd = Math.min(dpr, 2); sky.width = W * sd; sky.height = H * sd; kx.setTransform(sd, 0, 0, sd, 0, 0);
   sky.style.width = W + "px"; sky.style.height = H + "px"; sky.style.top = cv.offsetTop + "px"; sky.style.left = cv.offsetLeft + "px"; skyN = 0;
@@ -2702,7 +2724,7 @@ $("list").addEventListener("toggle", e => {
       <li><b>Add them where the bot runs:</b> on Render, open your stock-bot service → <i>Environment</i> → set <code>ALPACA_API_KEY</code> and <code>ALPACA_SECRET_KEY</code> → <i>Save</i>. The bot restarts and connects within a minute. Never paste keys into a chat or email.</li>
       <li><b>Watch paper trading</b> for a week or two. Check this tab says <i>Connected</i> and the trades look sensible.</li>
       <li><b>Go live:</b> fund your Alpaca live account, generate <i>live</i> keys, replace the two keys, and add <code>BOT_MODE=live</code>, <code>MAX_CAPITAL=</code>your limit (e.g. 500) and <code>CONFIRM_LIVE_TRADING=yes</code>.</li></ol>
-      <p class="hint">To stop real trading at any time: press Pause or Sell everything, or set <code>BOT_MODE=paper</code> on Render.</p></details>`;
+      <p class="hint">To stop real trading at any time: press Pause buying on the main screen, Sell everything below, or set <code>BOT_MODE=paper</code> on Render.</p></details>`;
     h += `<details class="howto"><summary>Brokerages you can use</summary><ul class="notes">
       <li class="ok">✓ <b>Alpaca</b>: built in and ready. Stocks and ETFs, no commission, free paper trading. Just add your keys.</li>
       <li class="ok">✓ <b>Charles Schwab</b>: built in. Real money only (no practice account), whole shares, weekly sign-in. Steps below.</li>
@@ -2722,8 +2744,11 @@ $("list").addEventListener("toggle", e => {
       <li>Grok: get an API key at console.x.ai → set <code>XAI_API_KEY</code> on Render.</li>
       <li>Every buy that passes the risk check is shown to them with the numbers and headlines. In <i>veto</i> mode a confident SKIP stops the buy; they can never force one. <code>AI_MODE=advisor</code> only shows their answers.</li>
       <li>At most ${esc((data.ai || {}).max_calls ?? 60)} reviews a day (about one to two cents each). Change with <code>AI_MAX_CALLS_PER_DAY</code>.</li></ol></details>`;
+    h += `<div class="emergency"><b>🚨 Emergency</b><p>Sells every ${DESK === "crypto" ? "coin" : "stock"} this desk holds at market price and pauses buying. You'll be asked to confirm.</p>
+      <button class="danger" id="sellBtn2">Sell everything</button></div>`;
     return h;
   }
+  $("list").addEventListener("click", e => { if (e.target.closest("#sellBtn2")) $("confirm").showModal(); });
   $("banner").addEventListener("click", () => { if ($("banner").classList.contains("link")) document.querySelector('[data-tab=broker]').click(); });
   $("mode").addEventListener("click", () => document.querySelector('[data-tab=broker]').click());
 
@@ -2811,7 +2836,18 @@ $("list").addEventListener("toggle", e => {
   }
   $("cinemaBtn").addEventListener("click", e => { e.stopPropagation(); cinema(!document.documentElement.classList.contains("cinema")); });
   addEventListener("keydown", e => { if (e.key === "Escape" && document.documentElement.classList.contains("cinema")) cinema(false); });
-  addEventListener("resize", () => { if (document.documentElement.classList.contains("cinema")) W = 0; });
+  // re-fit the galaxy when the window's width changes (not when a phone's toolbar hides while scrolling)
+  let rsz = 0, lastIW = innerWidth;
+  addEventListener("resize", () => { if (innerWidth === lastIW && !document.documentElement.classList.contains("cinema")) return;
+    lastIW = innerWidth; clearTimeout(rsz); rsz = setTimeout(() => { W = 0; }, 150); });
+  // mouse wheel: scroll up to fly in where you point, down to fly back out
+  let wheelAt = 0;
+  cv.addEventListener("wheel", e => {
+    if (innerWidth < 1000) return;
+    e.preventDefault(); const now = Date.now(); if (now - wheelAt < 450) return; wheelAt = now;
+    const r = cv.getBoundingClientRect();
+    if (e.deltaY < 0) zoomInAt(e.clientX - r.left, e.clientY - r.top, false); else zoomOut();
+  }, {passive: false});
   // touch the chart to read the account value at that moment
   (function () {
     const wrap = $("sparkwrap"); let tip = null;
