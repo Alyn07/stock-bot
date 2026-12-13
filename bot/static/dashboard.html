@@ -1093,16 +1093,16 @@ function moonHud(s) {
 }
 function zoomTo(i) {
   if (sunF) return;
-  focus = i; zoomDir = 1; closeBubble(); planetHud(i);
+  focus = i; zoomDir = 1; closeBubble(); planetHud(i); fxLock();
 }
 function zoomMoon(s) {   // fly to one moon; from the overview this passes through its planet on the way
   if (sunF) return;
   if (focus !== s.bot) { focus = s.bot; zoomDir = 1; }
-  moonF = s; moonDir = 1; closeBubble(); moonHud(s);
+  moonF = s; moonDir = 1; closeBubble(); moonHud(s); fxLock();
 }
 function zoomSun() {
   if (focus != null) return;
-  sunF = true; sunZ = 1; closeBubble();
+  sunF = true; sunZ = 1; closeBubble(); fxLock();
   showHud("Sun", "The trading bot · every comet is a signal it is weighing · double-tap to go back", "All planets");
 }
 const screenOf = (x, y) => { const r = cv.getBoundingClientRect(), [a, b] = toScreen(x, y); return [r.left + a, r.top + b]; };
@@ -1114,6 +1114,101 @@ function zoomOut() {   // one level back out
   else if (sunF && sunZ >= 0) { sunZ = -1; hideHud(); }
   else if (focus != null && !moonF) { zoomDir = -1; hideHud(); }
 }
+// ---------------- Motion effects: every action gets its own clean animation ----------------
+//   lock-on    when you pick a planet, moon or the sun, four brackets close in on it
+//   warp       while the camera flies, faint star streaks rush past (outward going in, inward coming back)
+//   bloom      a soft flash of light when you arrive
+//   bubbles    info bubbles shrink away instead of vanishing
+const FX = {lock: null, bloom: null, lastK: 1, speed: 0, streaks: []};
+function fxTarget() {   // where the camera is heading, in screen coordinates, and how big the target is
+  if (moonF) { const [x, y] = toScreen(moonF.x, moonF.y); return [x, y, moonR(moonF) * cam.k]; }
+  if (sunF) { const [x, y] = toScreen(SX, SY); return [x, y, 16 * cam.k]; }
+  if (focus != null) { const [px, py] = planetPos(focus), [x, y] = toScreen(px, py); return [x, y, planetR(focus) * cam.k]; }
+  return [W / 2, H / 2, 20];
+}
+function fxLock() { if (!still) FX.lock = {t: 0}; }
+function drawMotionFx(dt) {
+  if (still || !W) return;
+  // how fast the camera is zooming right now (log scale per second): drives the warp streaks
+  const k = cam.k, v = dt > 0 ? Math.log(k / FX.lastK) / dt : 0; FX.lastK = k;
+  FX.speed += (sclampA(v, -6, 6) - FX.speed) * Math.min(1, dt * 10);
+  const sp = Math.abs(FX.speed), [tx, ty, tr] = fxTarget();
+  if (sp > .15) {
+    if (FX.streaks.length < 70) for (let i = 0; i < 4; i++) FX.streaks.push({a: Math.random() * Math.PI * 2, d: .08 + Math.random() * .9, len: .04 + Math.random() * .08, w: .5 + Math.random()});
+    const R = Math.hypot(W, H) * .65, dir = Math.sign(FX.speed), alpha = Math.min(.55, sp * .14);
+    cx.save(); cx.globalCompositeOperation = "lighter"; cx.lineCap = "round";
+    for (let i = FX.streaks.length - 1; i >= 0; i--) {
+      const s = FX.streaks[i]; s.d += dir * dt * sp * .22 * (.4 + s.d);
+      if (s.d > 1.05 || s.d < .04) { FX.streaks.splice(i, 1); continue; }
+      const c = Math.cos(s.a), n = Math.sin(s.a), r0 = s.d * R, r1 = r0 + s.len * R * Math.min(1.6, sp * .5);
+      cx.strokeStyle = `rgba(190,215,255,${(alpha * Math.min(1, s.d * 3)).toFixed(3)})`; cx.lineWidth = s.w;
+      cx.beginPath(); cx.moveTo(tx + c * r0, ty + n * r0); cx.lineTo(tx + c * r1, ty + n * r1); cx.stroke();
+    }
+    cx.restore();
+  } else if (FX.streaks.length) FX.streaks.length = 0;
+  // lock-on brackets closing in on the target
+  if (FX.lock) {
+    const L = FX.lock; L.t += dt / .55;
+    if (L.t >= 1) FX.lock = null;
+    else {
+      const e = 1 - (1 - Math.min(1, L.t * 1.6)) ** 3, size = Math.max(14, tr * 1.25) * (2.2 - 1.2 * e), arm = size * .38;
+      const a = L.t < .7 ? 1 : 1 - (L.t - .7) / .3;
+      cx.save(); cx.strokeStyle = `rgba(160,220,255,${(.9 * a).toFixed(3)})`; cx.lineWidth = 1.6; cx.lineCap = "round";
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const x = tx + sx * size, y = ty + sy * size;
+        cx.beginPath(); cx.moveTo(x, y - sy * arm); cx.lineTo(x, y); cx.lineTo(x - sx * arm, y); cx.stroke();
+      }
+      cx.restore();
+    }
+  }
+  // a soft flash of light when the camera arrives
+  if (FX.bloom) {
+    const B = FX.bloom; B.t += dt / .7;
+    if (B.t >= 1) FX.bloom = null;
+    else {
+      const rr = Math.max(30, tr * 2.4) * (1 + B.t * .6), g = cx.createRadialGradient(tx, ty, 0, tx, ty, rr), a = .32 * (1 - B.t) ** 2;
+      g.addColorStop(0, `rgba(255,250,235,${a})`); g.addColorStop(.4, `rgba(180,215,255,${a * .45})`); g.addColorStop(1, "rgba(180,215,255,0)");
+      cx.save(); cx.globalCompositeOperation = "lighter"; cx.fillStyle = g; cx.fillRect(tx - rr, ty - rr, rr * 2, rr * 2); cx.restore();
+    }
+  }
+}
+const sclampA = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Page-wide polish: pressed buttons give way, tabs and rows ease in, dialogs and banners glide, bubbles shrink away.
+(function () {
+  const st = document.createElement("style");
+  st.textContent = `@media (prefers-reduced-motion: no-preference){
+button,.chip,.row.tap,[data-sym]{transition:transform .14s cubic-bezier(.3,.7,.4,1),background-color .2s,opacity .2s}
+button:active,.chip:active,.row.tap:active{transform:scale(.96)}
+.tabs button{transition:background-color .25s,color .25s,transform .14s}
+#list.swap{animation:listIn .32s cubic-bezier(.2,.8,.2,1) both}
+#list.swap .row{animation:rowIn .38s cubic-bezier(.2,.8,.2,1) both}
+${Array.from({length: 12}, (_, i) => `#list.swap .row:nth-child(${i + 1}){animation-delay:${i * 28}ms}`).join("")}
+@keyframes listIn{from{opacity:.25;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes rowIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#bubble.out{animation:bubOut .2s ease-in both;pointer-events:none}
+@keyframes bubOut{to{opacity:0;transform:scale(.82)}}
+dialog[open]{animation:dlgIn .26s cubic-bezier(.2,.9,.3,1.2) both}
+dialog::backdrop{animation:fadeBg .26s ease both}
+@keyframes dlgIn{from{opacity:0;transform:translateY(14px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes fadeBg{from{opacity:0}to{opacity:1}}
+.banner:not([hidden]){animation:drop .35s cubic-bezier(.2,.8,.2,1) both}
+.ticket.leave{animation:tkOut .35s ease-in both}
+@keyframes tkOut{to{opacity:0;transform:translateX(40px) scale(.96);height:0;margin:0;padding:0}}
+#toast{transform:translateX(-50%) translateY(0);transition:opacity .3s,transform .35s cubic-bezier(.2,.9,.3,1.2)!important}
+.switch{transition:background .25s}
+.switch::after{transition:transform .28s cubic-bezier(.3,1.4,.5,1)!important}
+.kv b,.equity{transition:color .3s}
+}`;
+  document.head.appendChild(st);
+  // tabs: the list eases in each time you switch
+  document.addEventListener("click", e => {
+    const t = e.target.closest("[data-tab]"); if (!t) return;
+    const L = document.getElementById("list"); if (!L) return;
+    requestAnimationFrame(() => { L.classList.remove("swap"); void L.offsetWidth; L.classList.add("swap"); setTimeout(() => L.classList.remove("swap"), 700); });
+  }, true);
+})();
+
 let skyScale = 1;
 // ---------------- Deep space: things out past the planets that show what your money is doing ----------------
 //   Milky Way      glows brighter the more stocks are rising today (dimmer and redder when most fall)
@@ -1502,17 +1597,17 @@ function frame(now) {
   if (zoomDir) {
     const was = zoomT; zoomT = adv(zoomT, zoomDir);
     if (zoomT === 0 && zoomDir < 0) { zoomDir = 0; focus = null; }
-    if (zoomT === 1 && was < 1 && !moonF) arrive = {t: 0, kind: "planet"};
+    if (zoomT === 1 && was < 1 && !moonF) FX.bloom = {t: 0}, arrive = {t: 0, kind: "planet"};
   }
   if (moonDir) {
     const was = moonT; moonT = adv(moonT, moonDir);
     if (moonT === 0 && moonDir < 0) { moonDir = 0; moonF = null; }
-    if (moonT === 1 && was < 1) arrive = {t: 0, kind: "moon"};
+    if (moonT === 1 && was < 1) FX.bloom = {t: 0}, arrive = {t: 0, kind: "moon"};
   }
   if (sunZ) {
     const was = sunT; sunT = adv(sunT, sunZ);
     if (sunT === 0 && sunZ < 0) { sunZ = 0; sunF = false; }
-    if (sunT === 1 && was < 1) arrive = {t: 0, kind: "sun"};
+    if (sunT === 1 && was < 1) FX.bloom = {t: 0}, arrive = {t: 0, kind: "sun"};
   }
   const ze = smooth(zoomT); zeG = focus != null ? ze : 0;
   const me = smooth(moonT); meG = moonF ? me : 0;
@@ -1721,6 +1816,7 @@ function frame(now) {
     }
   }
   cx.globalAlpha = 1;
+  drawMotionFx(K.dt);
   drawSelection();
   const th = lastThought || "Orbiting…";
   if (th !== shownThought) {
@@ -1782,7 +1878,13 @@ const bb = bub.querySelector(".bb");
 let openT = null, tail = null, fillSeq = 0;
 cv.style.touchAction = "pan-y";   // vertical swipes still scroll the page; sideways swipes spin
 
-function closeBubble() { openT = null; tail = null; bub.hidden = true; }
+function closeBubble() {   // shrinks away rather than vanishing
+  openT = null; tail = null;
+  if (bub.hidden) return;
+  if (still) { bub.hidden = true; return; }
+  bub.classList.remove("in"); bub.classList.add("out"); clearTimeout(bub._t);
+  bub._t = setTimeout(() => { if (!openT) bub.hidden = true; bub.classList.remove("out"); }, 200);
+}
 bub.querySelector(".bx").onclick = closeBubble;
 addEventListener("keydown", e => { if (e.key === "Escape") closeBubble(); });
 document.addEventListener("pointerdown", e => {
@@ -1838,7 +1940,7 @@ async function openBubble(t, sheet = false) {
   t.sheet = sheet;
   t.key = t.type + ":" + (t.s ? t.s.sym : t.i ?? "");
   const same = openT && openT.key === t.key && openT.sheet === sheet;
-  openT = t; bub.hidden = false; bub.classList.toggle("sheet", sheet);
+  openT = t; clearTimeout(bub._t); bub.classList.remove("out"); bub.hidden = false; bub.classList.toggle("sheet", sheet);
   if (!same) { bb.dataset.k = ""; bub.scrollTop = 0; }
   if (t.type === "moon") t.s.heat = Math.max(t.s.heat, .6);
   const p = fillBubble(); placeBubble();
@@ -2319,6 +2421,7 @@ $("list").addEventListener("toggle", e => {
   $("tickets").addEventListener("click", async e => {
     const b = e.target.closest("[data-tk]"); if (!b) return;
     b.disabled = true; b.textContent = "…";
+    const card = b.closest(".ticket"); if (card) card.classList.add("leave");   // the ticket slides away
     const r = await sendJSON("/api/ticket", {id: b.dataset.tk, approve: b.dataset.yes === "1"});
     toast(r && r.message || "Done"); refresh();
   });
