@@ -31,11 +31,19 @@ from .strategy import Signal, evaluate, momentum, stock_stats
 log = logging.getLogger("bot")
 
 
+def schwab_tokens(cfg: Config):
+    from .schwab import SchwabTokens
+    return SchwabTokens(cfg.root / "state" / "schwab_tokens.json")
+
+
 def make_data(cfg: Config, bot_id: int):
     s = cfg.strategy
     if cfg.mode == "sim":
         from .data import SimData
         return SimData(seed=cfg.sim.get("seed", 42), lookback=s["lookback_bars"])
+    if cfg.broker == "schwab":
+        from .schwab import SchwabData
+        return SchwabData(schwab_tokens(cfg), s["lookback_bars"])
     from .data import AlpacaData
     return AlpacaData(cfg.api_key, cfg.secret_key, s["bar_timeframe"], s["lookback_bars"])
 
@@ -44,6 +52,9 @@ def make_broker(cfg: Config):
     if cfg.mode == "sim":
         from .broker import SimBroker
         return SimBroker(cfg.sim.get("starting_cash", 100_000))
+    if cfg.broker == "schwab":
+        from .schwab import SchwabBroker
+        return SchwabBroker(schwab_tokens(cfg))
     from .broker import AlpacaBroker
     return AlpacaBroker(cfg.api_key, cfg.secret_key, paper=cfg.paper)
 
@@ -135,6 +146,8 @@ class ExecutionBot:
         from .ai import AIPanel
         self.ai = AIPanel(cfg.ai)   # Claude / Grok second opinions, if their keys are set
         self.congress = None  # set by main.py
+        self.restart_requested = False   # e.g. after you connect Schwab: restart trading with the new broker
+        self.schwab_warned = None
         rep = cfg.pnl_report
         self.pnl = PnLReporter(float(rep.get("every_minutes", 60)),
                                bool(rep.get("market_hours_only", True)) and cfg.mode != "sim",
@@ -208,6 +221,19 @@ class ExecutionBot:
         if abs(now / sig.price - 1) > 0.015:
             return f"{sig.symbol} moved {now / sig.price - 1:+.1%} since the ticket; not buying at a different price."
         return self.handle_signal(sig, approved=True) or f"Buy {sig.symbol} sent."
+
+    def switch(self, cfg: Config, broker) -> None:
+        """Start trading with a new setup (same phone page, same history)."""
+        self.cfg, self.broker, self.pb = cfg, broker or make_broker(cfg), cfg.playbook
+        self.risk = RiskManager(cfg.risk)
+        self.day, self.day_start_equity = None, self.broker.last_equity()
+        self.health.clear()
+
+    def schwab_status(self) -> dict | None:
+        if self.cfg.broker != "schwab":
+            return None
+        t = schwab_tokens(self.cfg)
+        return {"configured": t.configured, **t.status(), "connect_url": "/schwab/connect"}
 
     def notice(self, text: str) -> None:
         log.info(text)
@@ -364,6 +390,11 @@ class ExecutionBot:
             log.warning("daily loss limit reached; buying halted until tomorrow")
         self.expire_tickets()
         self.handle_ai()
+        st = self.schwab_status()
+        if st and st["connected"] and st["days_left"] < 1 and self.schwab_warned != today:   # Schwab's weekly sign-in
+            self.schwab_warned = today
+            self.notice("Your Schwab sign-in ends within a day: tap Connect Schwab in the Broker tab to renew it.")
+            self.pnl.push("Reconnect Schwab", "Schwab's sign-in lasts 7 days. Open the bot, Broker tab, Connect Schwab.", "warning")
         held = self.broker.get_positions()
         if any(k not in held for k in self.plans):   # sold some other way (e.g. by hand)
             self.plans = {k: v for k, v in self.plans.items() if k in held}
@@ -438,9 +469,15 @@ class ExecutionBot:
         cfg = self.cfg
         info = {"mode": cfg.mode, "requested": getattr(cfg, "requested_mode", cfg.mode),
                 "issues": list(getattr(cfg, "issues", [])), "connected": cfg.mode in ("paper", "live"),
-                "broker": "Alpaca" if cfg.mode in ("paper", "live") else "Simulator"}
+                "broker": ("Schwab" if cfg.broker == "schwab" else "Alpaca") if cfg.mode in ("paper", "live") else "Simulator",
+                "which": cfg.broker, "schwab": self.schwab_status()}
         b = self.broker
-        if hasattr(b, "account"):
+        if hasattr(b, "info"):   # Schwab
+            try:
+                info.update(b.info())
+            except Exception as e:
+                info["error"] = str(e)[:200]
+        elif hasattr(b, "account"):
             try:
                 a, c = b.account(), b.clock()
                 num = str(a.account_number or "")
@@ -495,6 +532,9 @@ class ExecutionBot:
                 with self.lock:
                     self.sell_all_requested = False
                     self.sell_all()
+            if self.restart_requested:
+                log.info("restarting trading with the new broker setup")
+                break
             try:
                 kind, bot_id, payload = in_q.get(timeout=1)
             except queue.Empty:

@@ -33,11 +33,40 @@ def _works_on_other_account(AlpacaBroker, cfg):
         return None
 
 
+def connect_schwab(cfg, log):
+    """Schwab: needs your weekly sign-in (Broker tab -> Connect Schwab). Until then: practice on the simulator."""
+    from bot.bots import schwab_tokens
+    from bot.schwab import SchwabBroker, SchwabError
+    t = schwab_tokens(cfg)
+    if not t.status()["connected"]:
+        cfg.issues.append("Schwab isn't connected yet: open the Broker tab and tap Connect Schwab (Schwab asks again every 7 days).")
+        cfg.mode = "sim"
+        log.warning(cfg.issues[-1])
+        return None
+    for attempt in range(4):
+        try:
+            broker = SchwabBroker(t)
+            broker.equity()
+            log.info("connected to Schwab account ••••%s | equity $%s | cash the bot may use $%s",
+                     broker.number[-4:], broker.equity(), broker.cash_available())
+            return broker
+        except SchwabError as e:
+            if "(401)" in str(e) or "sign-in" in str(e).lower():
+                cfg.issues.append(f"Schwab: {e} Tap Connect Schwab in the Broker tab.")
+                cfg.mode = "sim"
+                return None
+            log.warning("can't reach Schwab yet (%s); retrying", e)
+            time.sleep(5 * (attempt + 1))
+    raise SystemExit("Can't reach Schwab. Exiting so the host restarts the bot.")
+
+
 def connect_broker(cfg, log):
     """Check the brokerage connection before trading. Bad keys: fall back to the simulator and say
     why on the phone. Alpaca unreachable: retry, then exit so the host restarts the bot."""
     if cfg.mode == "sim":
         return None
+    if cfg.broker == "schwab":
+        return connect_schwab(cfg, log)
     from bot.broker import AlpacaBroker
     for attempt in range(6):
         try:
@@ -88,54 +117,61 @@ def main() -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [executor] %(message)s")
     log = logging.getLogger("bot")
-    cfg = load_config(args.config)
-    for issue in cfg.issues:
-        log.warning("setup: %s", issue)
-    broker = connect_broker(cfg, log)
-
-    symbols = load_universe(cfg.root / cfg.universe_file, cfg.extra_symbols, cfg.max_symbols)
-    shards = shard(symbols, cfg.num_scanner_bots)
-    log.info("mode=%s | %d stocks | %d scanner bots (~%d stocks each)",
-             cfg.mode.upper(), len(symbols), len(shards), len(shards[0]))
-    if cfg.mode == "live":
-        log.warning("*** LIVE TRADING WITH REAL MONEY ***")
-
-    # The scanner bots are forked from a small server process that has pandas loaded once, so all
-    # bots share that memory (fits a 512 MB cloud plan). Falls back to "spawn" where fork is unavailable.
-    try:
-        ctx = mp.get_context("forkserver")
-        ctx.set_forkserver_preload(["numpy", "pandas", "bot.strategy", "bot.playbook", "bot.data", "bot.bots",
-                                    "alpaca.data.historical", "alpaca.data.requests"])
-    except ValueError:
-        ctx = mp.get_context("spawn")
-    q, stop = ctx.Queue(), ctx.Event()
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-
-    executor = ExecutionBot(cfg, broker=broker)
-    executor.shards = shards
-    executor.profiles = load_profiles(cfg.root / cfg.universe_file)
-    from bot.feeds import CongressFeed, NewsFeed
-    if cfg.mode in ("paper", "live"):
+    executor = None
+    while True:   # one pass per trading session; starts again when the broker setup changes (e.g. Schwab connected)
+        cfg = load_config(args.config)
+        for issue in cfg.issues:
+            log.warning("setup: %s", issue)
+        broker = connect_broker(cfg, log)
+        symbols = load_universe(cfg.root / cfg.universe_file, cfg.extra_symbols, cfg.max_symbols)
+        shards = shard(symbols, cfg.num_scanner_bots)
+        log.info("mode=%s | broker=%s | %d stocks | %d scanner bots (~%d stocks each)",
+                 cfg.mode.upper(), cfg.broker, len(symbols), len(shards), len(shards[0]))
+        if cfg.mode == "live":
+            log.warning("*** LIVE TRADING WITH REAL MONEY ***")
         try:
-            executor.news = NewsFeed(cfg.api_key, cfg.secret_key)
-        except Exception as e:
-            log.warning("news unavailable: %s", e)
-    if cfg.playbook.get("congress", True):
-        executor.congress = CongressFeed(set(symbols))
-        executor.congress.start()
-    if cfg.dashboard.get("enabled", True):
-        start_dashboard(executor, int(cfg.dashboard.get("port", 8080)))
-    procs = [ctx.Process(target=scanner_bot, args=(i, s, cfg, q, stop, args.cycles), daemon=True)
-             for i, s in enumerate(shards)]
-    for p in procs:
-        p.start()
-    try:
-        executor.run(q, len(procs), stop)
-    finally:
-        stop.set()
+            ctx = mp.get_context("forkserver")
+            ctx.set_forkserver_preload(["numpy", "pandas", "bot.strategy", "bot.playbook", "bot.data", "bot.bots",
+                                        "alpaca.data.historical", "alpaca.data.requests"])
+        except ValueError:
+            ctx = mp.get_context("spawn")
+        q, stop = ctx.Queue(), ctx.Event()
+        signal.signal(signal.SIGINT, lambda *_: stop.set())
+        signal.signal(signal.SIGTERM, lambda *_: stop.set())
+        if executor is None:
+            executor = ExecutionBot(cfg, broker=broker)
+            executor.profiles = load_profiles(cfg.root / cfg.universe_file)
+            from bot.feeds import CongressFeed, NewsFeed
+            if cfg.playbook.get("congress", True):
+                executor.congress = CongressFeed(set(symbols))
+                executor.congress.start()
+            if cfg.dashboard.get("enabled", True):
+                start_dashboard(executor, int(cfg.dashboard.get("port", 8080)))
+        else:
+            with executor.lock:
+                executor.switch(cfg, broker)
+                executor.restart_requested = False
+            executor.notice(f"Trading restarted: {executor.broker_info()['broker']} ({cfg.mode})")
+        executor.shards = shards
+        executor.news = None
+        if cfg.mode in ("paper", "live") and cfg.broker == "alpaca":
+            from bot.feeds import NewsFeed
+            try:
+                executor.news = NewsFeed(cfg.api_key, cfg.secret_key)
+            except Exception as e:
+                log.warning("news unavailable: %s", e)
+        procs = [ctx.Process(target=scanner_bot, args=(i, s_, cfg, q, stop, args.cycles), daemon=True)
+                 for i, s_ in enumerate(shards)]
         for p in procs:
-            p.join(timeout=10)
+            p.start()
+        try:
+            executor.run(q, len(procs), stop)
+        finally:
+            stop.set()
+            for p in procs:
+                p.join(timeout=10)
+        if not executor.restart_requested:
+            break
     if args.keep_dashboard:  # used for testing the phone page after a short run
         import time
         time.sleep(3600)

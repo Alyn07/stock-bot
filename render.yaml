@@ -24,5 +24,13 @@ services:
         sync: false
       - key: XAI_API_KEY            # optional: Grok reviews every buy idea
         sync: false
+      - key: BROKER                 # alpaca (default) or schwab
+        sync: false
+      - key: SCHWAB_APP_KEY         # Schwab only: from your app at developer.schwab.com
+        sync: false
+      - key: SCHWAB_APP_SECRET
+        sync: false
+      - key: SCHWAB_CALLBACK_URL    # https://<this service>.onrender.com/schwab/callback
+        sync: false
       - key: CONFIRM_LIVE_TRADING   # set to yes (with BOT_MODE=live) only when you want real money
         sync: false

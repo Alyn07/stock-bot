@@ -45,6 +45,22 @@ rebuilt into this bot (it holds stocks for days, on daily bars):
 All the settings are in `config.yaml` under `playbook:`. Not financial advice: the replays use the past and
 can't see the future, and most people who trade often lose money.
 
+### Charles Schwab
+
+The bot can trade through Schwab instead of Alpaca (`BROKER=schwab`), using Schwab's official Trader API.
+Schwab has **no practice account**, so this is real money only, with the same safety checks as Alpaca live
+(`BOT_MODE=live`, `MAX_CAPITAL`, `CONFIRM_LIVE_TRADING=yes`). Orders are whole shares.
+
+1. At developer.schwab.com: register with your Schwab login email, choose the **Individual** developer role,
+   request **Trader API – Individual**, and create an app with callback URL
+   `https://<your-service>.onrender.com/schwab/callback`. Wait until it shows *Ready for use*.
+2. On Render → Environment: `BROKER=schwab`, `SCHWAB_APP_KEY`, `SCHWAB_APP_SECRET`, `SCHWAB_CALLBACK_URL`.
+3. On your phone: **Broker tab → Connect Schwab**, log in at Schwab, allow access. Trading restarts with Schwab.
+
+Schwab's sign-in lasts **7 days**; the bot pushes a reminder and the Broker tab shows **Renew**. A Render
+restart or redeploy also needs a new sign-in (the sign-in is kept in the service's temporary disk).
+Market data then comes from Schwab too (each stock's daily history loads gradually over the first ~10 minutes).
+
 ### Buy low, sell high, and AI second opinions
 
 - **Buy low:** a *pullback in an uptrend* setup (a 3–10% dip while above the 50-day average, short-term

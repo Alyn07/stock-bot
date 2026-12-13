@@ -118,6 +118,10 @@ button:active{transform:scale(.94)}
 /* playbook: tickets that need your yes, plans, blocked orders, Time Machine bars */
 .tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:1 0 auto;padding:0 8px}
+.schwab{display:flex;align-items:center;gap:12px;margin:12px 0 0;padding:12px 14px;border-radius:12px;background:rgba(60,140,255,.1);border:1px solid rgba(90,160,255,.35)}
+.schwab div{flex:1}.schwab span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.sbtn{flex:none;padding:10px 14px;border-radius:10px;background:#3b82f6;color:#fff;font-weight:700;text-decoration:none;font-size:14px}
+.sbtn.quiet{background:var(--line);color:var(--ink)}
 #tickets{display:grid;gap:10px;margin-bottom:10px}
 .ticket{background:linear-gradient(180deg,rgba(255,196,80,.13),rgba(255,196,80,.05));border:1px solid rgba(255,196,80,.45);border-radius:14px;padding:12px 14px;animation:tkIn .35s ease-out}
 @keyframes tkIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
@@ -2518,6 +2522,12 @@ $("list").addEventListener("toggle", e => {
       : "Not connected to a brokerage"}</b><span>${bk.connected ? (live ? "Trades use your real money, within your spending cap." : "Real market prices, fake money. Switch to live when you're ready.")
       : "Running on simulated prices with fake money. Nothing is at risk."}</span></div></div>`;
     for (const x of (bk.issues || []).filter(x => bk.connected || !x.startsWith("Not connected"))) h += `<div class="banner warn" style="margin:10px 0 0">${esc(x)}</div>`;
+    if (bk.schwab) {   // Schwab: weekly sign-in
+      const sc = bk.schwab;
+      h += `<div class="schwab"><div><b>Charles Schwab</b><span>${!sc.configured ? "Add SCHWAB_APP_KEY, SCHWAB_APP_SECRET and SCHWAB_CALLBACK_URL on Render first."
+        : sc.connected ? `Signed in · ${esc(sc.days_left)} days left (Schwab asks again every 7 days)` : "Not signed in. Tap Connect, log in at Schwab and allow access."}</span></div>
+        ${sc.configured ? `<a class="sbtn${sc.connected && sc.days_left > 1 ? " quiet" : ""}" href="${esc(sc.connect_url)}">${sc.connected ? "Renew" : "Connect Schwab"}</a>` : ""}</div>`;
+    }
     if (bk.error) h += `<div class="banner bad" style="margin:10px 0 0">Alpaca: ${esc(bk.error)}</div>`;
     if (bk.connected) h += kvr([["Account", esc(bk.account || "")], ["Account status", esc(bk.status || "")], ["Account value", m(bk.equity)],
       ["Cash the bot can spend", m(bk.cash_available)], ["Spending cap", d.max_capital ? `${m(d.invested)} of ${m(d.max_capital)}` : "none (whole account)"],
@@ -2542,12 +2552,18 @@ $("list").addEventListener("toggle", e => {
       <p class="hint">To stop real trading at any time: press Pause or Sell everything, or set <code>BOT_MODE=paper</code> on Render.</p></details>`;
     h += `<details class="howto"><summary>Brokerages you can use</summary><ul class="notes">
       <li class="ok">✓ <b>Alpaca</b>: built in and ready. Stocks and ETFs, no commission, free paper trading. Just add your keys.</li>
-      <li>○ <b>Charles Schwab</b>: official Trader API for your own account (apply for "Individual" developer access). I can add it.</li>
+      <li class="ok">✓ <b>Charles Schwab</b>: built in. Real money only (no practice account), whole shares, weekly sign-in. Steps below.</li>
       <li>○ <b>Interactive Brokers</b>: the most complete API (stocks, options, futures, global). I can add it.</li>
       <li>○ <b>Tradier</b>, <b>tastytrade</b>, <b>Public</b>, <b>Webull</b>: official APIs for individuals. I can add any of them.</li>
       <li>○ <b>Robinhood</b>: no stock API for bots; only its "Agentic Trading" beta, where an AI agent trades from a separate funded sub-account through Robinhood's MCP server.</li>
       <li>○ <b>Fidelity</b>, <b>Vanguard</b>: no public trading API.</li></ul>
       <p class="hint">Keys always go in Render → Environment, never in a chat.</p></details>`;
+    h += `<details class="howto"><summary>How to connect Charles Schwab</summary><ol>
+      <li>At <b>developer.schwab.com</b>: register with the same email as your Schwab account, choose the <i>Individual</i> developer role and request <i>Trader API – Individual</i>.</li>
+      <li>Create an app. Callback URL: <code>${esc(location.origin)}/schwab/callback</code>. Wait until it says <i>Ready for use</i> (Schwab reviews it, often a few days).</li>
+      <li>On Render → Environment: <code>BROKER=schwab</code>, <code>SCHWAB_APP_KEY</code>, <code>SCHWAB_APP_SECRET</code>, <code>SCHWAB_CALLBACK_URL</code> (the URL above), plus <code>BOT_MODE=live</code>, <code>MAX_CAPITAL</code> and <code>CONFIRM_LIVE_TRADING=yes</code>. Save.</li>
+      <li>Come back here and tap <b>Connect Schwab</b>, log in at Schwab, pick your account and allow access.</li>
+      <li>Schwab's sign-in lasts 7 days, and a Render restart or redeploy also needs a new one. The bot reminds you; tap Renew.</li></ol></details>`;
     h += `<details class="howto"><summary>AI second opinions (Claude, Grok)</summary><ol>
       <li>Claude: get an API key at platform.claude.com → set <code>ANTHROPIC_API_KEY</code> on Render.</li>
       <li>Grok: get an API key at console.x.ai → set <code>XAI_API_KEY</code> on Render.</li>

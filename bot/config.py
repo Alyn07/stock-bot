@@ -35,6 +35,7 @@ class Config:
     ai: dict = field(default_factory=dict)
     issues: list[str] = field(default_factory=list)   # setup problems to show on the phone
     requested_mode: str = ""
+    broker: str = "alpaca"   # alpaca or schwab
     api_key: str | None = None
     secret_key: str | None = None
     root: Path = field(default_factory=Path.cwd)
@@ -71,9 +72,24 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     if cfg.mode not in ("auto", "sim", "paper", "live"):
         raise ValueError(f"BOT_MODE must be auto, sim, paper or live (got {cfg.mode!r})")
     cfg.requested_mode = cfg.mode
+    cfg.broker = (os.getenv("BROKER") or raw.get("broker") or "alpaca").strip().lower()
+    if cfg.broker not in ("alpaca", "schwab"):
+        raise ValueError(f"BROKER must be alpaca or schwab (got {cfg.broker!r})")
     if os.getenv("APPROVE_TRADES", "").strip().lower() in ("yes", "true", "1", "on"):
         cfg.playbook["approve_trades"] = True
     has_keys = bool(cfg.api_key and cfg.secret_key)
+    if cfg.broker == "schwab":
+        # Schwab has no practice account: choosing it means real money (with every live-trading safety check below)
+        schwab_ready = all(os.getenv(k, "").strip() for k in ("SCHWAB_APP_KEY", "SCHWAB_APP_SECRET", "SCHWAB_CALLBACK_URL"))
+        has_keys = schwab_ready
+        if cfg.mode == "auto":
+            cfg.mode = "live"
+        if cfg.mode == "paper":
+            cfg.issues.append("Schwab has no practice account. Use BOT_MODE=live for real money with Schwab, or BROKER=alpaca to practice.")
+            cfg.mode = "sim"
+        if cfg.mode == "live" and not schwab_ready:
+            cfg.issues.append("To trade through Schwab, add SCHWAB_APP_KEY, SCHWAB_APP_SECRET and SCHWAB_CALLBACK_URL on Render.")
+            cfg.mode = "sim"
     if cfg.mode == "auto":  # connected to a broker? practice with paper money; otherwise simulate
         cfg.mode = "paper" if has_keys else "sim"
         if not has_keys:
@@ -96,7 +112,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     def fall_back(why: str) -> None:
         cfg.issues.append(why)
         cfg.mode = "sim"
-    if cfg.mode in ("paper", "live") and not has_keys:
+    if cfg.mode in ("paper", "live") and not has_keys and cfg.broker == "alpaca":
         fall_back("Not connected to a brokerage yet: add ALPACA_API_KEY and ALPACA_SECRET_KEY.")
     if cfg.mode == "live" and cfg.risk.get("max_capital") is None and not cap_disabled:
         fall_back("Live trading needs a spending cap first, e.g. MAX_CAPITAL=1000 "

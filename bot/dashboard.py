@@ -12,6 +12,7 @@ import base64
 import gzip
 import hmac
 import json
+from html import escape
 import logging
 import os
 import struct
@@ -19,7 +20,7 @@ import threading
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlparse
 
 log = logging.getLogger("bot")
 STATIC = Path(__file__).parent / "static"
@@ -137,7 +138,45 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
                 return self._send(json.dumps(info).encode(), "application/json")
             if self.path == "/api/status":
                 return self._send(json.dumps(executor.snapshot()).encode(), "application/json")
+            if self.path.startswith("/schwab/"):
+                return self._schwab()
             self._send(b"not found", "text/plain", 404)
+
+        def _page(self, title: str, text: str, code: int = 200):
+            body = (f'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)}</title>'
+                    f'<body style="font:17px -apple-system,system-ui,sans-serif;background:#0b0e14;color:#e8eef8;padding:28px;line-height:1.5">'
+                    f'<h2>{escape(title)}</h2><p>{escape(text)}</p><p><a style="color:#7cc4ff" href="/">Back to the bot</a></p>')
+            return self._send(body.encode(), "text/html; charset=utf-8", code)
+
+        def _schwab(self):
+            """Connect Schwab: send you to Schwab's login, then take the one-time code it sends back."""
+            from .bots import schwab_tokens
+            from .schwab import SchwabError
+            t = schwab_tokens(executor.cfg)
+            u = urlparse(self.path)
+            if not t.configured:
+                return self._page("Schwab isn't set up yet", "Add BROKER=schwab, SCHWAB_APP_KEY, SCHWAB_APP_SECRET and "
+                                  "SCHWAB_CALLBACK_URL in Render's Environment settings first.", 400)
+            if u.path == "/schwab/connect":
+                self.send_response(302)
+                self.send_header("Location", t.authorize_url())
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return None
+            if u.path == "/schwab/callback":
+                code = (parse_qs(u.query).get("code") or [""])[0]
+                if not code:
+                    return self._page("Schwab didn't connect", "Schwab didn't send a sign-in code. Try Connect Schwab again.", 400)
+                try:
+                    t.exchange(code)
+                except SchwabError as e:
+                    return self._page("Schwab didn't connect", str(e), 400)
+                with executor.lock:
+                    executor.restart_requested = True
+                log.info("Schwab connected from phone; restarting trading with Schwab")
+                return self._page("Schwab connected ✓", "Trading restarts with your Schwab account in a few seconds. "
+                                  "Schwab asks you to sign in again every 7 days; the bot will remind you.")
+            return self._send(b"not found", "text/plain", 404)
 
         def do_POST(self):
             if not self._authed():
