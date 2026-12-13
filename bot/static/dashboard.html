@@ -159,9 +159,40 @@ html.crypto h1{background:linear-gradient(90deg,#f7931a,#c58bff);-webkit-backgro
 .switch.on{background:var(--green)}.switch.on::after{transform:translateX(20px)}
 .news a{color:var(--ink);text-decoration:none}.news li{margin:0 0 8px}.news small{color:var(--muted)}
 .tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:6px;background:var(--line);color:var(--muted);margin-left:4px;vertical-align:1px}
+
+/* ticker tape */
+.tape{position:relative;overflow:hidden;margin:-2px -14px 10px;height:30px;border-block:1px solid rgba(150,180,230,.1);background:linear-gradient(90deg,var(--bg),rgba(20,26,38,.6) 12%,rgba(20,26,38,.6) 88%,var(--bg));
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.tape .run{position:absolute;left:0;top:0;display:flex;white-space:nowrap;height:30px;align-items:center;animation:tape var(--tdur,40s) linear infinite;will-change:transform}
+.tape:active .run{animation-play-state:paused}
+.tape span{padding:0 14px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
+.tape span i{font-style:normal;margin-left:5px}
+.tape span .up{color:var(--green)}.tape span .down{color:var(--red)}
+.tape span.held::before{content:"●";color:var(--glow);font-size:9px;margin-right:5px;vertical-align:1px}
+@keyframes tape{to{transform:translateX(-50%)}}
+/* market clock */
+.mclock{font-size:12px;font-weight:600;color:var(--muted);display:inline-flex;align-items:center;gap:5px;margin-right:8px;white-space:nowrap}
+.mclock i{width:7px;height:7px;border-radius:50%;background:var(--muted);display:inline-block}
+.mclock.open i{background:var(--green);box-shadow:0 0 8px var(--green);animation:beat 2s ease-in-out infinite}
+header .right{display:flex;align-items:center}
+/* cinema mode */
+#cinemaBtn{position:absolute;top:8px;right:22px;z-index:5;width:36px;height:36px;min-height:36px;border-radius:50%;background:rgba(15,20,32,.6);color:#e8eef8;font-size:17px;
+  border:1px solid rgba(150,200,255,.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+html.cinema,html.cinema body{overflow:hidden;height:100%}
+html.cinema #mind{position:fixed;inset:0;z-index:90;margin:0;background:#02040a;padding-top:env(safe-area-inset-top);animation:cineIn .45s cubic-bezier(.2,.8,.2,1) both}
+html.cinema #cinemaBtn{top:calc(10px + env(safe-area-inset-top));right:14px}
+html.cinema #mindcap{position:absolute;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom))}
+html.cinema .desks,html.cinema #tickets{visibility:hidden}
+@keyframes cineIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+/* touch-to-read chart */
+.sparkwrap{position:relative;touch-action:pan-y}
+.sparktip{position:absolute;top:2px;padding:4px 8px;border-radius:8px;background:rgba(15,20,32,.92);border:1px solid rgba(150,200,255,.25);font-size:12px;font-weight:600;pointer-events:none;white-space:nowrap;transform:translateX(-50%)}
+.sparktip small{display:block;color:var(--muted);font-weight:500}
+/* confetti */
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:95}
 </style>
 <body>
-<header><h1 id="title">Stock Bot</h1><span class="pill" id="mode">…</span></header>
+<header><h1 id="title">Stock Bot</h1><span class="right"><span class="mclock" id="mclock"></span><span class="pill" id="mode">…</span></span></header>
 <nav class="desks" id="desks" aria-label="Switch galaxy"><a href="/" id="dStocks" data-desk="stocks"><span>🪐 Stocks</span><small id="dStocksChg"></small></a><a href="/crypto" id="dCrypto" data-desk="crypto"><span>₿ Crypto</span><small id="dCryptoChg"></small></a><i class="knob" aria-hidden="true"></i></nav>
 <script>(function () {
   const c = location.pathname.startsWith("/crypto"), root = document.documentElement;
@@ -190,9 +221,10 @@ html.crypto h1{background:linear-gradient(90deg,#f7931a,#c58bff);-webkit-backgro
     }, {passive: true});
   }
 })();</script>
+<div class="tape" id="tape" hidden><div class="run" id="taperun"></div></div>
 <p class="demo">Live from your bot. Tap anything for details. Double-tap a planet to zoom in.</p>
 
-<div id="mind">
+<div id="mind"><button id="cinemaBtn" aria-label="Full screen galaxy">⤢</button>
   <canvas id="brain" aria-label="The bot as a solar system: the sun is the trading bot, each planet is a scanner bot, and the moons circling each planet are the stocks it watches. A moon flashes and sends a comet to the sun when its stock gives a buy or sell signal."></canvas>
   <div id="mindcap"><span id="thought">Connecting…</span>
     <span class="legend"><span><i style="background:var(--green)"></i>buy</span><span><i style="background:var(--red)"></i>sell</span><span><i style="background:var(--glow)"></i>held</span></span></div>
@@ -204,7 +236,7 @@ html.crypto h1{background:linear-gradient(90deg,#f7931a,#c58bff);-webkit-backgro
   <div class="lbl">Account value</div>
   <div class="equity" id="equity">—</div>
   <div class="chg" id="chg"></div>
-  <svg id="spark" aria-label="Account value over time"></svg>
+  <div class="sparkwrap" id="sparkwrap"><svg id="spark" aria-label="Account value over time"></svg></div>
   <div class="stats">
     <div><b id="npos">—</b><span>Positions</span></div>
     <div><b id="ntrades">—</b><span>Trades</span></div>
@@ -395,7 +427,7 @@ cv.parentNode.insertBefore(vig, cv.nextSibling);
 let skyN = 0;
 function layout() {
   dpr = Math.min(devicePixelRatio || 1, dprCap);
-  W = cv.clientWidth; H = Math.round(Math.min(W * .95, 520));
+  W = cv.clientWidth; H = document.documentElement.classList.contains("cinema") ? Math.round(innerHeight - 40) : Math.round(Math.min(W * .95, 520));
   cv.style.height = H + "px"; cv.width = W * dpr; cv.height = H * dpr;
   const sd = Math.min(dpr, 2); sky.width = W * sd; sky.height = H * sd; kx.setTransform(sd, 0, 0, sd, 0, 0);
   sky.style.width = W + "px"; sky.style.height = H + "px"; sky.style.top = cv.offsetTop + "px"; sky.style.left = cv.offsetLeft + "px"; skyN = 0;
@@ -2410,7 +2442,9 @@ requestAnimationFrame(frame);
     const pts = ys.map((y, i) => `${(i / (ys.length - 1) * (w - 4) + 2).toFixed(1)},${(h - 4 - (y - lo) / span * (h - 8)).toFixed(1)}`).join(" ");
     const c = ys.at(-1) >= ys[0] ? "var(--green)" : "var(--red)";
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-    svg.innerHTML = `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/>`;
+    svg.innerHTML = `<defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".32"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+      <polygon points="2,${h} ${pts} ${w - 2},${h}" fill="url(#sg)"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/>
+      <line id="sx" y1="0" y2="${h}" stroke="rgba(232,238,248,.5)" stroke-dasharray="3 3" visibility="hidden"/><circle id="sdot" r="4" fill="${c}" stroke="#fff" stroke-width="1.5" visibility="hidden"/>`;
   }
   const ro = new ResizeObserver(drawSpark); ro.observe($("spark"));
 
@@ -2700,6 +2734,87 @@ $("list").addEventListener("toggle", e => {
     try { const d = await getJSON(other + "/status"); deskChg(DESK === "crypto" ? "dStocksChg" : "dCryptoChg", d.day_change_pct); }
     catch (e) { if (DESK === "stocks" && String(e.message) === "404") $("dCrypto").hidden = true; }   // crypto desk turned off
   }
+
+  // ---------------- extras: ticker tape, market clock, trade celebrations, cinema, touch chart ----------------
+  const seenFills = new Set(); let tradesReady = false, tapeKey = "";
+  function coolTick(d) {
+    // ticker tape: what you hold first, then today's biggest movers
+    const ch = d.changes || {}, held = new Set((d.positions || []).map(p => p.symbol));
+    const movers = Object.entries(ch).filter(([s]) => !held.has(s)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 14);
+    const items = [...(d.positions || []).map(p => [p.symbol, p.pl_pct, true]), ...movers.map(([s, c]) => [s, c, false])].slice(0, 24);
+    const html = items.map(([s, c, h]) => `<span data-sym="${esc(s)}"${h ? ' class="held"' : ""}>${esc(s)}<i class="${c >= 0 ? "up" : "down"}">${c >= 0 ? "▲" : "▼"}${Math.abs(c).toFixed(2)}%</i></span>`).join("");
+    const key = items.map(x => x[0] + x[1].toFixed(1)).join();
+    if (items.length && key !== tapeKey) {
+      tapeKey = key; $("taperun").innerHTML = html + html;   // twice, so the loop is seamless
+      $("taperun").style.setProperty("--tdur", Math.max(25, items.length * 3.2) + "s"); $("tape").hidden = false;
+    }
+    // market clock
+    const mc = $("mclock");
+    if (DESK === "crypto") { mc.className = "mclock open"; mc.innerHTML = "<i></i>24/7"; }
+    else {
+      const bk = d.broker || {}, now = Date.now();
+      const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)), h = Math.floor(m / 60); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : h ? `${h}h ${m % 60}m` : `${m}m`; };
+      if (bk.next_close && bk.market_open) { mc.className = "mclock open"; mc.innerHTML = `<i></i>Open · ${dur(new Date(bk.next_close) - now)} left`; }
+      else if (bk.next_open) { mc.className = "mclock"; mc.innerHTML = `<i></i>Opens in ${dur(new Date(bk.next_open) - now)}`; }
+      else { const o = bk.market_open; mc.className = "mclock" + (o ? " open" : ""); mc.innerHTML = `<i></i>${o ? "Market open" : "Market closed"}`; }
+    }
+    // a toast for every new trade; confetti when a sale makes money
+    for (const t of d.recent_trades || []) {
+      const k = t.time + t.symbol + t.action; if (seenFills.has(k)) continue; seenFills.add(k);
+      if (!tradesReady) continue;
+      if (t.action === "buy") toast(`🟢 Bought ${t.symbol} · ${shares(t.qty)} @ $${(+t.price).toLocaleString("en-US", {maximumFractionDigits: t.price < 1 ? 6 : 2})}`);
+      else if (t.profit != null && t.profit >= 0) { toast(`💰 Sold ${t.symbol} · +$${t.profit.toFixed(2)}`); confetti(); }
+      else toast(`🔻 Sold ${t.symbol}${t.profit != null ? ` · −$${Math.abs(t.profit).toFixed(2)}` : ""}`);
+    }
+    tradesReady = true;
+  }
+  $("tape").addEventListener("click", e => { const el = e.target.closest("[data-sym]"); const s = el && bySym[el.dataset.sym]; if (s) openBubble({type: "moon", s}, true); });
+  function confetti() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let c = $("confetti"); if (!c) { c = document.createElement("canvas"); c.id = "confetti"; document.body.appendChild(c); }
+    const g = c.getContext("2d"), dp = Math.min(devicePixelRatio || 1, 2); c.width = innerWidth * dp; c.height = innerHeight * dp; g.scale(dp, dp);
+    const cols = ["#3ee07a", "#ffd25a", "#7cc4ff", "#ff7ab6", "#c58bff"], ps = Array.from({length: 90}, () => ({x: innerWidth / 2 + (Math.random() - .5) * 60, y: innerHeight * .35,
+      vx: (Math.random() - .5) * 9, vy: -Math.random() * 10 - 4, r: Math.random() * 6.28, vr: (Math.random() - .5) * .4, c: cols[(Math.random() * cols.length) | 0], w: 5 + Math.random() * 5}));
+    const t0 = performance.now();
+    (function step(t) {
+      const k = (t - t0) / 1600; g.clearRect(0, 0, innerWidth, innerHeight);
+      if (k >= 1) { c.remove(); return; }
+      for (const p of ps) { p.vy += .32; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        g.save(); g.globalAlpha = 1 - k * k; g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); g.restore(); }
+      requestAnimationFrame(step);
+    })(t0);
+  }
+  window.confetti = confetti;
+  // cinema mode: the galaxy fills the screen
+  function cinema(on) {
+    document.documentElement.classList.toggle("cinema", on);
+    $("cinemaBtn").textContent = on ? "✕" : "⤢"; $("cinemaBtn").setAttribute("aria-label", on ? "Close full screen" : "Full screen galaxy");
+    W = 0;   // re-measure the canvas
+  }
+  $("cinemaBtn").addEventListener("click", e => { e.stopPropagation(); cinema(!document.documentElement.classList.contains("cinema")); });
+  addEventListener("keydown", e => { if (e.key === "Escape" && document.documentElement.classList.contains("cinema")) cinema(false); });
+  addEventListener("resize", () => { if (document.documentElement.classList.contains("cinema")) W = 0; });
+  // touch the chart to read the account value at that moment
+  (function () {
+    const wrap = $("sparkwrap"); let tip = null;
+    const show = x => {
+      const ys = (data?.equity_history || []); if (ys.length < 2) return;
+      const svg = $("spark"), r = svg.getBoundingClientRect(), f = Math.min(1, Math.max(0, (x - r.left) / r.width)), i = Math.round(f * (ys.length - 1));
+      const [ts, v] = ys[i], lo = Math.min(...ys.map(p => p[1])), hi = Math.max(...ys.map(p => p[1])), span = hi - lo || 1, h = 84;
+      const px = i / (ys.length - 1) * (r.width - 4) + 2, py = h - 4 - (v - lo) / span * (h - 8);
+      const sx = svg.querySelector("#sx"), sd = svg.querySelector("#sdot"); if (!sx) return;
+      sx.setAttribute("x1", px); sx.setAttribute("x2", px); sx.setAttribute("visibility", "visible");
+      sd.setAttribute("cx", px); sd.setAttribute("cy", py); sd.setAttribute("visibility", "visible");
+      if (!tip) { tip = document.createElement("div"); tip.className = "sparktip"; wrap.appendChild(tip); }
+      const d0 = ys[0][1], pct = (v / d0 - 1) * 100;
+      tip.innerHTML = `${money(v)} <span class="${pct >= 0 ? "up" : "down"}">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span><small>${new Date(ts * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</small>`;
+      tip.style.left = Math.min(r.width - 60, Math.max(60, px)) + "px"; tip.style.top = Math.max(-46, py - 52) + "px";
+    };
+    const hide = () => { const svg = $("spark"); svg.querySelector("#sx")?.setAttribute("visibility", "hidden"); svg.querySelector("#sdot")?.setAttribute("visibility", "hidden"); if (tip) { tip.remove(); tip = null; } };
+    wrap.addEventListener("pointerdown", e => { wrap.setPointerCapture(e.pointerId); show(e.clientX); });
+    wrap.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "touch") show(e.clientX); });
+    wrap.addEventListener("pointerup", hide); wrap.addEventListener("pointercancel", hide); wrap.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") hide(); });
+  })();
   async function refresh() {
     try {
       data = await getJSON(API + "/status"); lastOk = Date.now(); feedSpace(data);
@@ -2712,6 +2827,7 @@ $("list").addEventListener("toggle", e => {
       ex.pos = Object.fromEntries(data.positions.map(p => [p.symbol, p]));
       for (const [sym, px] of Object.entries(data.prices || {})) if (bySym[sym]) bySym[sym].price = px;
       takeSignals(data.signals || []);
+      try { coolTick(data); } catch (e) {}
       if (lastThought === "" ) lastThought = "Watching " + stocks.length + " " + UNIT;
       render();
     } catch (e) {}
