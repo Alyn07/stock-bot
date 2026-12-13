@@ -46,14 +46,23 @@ class RiskManager:
             plan = plans.get(p.symbol)
             if plan:
                 px = p.current_price
-                be = plan.get("breakeven_after_r")
+                plan["high"] = max(plan.get("high", plan["entry"]), px)
+                be, a = plan.get("breakeven_after_r"), plan.get("atr") or plan["risk_per_share"] / 1.5
                 if be and not plan.get("at_breakeven") and px >= plan["entry"] + be * plan["risk_per_share"]:
                     plan["stop"], plan["at_breakeven"] = max(plan["stop"], plan["entry"]), True
+                if plan.get("at_breakeven") and plan.get("trail_atr"):   # sell high: the stop follows the price up
+                    k = 1.0 if plan.get("ran") else float(plan["trail_atr"])
+                    plan["stop"] = max(plan["stop"], round(plan["high"] - k * a, 2))
                 if px <= plan["stop"]:
-                    kind = "breakeven stop" if plan.get("at_breakeven") else "stop-loss (plan)"
+                    kind = ("trailing stop" if plan["stop"] > plan["entry"] else "breakeven stop") if plan.get("at_breakeven") else "stop-loss (plan)"
                     out.append(Signal(p.symbol, "sell", px, f"{kind} {px / p.avg_entry - 1:+.1%}"))
                 elif px >= plan["target"]:
-                    out.append(Signal(p.symbol, "sell", px, f"target hit {px / p.avg_entry - 1:+.1%}"))
+                    if plan.get("let_winners_run") and plan.get("trail_atr"):
+                        if not plan.get("ran"):   # target reached: keep riding, but sell on the first 1-day-range dip
+                            plan["ran"], plan["at_breakeven"] = True, True
+                            plan["stop"] = max(plan["stop"], round(px - a, 2))
+                    else:
+                        out.append(Signal(p.symbol, "sell", px, f"target hit {px / p.avg_entry - 1:+.1%}"))
                 elif today and plan.get("opened") and plan.get("max_days") and \
                         (today - date.fromisoformat(plan["opened"])).days >= plan["max_days"] * 7 / 5:
                     out.append(Signal(p.symbol, "sell", px, f"time limit ({plan['max_days']} trading days) {px / p.avg_entry - 1:+.1%}"))

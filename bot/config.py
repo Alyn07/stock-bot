@@ -32,6 +32,7 @@ class Config:
     dashboard: dict = field(default_factory=dict)
     pnl_report: dict = field(default_factory=dict)
     playbook: dict = field(default_factory=dict)
+    ai: dict = field(default_factory=dict)
     issues: list[str] = field(default_factory=list)   # setup problems to show on the phone
     requested_mode: str = ""
     api_key: str | None = None
@@ -60,6 +61,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         sim=raw.get("sim", {}),
         pnl_report=raw.get("pnl_report") or {},
         playbook={"stop_loss_pct": raw["risk"].get("stop_loss_pct", 0.04), **(raw.get("playbook") or {})},
+        ai=raw.get("ai") or {},
         dashboard={**(raw.get("dashboard") or {}), **({"port": int(os.environ["PORT"])} if os.getenv("PORT") else {})},
         api_key=(os.getenv("ALPACA_API_KEY") or "").strip() or None,
         secret_key=(os.getenv("ALPACA_SECRET_KEY") or "").strip() or None,

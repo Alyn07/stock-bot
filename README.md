@@ -45,6 +45,19 @@ rebuilt into this bot (it holds stocks for days, on daily bars):
 All the settings are in `config.yaml` under `playbook:`. Not financial advice: the replays use the past and
 can't see the future, and most people who trade often lose money.
 
+### Buy low, sell high, and AI second opinions
+
+- **Buy low:** a *pullback in an uptrend* setup (a 3–10% dip while above the 50-day average, short-term
+  oversold, turning back up), and a **Not chasing** check that blocks buys more than 2 daily ranges above the
+  10-day average, with RSI over 75, or already up 5% today.
+- **Sell high:** once a trade is up 1x its risk, the stop follows the price up (2 daily ranges under the high).
+  At the target it keeps riding with a 1-range trailing stop and sells on the first dip.
+- **AI second opinions:** set `ANTHROPIC_API_KEY` (Claude) and/or `XAI_API_KEY` (Grok). Every buy that passed
+  the risk check is reviewed with its numbers and headlines; in `veto` mode a confident SKIP stops it
+  (AI can stop a trade, never start one). At most 60 reviews a day by default (`AI_MAX_CALLS_PER_DAY`).
+
+No rule guarantees buying at the bottom or selling at the top; these tilt the odds and keep losses small.
+
 ### Planets
 
 The planets travel their orbits and get bigger as they come toward you, smaller behind the sun.

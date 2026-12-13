@@ -132,6 +132,8 @@ class ExecutionBot:
         self.tickets: dict[str, dict] = {}
         self.ticket_seq = 0
         self.news = None      # set by main.py (paper/live)
+        from .ai import AIPanel
+        self.ai = AIPanel(cfg.ai)   # Claude / Grok second opinions, if their keys are set
         self.congress = None  # set by main.py
         rep = cfg.pnl_report
         self.pnl = PnLReporter(float(rep.get("every_minutes", 60)),
@@ -162,7 +164,7 @@ class ExecutionBot:
         self.blocked.appendleft({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                  "symbol": sig.symbol, "setup": sig.setup, "price": round(sig.price, 2),
                                  "reason": "; ".join(f"{c['name']}: {c['detail']}" for c in bad),
-                                 "checks": checks, "plan": sig.plan, "odds": sig.odds})
+                                 "checks": checks, "plan": sig.plan, "odds": sig.odds, "ai": sig.ai})
         log.info("BLOCKED buy %s: %s", sig.symbol, self.blocked[0]["reason"])
 
     def _ticket(self, sig: Signal, qty: float, checks: list[dict]) -> None:
@@ -174,7 +176,7 @@ class ExecutionBot:
             return
         self.ticket_seq += 1
         tid = f"t{self.ticket_seq}"
-        self.tickets[tid] = {"id": tid, "symbol": sig.symbol, "qty": qty, "price": round(sig.price, 2),
+        self.tickets[tid] = {"id": tid, "symbol": sig.symbol, "qty": qty, "price": round(sig.price, 2), "ai": sig.ai,
                              "cost": round(qty * sig.price, 2), "setup": sig.setup, "reason": sig.reason,
                              "plan": sig.plan, "odds": sig.odds, "checks": checks, "notes": sig.notes,
                              "created": time.time(), "sig": sig}
@@ -223,7 +225,26 @@ class ExecutionBot:
             w.writerow([datetime.now(timezone.utc).isoformat(timespec="seconds"), sig.bot_id, sig.symbol,
                         sig.action, qty, round(sig.price, 2), sig.reason, status, order_id])
 
-    def handle_signal(self, sig: Signal, approved: bool = False) -> str | None:
+    def handle_ai(self) -> None:
+        """Second opinions that came back: a confident SKIP blocks the buy (veto mode); otherwise it goes ahead."""
+        if not self.ai.enabled:
+            return
+        for sig, ops in self.ai.ready():
+            sig.ai = ops
+            sig.notes = [n for n in sig.notes if not n.startswith(("✓ 🤖", "✗ 🤖"))] + [
+                ("✗ " if o["verdict"] != "BUY" else "✓ ") + f"🤖 {o['ai']}: {o['verdict']} {o['confidence']}% · {o['reason']}" for o in ops]
+            veto = self.ai.vetoed(ops)
+            if veto:
+                self._block(sig, [{"name": "AI second opinion", "ok": False,
+                                   "detail": f"{veto['ai']} says SKIP ({veto['confidence']}%): {veto['reason']}"}])
+                continue
+            now = self.prices.get(sig.symbol, sig.price)
+            if abs(now / sig.price - 1) > 0.01:
+                log.info("AI reviewed %s but the price moved %+.1f%%; skipping", sig.symbol, (now / sig.price - 1) * 100)
+                continue
+            self.handle_signal(sig, ai_done=True)
+
+    def handle_signal(self, sig: Signal, approved: bool = False, ai_done: bool = False) -> str | None:
         positions = self.broker.get_positions()
         equity = self.broker.equity()
         if sig.action == "buy" and self.paused:
@@ -246,10 +267,16 @@ class ExecutionBot:
             checks = pre_trade_checks(qty=qty, plan=sig.plan, odds=sig.odds, limits=self.pb, budget=budget,
                                       buys_today=self.buys_today + (0 if approved else len(self.tickets)), halted=self.risk.halted,
                                       check_window=self.cfg.mode != "sim" and self.pb.get("entry_window", True))
-            sig.notes = sig.notes + [("✓ " if c["ok"] else "✗ ") + f"{c['name']}: {c['detail']}" for c in checks]
+            names = {c["name"] for c in checks}   # (re-checked after an AI review: replace, don't repeat)
+            sig.notes = [n for n in sig.notes if n[2:].split(":")[0] not in names] + [
+                ("✓ " if c["ok"] else "✗ ") + f"{c['name']}: {c['detail']}" for c in checks]
             if qty <= 0 or not all(c["ok"] for c in checks):
                 self._block(sig, checks)
                 return "Blocked by the risk check: " + (self.blocked[0]["reason"] or "too small")
+            if not ai_done and not approved and self.ai.enabled:
+                news = (lambda s=sig.symbol: self.news.get(s)) if self.news else None
+                if self.ai.submit(sig, news):
+                    return f"Asking {' and '.join(self.ai.names())} for a second opinion on {sig.symbol}…"
             if self.approve_mode and not approved:
                 self._ticket(sig, qty, checks)
                 return None
@@ -286,6 +313,8 @@ class ExecutionBot:
                 if sig.plan:
                     self.plans[sig.symbol] = {**sig.plan, "opened": datetime.now(timezone.utc).date().isoformat(),
                                               "breakeven_after_r": self.pb.get("breakeven_after_r", 1.0),
+                                              "trail_atr": self.pb.get("trail_atr", 2.0),
+                                              "let_winners_run": self.pb.get("let_winners_run", True), "ai": sig.ai,
                                               "setup": sig.setup, "odds": sig.odds}
                     self._save_plans()
                 p = sig.plan
@@ -311,7 +340,7 @@ class ExecutionBot:
                 "symbol": sig.symbol, "action": sig.action, "qty": qty,
                 "price": round(sig.price, 2), "reason": sig.reason,
                 "score": sig.score, "notes": sig.notes, "profit": profit,
-                "setup": sig.setup, "plan": sig.plan, "odds": sig.odds,
+                "setup": sig.setup, "plan": sig.plan, "odds": sig.odds, "ai": sig.ai,
                 "source": "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"})
             src = "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"
             log.info("%s %s x%s @ ~%.2f  (%s, from %s)",
@@ -334,6 +363,7 @@ class ExecutionBot:
         if self.risk.check_daily_loss(self.broker.equity(), self.day_start_equity):
             log.warning("daily loss limit reached; buying halted until tomorrow")
         self.expire_tickets()
+        self.handle_ai()
         held = self.broker.get_positions()
         if any(k not in held for k in self.plans):   # sold some other way (e.g. by hand)
             self.plans = {k: v for k, v in self.plans.items() if k in held}
@@ -388,6 +418,8 @@ class ExecutionBot:
                                                            "max_daily_loss_pct", "position_size_pct")},
                 "min_score": self.cfg.strategy.get("min_research_score", 60),
                 "bar_timeframe": self.cfg.strategy.get("bar_timeframe", "1Day"),
+                "ai": {"enabled": self.ai.enabled, "mode": self.ai.mode, "models": self.ai.names(),
+                       "calls_today": self.ai.calls, "max_calls": self.ai.max_calls},
                 "playbook": {"approve_mode": self.approve_mode, "buys_today": self.buys_today,
                              "ticket_minutes": self.pb.get("ticket_minutes", 15),
                              "max_trades_per_day": self.pb.get("max_trades_per_day", 20),
@@ -468,6 +500,8 @@ class ExecutionBot:
             except queue.Empty:
                 if stop.is_set():
                     break
+                with self.lock:
+                    self.handle_ai()   # second opinions that arrived while the market was quiet
                 continue
             with self.lock:
                 self._process(kind, bot_id, payload)

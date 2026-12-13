@@ -2194,6 +2194,10 @@ function oddsBar(o) {
     <div class="oddkey"><span class="t"><b>${(+o.target_first).toFixed(0)}%</b> target first</span><span class="s"><b>${(+o.stop_first).toFixed(0)}%</b> stop first</span><span><b>${(+o.neither).toFixed(0)}%</b> neither in ${o.days} days</span></div>
     <p class="mut" style="margin:4px 0 0;font-size:12.5px">Time Machine: ${(+o.replays).toLocaleString()} replays · ${xe(o.verdict || "")}${h && h.fired ? ` · on its real past, the setup fired ${h.fired}× (${h.target} target, ${h.stop} stop, ${h.neither} neither)` : ""}</p>`;
 }
+function aiList(ops) {
+  if (!ops || !ops.length) return "";
+  return `<ul class="checks">${ops.map(o => `<li class="${o.verdict === "BUY" ? "ok" : "no"}">🤖 <b>${xe(o.ai)}</b>: ${xe(o.verdict)} ${o.confidence ? xe(o.confidence) + "%" : ""} · ${xe(o.reason || "")}</li>`).join("")}</ul>`;
+}
 function playbookCard(r) {
   const st = r.stats || {}, f$ = n => n == null ? "—" : "$" + (+n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
   let h = "";
@@ -2202,9 +2206,11 @@ function playbookCard(r) {
   if (r.plan) {
     const p = r.plan;
     h += `<h4>Exit plan</h4>` + kv([["Bought near", f$(p.entry)], ["Stop", `${f$(p.stop)}${p.at_breakeven ? " <span class=\"up\">(moved to break-even)</span>" : ""}`],
-      ["Target", f$(p.target)], ["Sell by", `${xe(p.max_days)} trading days after ${xe(p.opened || "")}`], ["Setup", p.setup ? xe(p.setup) : "trend turn"]]) + oddsBar(p.odds);
+      ["Target", f$(p.target)], ["Sell by", `${xe(p.max_days)} trading days after ${xe(p.opened || "")}`], ["Setup", p.setup ? xe(p.setup) : "trend turn"],
+      ["Trailing", p.ran ? "past the target: selling on the first dip" : p.at_breakeven ? "stop follows the price up" : "starts once up 1× the risk"]]) + oddsBar(p.odds)
+      + (p.ai && p.ai.length ? `<h4>AI second opinions</h4>` + aiList(p.ai) : "");
   }
-  if (r.blocked) h += `<h4>Last buy idea: blocked</h4><p class="down" style="margin:0 0 4px">${xe(r.blocked.reason)}</p>` + oddsBar(r.blocked.odds);
+  if (r.blocked) h += `<h4>Last buy idea: blocked</h4><p class="down" style="margin:0 0 4px">${xe(r.blocked.reason)}</p>` + oddsBar(r.blocked.odds) + aiList(r.blocked.ai);
   if (r.news) h += `<h4>News · last 48 hours</h4>` + (r.news.length ? `<ul class="news" style="padding-left:18px;margin:0">${r.news.map(n => `<li><a href="${xe(n.url || "#")}" target="_blank" rel="noopener">${xe(n.headline)}</a>${(n.tags || []).map(g => `<span class="tag">${xe(g)}</span>`).join("")}<br><small>${xe(n.source || "")} · ${xe(when(n.time))}</small></li>`).join("")}</ul>` : `<p class="mut" style="margin:0">No headlines.</p>`);
   if ((r.congress || []).length) h += `<h4>Congress trades (public filings)</h4>` + kv(r.congress.map(c => [`${xe(c.member)}`, `<span class="${c.type === "purchase" ? "up" : "down"}">${xe(c.type)}</span> ${xe(c.amount || "")} · ${xe(c.date || "")}`]));
   return h;
@@ -2442,7 +2448,7 @@ $("list").addEventListener("toggle", e => {
       <div class="tb"><b>${shares(t.qty)} shares</b> @ ~${fm(t.price)} = <b>${fm(t.cost)}</b>${t.setup ? ` · ${esc(t.setup)}` : ""}<br>
       ${t.plan ? `Stop ${fm(t.plan.stop)} · target ${fm(t.plan.target)} · out within ${esc(t.plan.max_days)} days<br>` : ""}
       ${t.plan ? `Most you could lose at the stop: <b>${fm(t.qty * t.plan.risk_per_share)}</b>` : ""}</div>
-      ${oddsBar(t.odds)}
+      ${oddsBar(t.odds)}${aiList(t.ai)}
       <div class="row2"><button class="no" data-tk="${esc(t.id)}" data-yes="0">Skip</button><button class="yes" data-tk="${esc(t.id)}" data-yes="1">Approve buy</button></div></div>`).join("");
     const el = $("tickets"); if (el.dataset.last !== html) { el.innerHTML = html; el.dataset.last = html; }
   }
@@ -2488,6 +2494,9 @@ $("list").addEventListener("toggle", e => {
       <li class="ok">✓ <b>Chart scanner:</b> a named setup (20-day high breakout, bull flag, oversold bounce) or a trend turn, plus a research score</li>
       <li class="ok">✓ <b>Exit plan first:</b> stop under the pattern, target ${esc(pb.reward_risk ?? 1.5)}× the risk, out within a set number of days; the stop moves to the buy price once the trade is up 1× its risk</li>
       <li class="ok">✓ <b>Time Machine:</b> replays the next days 10,000 times from the stock's own past days, plus every past time the setup fired; poor odds are blocked</li>
+      <li class="ok">✓ <b>Buy low:</b> prefers dips in uptrends, and never chases a stock that already ran (too far above its average, overheated, or up 5%+ today)</li>
+      <li class="ok">✓ <b>Sell high:</b> once a trade is up, the stop follows the price up; at the target it keeps riding and sells on the first dip</li>
+      <li class="ok">✓ <b>AI second opinion:</b> ${data.ai && data.ai.enabled ? `${esc(data.ai.models.join(" + "))} review every buy (${esc(data.ai.mode)} mode · ${esc(data.ai.calls_today)} of ${esc(data.ai.max_calls)} reviews today)` : "add ANTHROPIC_API_KEY (Claude) and/or XAI_API_KEY (Grok) on Render to have them review every buy"}</li>
       <li class="ok">✓ <b>Budget:</b> shares = most you're willing to lose ÷ risk per share</li>
       <li class="ok">✓ <b>Risk check:</b> max loss per trade, daily loss limit, trades per day, reward to risk, entry window (not the first or last 15 minutes)</li>
       <li class="ok">✓ <b>News and Congress trades</b> on every stock you tap</li></ul>
@@ -2531,6 +2540,19 @@ $("list").addEventListener("toggle", e => {
       <li><b>Watch paper trading</b> for a week or two. Check this tab says <i>Connected</i> and the trades look sensible.</li>
       <li><b>Go live:</b> fund your Alpaca live account, generate <i>live</i> keys, replace the two keys, and add <code>BOT_MODE=live</code>, <code>MAX_CAPITAL=</code>your limit (e.g. 500) and <code>CONFIRM_LIVE_TRADING=yes</code>.</li></ol>
       <p class="hint">To stop real trading at any time: press Pause or Sell everything, or set <code>BOT_MODE=paper</code> on Render.</p></details>`;
+    h += `<details class="howto"><summary>Brokerages you can use</summary><ul class="notes">
+      <li class="ok">✓ <b>Alpaca</b>: built in and ready. Stocks and ETFs, no commission, free paper trading. Just add your keys.</li>
+      <li>○ <b>Charles Schwab</b>: official Trader API for your own account (apply for "Individual" developer access). I can add it.</li>
+      <li>○ <b>Interactive Brokers</b>: the most complete API (stocks, options, futures, global). I can add it.</li>
+      <li>○ <b>Tradier</b>, <b>tastytrade</b>, <b>Public</b>, <b>Webull</b>: official APIs for individuals. I can add any of them.</li>
+      <li>○ <b>Robinhood</b>: no stock API for bots; only its "Agentic Trading" beta, where an AI agent trades from a separate funded sub-account through Robinhood's MCP server.</li>
+      <li>○ <b>Fidelity</b>, <b>Vanguard</b>: no public trading API.</li></ul>
+      <p class="hint">Keys always go in Render → Environment, never in a chat.</p></details>`;
+    h += `<details class="howto"><summary>AI second opinions (Claude, Grok)</summary><ol>
+      <li>Claude: get an API key at platform.claude.com → set <code>ANTHROPIC_API_KEY</code> on Render.</li>
+      <li>Grok: get an API key at console.x.ai → set <code>XAI_API_KEY</code> on Render.</li>
+      <li>Every buy that passes the risk check is shown to them with the numbers and headlines. In <i>veto</i> mode a confident SKIP stops the buy; they can never force one. <code>AI_MODE=advisor</code> only shows their answers.</li>
+      <li>At most ${esc((data.ai || {}).max_calls ?? 60)} reviews a day (about one to two cents each). Change with <code>AI_MAX_CALLS_PER_DAY</code>.</li></ol></details>`;
     return h;
   }
   $("banner").addEventListener("click", () => { if ($("banner").classList.contains("link")) document.querySelector('[data-tab=broker]').click(); });

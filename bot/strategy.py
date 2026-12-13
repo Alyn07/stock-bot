@@ -27,6 +27,7 @@ class Signal:
     setup: str | None = None                         # named chart setup that fired (buys)
     plan: dict | None = None                         # stop, target, time limit (buys)
     odds: dict | None = None                         # Time Machine results (buys)
+    ai: list | None = None                           # second opinions from Claude / Grok (buys)
 
 
 def rsi(close: pd.Series, period: int = 14) -> pd.Series:

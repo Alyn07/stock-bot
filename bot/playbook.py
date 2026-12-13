@@ -43,7 +43,7 @@ def atr(bars: pd.DataFrame, n: int = 14) -> float:
 
 
 # ---------------------------------------------------------------- Chart Scanner
-SETUP_NAMES = {"breakout": "20-day high breakout", "flag": "Bull flag", "bounce": "Oversold bounce"}
+SETUP_NAMES = {"pullback": "Pullback in an uptrend", "breakout": "20-day high breakout", "flag": "Bull flag", "bounce": "Oversold bounce"}
 
 
 def setups(bars: pd.DataFrame) -> list[dict]:
@@ -57,6 +57,17 @@ def setups(bars: pd.DataFrame) -> list[dict]:
     if "volume" in bars and len(bars) > 21:
         v = bars["volume"].astype(float)
         vol_ok = float(v.iloc[-1]) >= 1.2 * max(float(v.iloc[-21:-1].mean()), 1)
+
+    # Pullback in an uptrend (buy low): above its 50-day average, dipped 3-10% from its 20-day high with the 3-day RSI
+    # under 25 (oversold), and today closed above yesterday's high - buyers are back. Buying dips in an uptrend
+    # has historically beaten buying after a run-up (Connors & Alvarez); treat it as a tilt, not a promise.
+    if len(c) >= 50:
+        hi20, sma50 = float(h.iloc[-20:].max()), float(c.tail(50).mean())
+        dip = 1 - float(lo.iloc[-6:].min()) / hi20
+        r3 = rsi(c, 3)   # short-term RSI: deeply oversold during the dip
+        if price > sma50 and .03 <= dip <= .10 and float(r3.iloc[-5:-1].min()) < 25 and price > float(h.iloc[-2]) and price < hi20:
+            out.append({"key": "pullback", "name": SETUP_NAMES["pullback"],
+                        "detail": f"{dip:.0%} dip from its 20-day high in an uptrend, turning back up"})
 
     # Breakout: closes above the highest high of the 20 bars before, on above-normal volume.
     top = float(h.iloc[-21:-1].max())
@@ -92,7 +103,9 @@ def exit_plan(bars: pd.DataFrame, entry: float, setup_key: str | None, limits: d
     The stop goes where the chart says the idea is wrong; the target is reward_risk times that risk."""
     c, h, lo = _hl(bars)
     a = atr(bars) or entry * 0.02
-    if setup_key == "flag":
+    if setup_key == "pullback":
+        stop = float(lo.iloc[-6:].min()) - 0.15 * a       # under the low of the dip
+    elif setup_key == "flag":
         stop = float(lo.iloc[-6:].min()) - 0.1 * a        # under the flag
     elif setup_key == "bounce":
         stop = float(lo.iloc[-6:].min()) - 0.1 * a        # under the low it bounced from
@@ -104,9 +117,20 @@ def exit_plan(bars: pd.DataFrame, entry: float, setup_key: str | None, limits: d
     rr = float(limits.get("reward_risk", 1.5))
     return {"entry": round(float(entry), 2), "stop": round(float(stop), 2), "target": round(float(entry + rr * risk), 2),
             "risk_per_share": round(float(risk), 4), "reward_risk": rr,
-            "max_days": int(limits.get("max_hold_days", 10)),
+            "max_days": int(limits.get("max_hold_days", 10)), "atr": round(float(a), 4),
+            **stretch(bars),
             "why": f"stop {risk / entry:.1%} below ({'under the pattern' if setup_key in ('flag', 'bounce') else '1.5× the daily range'}), "
                    f"target {rr:g}× the risk"}
+
+
+def stretch(bars: pd.DataFrame) -> dict:
+    """How far the stock has already run: distance above its 10-day average in typical daily ranges, RSI,
+    and today's move. Big numbers mean buying now would be chasing."""
+    c = bars["close"].astype(float)
+    a = atr(bars) or float(c.iloc[-1]) * .02
+    return {"stretch_atr": round((float(c.iloc[-1]) - float(c.tail(10).mean())) / a, 2),
+            "rsi": round(float(rsi(c, 14).iloc[-1]), 1),
+            "day_change": round(float(c.iloc[-1] / c.iloc[-2] - 1), 4) if len(c) > 1 else 0.0}
 
 
 # ---------------------------------------------------------------- Time Machine
@@ -198,6 +222,11 @@ def pre_trade_checks(*, qty: float, plan: dict, odds: dict | None, limits: dict,
     rr = (plan["target"] - plan["entry"]) / plan["risk_per_share"] if plan["risk_per_share"] else 0
     need = float(limits.get("min_reward_risk", 1.5))
     add("Reward to risk", rr >= need - 0.02, f"{rr:.1f} to 1 (need {need:g})")   # cents rounding
+    if "stretch_atr" in plan:   # buy low: never chase a stock that has already run
+        ms, mr, md = float(limits.get("max_stretch_atr", 2.0)), float(limits.get("max_rsi", 75)), float(limits.get("max_day_gain", .05))
+        ok = plan["stretch_atr"] <= ms and plan["rsi"] <= mr and plan["day_change"] <= md
+        add("Not chasing", ok, f"{plan['stretch_atr']:.1f}× daily range above its 10-day average (max {ms:g}), "
+                               f"RSI {plan['rsi']:.0f} (max {mr:g}), today {plan['day_change']:+.1%} (max {md:+.0%})")
     if check_window:
         add("Entry window", in_entry_window(now), "9:45 AM – 3:45 PM ET")
     if odds and odds.get("replays"):

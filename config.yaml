@@ -51,6 +51,20 @@ playbook:
   ticket_minutes: 15         # an unapproved ticket expires after this long
   max_open_tickets: 3        # at most this many buys waiting for you at once
   congress: true             # show stock trades disclosed by members of Congress (public filings)
+  # Buy low, sell high
+  max_stretch_atr: 2.0       # don't buy more than 2 daily ranges above the 10-day average (no chasing)
+  max_rsi: 75                # don't buy when RSI is overheated
+  max_day_gain: 0.05         # don't buy a stock already up more than 5% today
+  trail_atr: 2.0             # once up 1x the risk, the stop follows 2 daily ranges under the highest price
+  let_winners_run: true      # at the target, keep holding with a tight trailing stop instead of selling at once
+
+# ---- AI second opinions (optional) ---------------------------------------------
+# Claude (ANTHROPIC_API_KEY) and/or Grok (XAI_API_KEY) review every buy idea that passed the risk check.
+# veto: a confident SKIP from any AI stops the buy (AI can stop a trade, never start one). advisor: just shown.
+ai:
+  mode: veto
+  veto_confidence: 60
+  max_calls_per_day: 60      # caps the cost (each review is roughly one to two cents)
 
 # ---- Risk limits (enforced by the single execution bot) --------------------
 # Small trades: many small positions, take small profits quickly, cut losses early.

@@ -173,3 +173,72 @@ def test_congress_feed_reads_index_and_reports():
     assert len(feed.trades) == n                                              # each filing read once
     assert loose_rows("SP  Intel Corp (INTC) [ST]   S   07/24/2026 07/24/2026  $1,001 - $15,000")[0]["type_name"] == "sale"
     assert tag_headline("Tesla beats earnings, raises guidance") == ["earnings", "guidance"]
+
+
+def test_pullback_setup_buys_the_dip_in_an_uptrend():
+    up = list(np.linspace(80, 120, 55))                 # steady uptrend
+    dip = [117.0, 115.0, 113.0, 112.0, 111.5]           # ~8% pullback, short-term RSI oversold
+    keys = [s["key"] for s in setups(_bars(up + dip + [114.0], vol_last=1.0))]
+    assert "pullback" in keys
+    down = list(np.linspace(140, 100, 55))              # a downtrend's dip is not a pullback buy
+    assert "pullback" not in [s["key"] for s in setups(_bars(down + [98.0, 96.0, 95.0, 94.0, 93.0, 95.0], vol_last=1.0))]
+
+
+def test_not_chasing_blocks_stocks_that_already_ran():
+    from bot.playbook import stretch
+    calm = list(100 + np.sin(np.arange(60)))
+    ran = calm + [104.0, 108.0, 113.0, 119.0]           # straight up, far above its 10-day average
+    plan = {"entry": 119, "stop": 115, "target": 125, "risk_per_share": 4.0, **stretch(_bars(ran))}
+    bad = pre_trade_checks(qty=1, plan=plan, odds=None, limits=LIM, budget=10_000, buys_today=0, halted=False, check_window=False)
+    assert not next(c for c in bad if c["name"] == "Not chasing")["ok"]
+    plan2 = {"entry": 100, "stop": 97, "target": 104.5, "risk_per_share": 3.0, **stretch(_bars(calm))}
+    good = pre_trade_checks(qty=1, plan=plan2, odds=None, limits=LIM, budget=10_000, buys_today=0, halted=False, check_window=False)
+    assert next(c for c in good if c["name"] == "Not chasing")["ok"]
+
+
+def test_trailing_stop_lets_winners_run_then_sells_high():
+    r = RiskManager({"stop_loss_pct": 0.04, "take_profit_pct": 0.06})
+    plan = {"entry": 100, "stop": 97, "target": 104.5, "risk_per_share": 3.0, "atr": 2.0, "max_days": 10,
+            "breakeven_after_r": 1.0, "trail_atr": 2.0, "let_winners_run": True, "opened": date.today().isoformat()}
+    plans = {"A": plan}
+    for px in (103.5, 105.0, 110.0):                    # past the target: keeps holding, stop climbs
+        assert not r.exits({"A": Position("A", 1, 100, px)}, plans, date.today())
+    assert plan["ran"] and plan["stop"] >= 108.0        # trails 1 daily range under the high once past the target
+    out = r.exits({"A": Position("A", 1, 100, 107.9)}, plans, date.today())
+    assert out and out[0].reason.startswith("trailing stop")   # sold near the high, not at the old target
+
+
+def test_ai_second_opinion_can_veto_but_never_force(tmp_path):
+    from bot.ai import AIPanel, idea_text
+
+    class Fake:
+        def __init__(self, name, verdict, conf):
+            self.name, self.v, self.c = name, verdict, conf
+
+        def review(self, text):
+            assert "Stock:" in text and "Time Machine" in text
+            return {"verdict": self.v, "confidence": self.c, "reason": "test"}
+
+    ex = _executor(tmp_path)
+    ex.ai = AIPanel({"mode": "veto", "veto_confidence": 60, "max_calls_per_day": 10}, [Fake("Claude", "SKIP", 80), Fake("Grok", "BUY", 70)])
+    assert "second opinion" in ex.handle_signal(_sig())
+    for _ in range(100):                                # wait for the background review
+        if ex.ai.done:
+            break
+        import time; time.sleep(.02)
+    ex.prices["AAA"] = 100.0
+    ex.handle_ai()
+    assert "AAA" not in ex.broker.positions and ex.blocked[0]["symbol"] == "AAA" and "Claude says SKIP" in ex.blocked[0]["reason"]
+    ex.ai = AIPanel({"mode": "veto", "max_calls_per_day": 10}, [Fake("Claude", "BUY", 90)])
+    ex.handle_signal(_sig("BBB"))
+    for _ in range(100):
+        if ex.ai.done:
+            break
+        import time; time.sleep(.02)
+    ex.prices["BBB"] = 100.2
+    ex.handle_ai()
+    assert "BBB" in ex.broker.positions and any("🤖 Claude: BUY" in n for n in ex.recent_trades[0]["notes"])
+    ex.ai = AIPanel({"mode": "veto", "max_calls_per_day": 0}, [Fake("Claude", "BUY", 90)])   # no budget left: bot decides alone
+    ex.handle_signal(_sig("CCC"))
+    assert "CCC" in ex.broker.positions
+    assert "Headlines" in idea_text(_sig(), [{"headline": "X beats", "tags": ["earnings"], "time": "t"}])
