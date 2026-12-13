@@ -1,6 +1,7 @@
 """Price data sources: Alpaca (paper/live) or a random-walk simulator (sim)."""
 from __future__ import annotations
 
+import os
 import time
 import zlib
 
@@ -48,6 +49,8 @@ class AlpacaData:
         from alpaca.data.historical import StockHistoricalDataClient
 
         self.client = StockHistoricalDataClient(api_key, secret_key)
+        # Free Alpaca accounts get real-time prices from the IEX feed; SIP needs a paid plan.
+        self.feed = os.getenv("ALPACA_DATA_FEED", "iex").strip().lower()
         self.timeframe = self._tf(timeframe)
         self.timeframe_str = timeframe
         self.lookback = lookback
@@ -82,8 +85,10 @@ class AlpacaData:
             batch = symbols[i : i + self.BATCH]
             for attempt in range(4):
                 try:
+                    from alpaca.data.enums import Adjustment, DataFeed
                     req = StockBarsRequest(
-                        symbol_or_symbols=batch, timeframe=self.timeframe, start=self._start()
+                        symbol_or_symbols=batch, timeframe=self.timeframe, start=self._start(),
+                        feed=DataFeed(self.feed), adjustment=Adjustment.SPLIT,  # no fake crashes on stock splits
                     )
                     df = self.client.get_stock_bars(req).df
                     break

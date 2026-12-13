@@ -116,21 +116,41 @@ def test_spending_cap(tmp_path):
 
 
 def test_live_mode_needs_a_cap(tmp_path, monkeypatch):
+    """Anything missing for real money falls back to the simulator and says why; it never crashes."""
     import pytest
     from bot.config import load_config
     for k, v in {"BOT_MODE": "live", "ALPACA_API_KEY": "k", "ALPACA_SECRET_KEY": "s",
                  "CONFIRM_LIVE_TRADING": "yes"}.items():
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("MAX_CAPITAL", raising=False)
-    with pytest.raises(ValueError, match="spending cap"):
-        load_config(ROOT / "config.yaml")
+    cfg = load_config(ROOT / "config.yaml")
+    assert cfg.mode == "sim" and "spending cap" in cfg.issues[0]
     monkeypatch.setenv("MAX_CAPITAL", "$1,500")
-    assert load_config(ROOT / "config.yaml").risk["max_capital"] == 1500
+    cfg = load_config(ROOT / "config.yaml")
+    assert cfg.mode == "live" and cfg.risk["max_capital"] == 1500 and not cfg.issues
+    monkeypatch.setenv("CONFIRM_LIVE_TRADING", "no")
+    assert load_config(ROOT / "config.yaml").mode == "sim"
+    monkeypatch.setenv("CONFIRM_LIVE_TRADING", "yes")
     monkeypatch.setenv("MAX_CAPITAL", "none")
     assert load_config(ROOT / "config.yaml").risk["max_capital"] is None
     monkeypatch.setenv("MAX_CAPITAL", "lots")
     with pytest.raises(ValueError, match="MAX_CAPITAL"):
         load_config(ROOT / "config.yaml")
+
+
+def test_auto_mode_connects_when_keys_are_added(monkeypatch):
+    from bot.config import load_config
+    monkeypatch.setenv("BOT_MODE", "auto")
+    monkeypatch.setenv("ALPACA_API_KEY", "")
+    monkeypatch.setenv("ALPACA_SECRET_KEY", "")
+    assert load_config(ROOT / "config.yaml").mode == "sim"
+    monkeypatch.setenv("ALPACA_API_KEY", "k")
+    monkeypatch.setenv("ALPACA_SECRET_KEY", "s")
+    assert load_config(ROOT / "config.yaml").mode == "paper"
+    monkeypatch.setenv("BOT_MODE", "paper")
+    monkeypatch.setenv("ALPACA_API_KEY", "")
+    cfg = load_config(ROOT / "config.yaml")
+    assert cfg.mode == "sim" and "Not connected" in cfg.issues[0]
 
 
 RESEARCH = dict(fast_sma=10, slow_sma=30, rsi_period=14, rsi_buy_max=70, rsi_sell_min=30,
@@ -207,3 +227,51 @@ def test_tap_a_stock_info(tmp_path):
     assert info["bot"] == 0 and info["profile"]["sector"] == "Information Technology"
     assert info["stats"]["rsi"] == st["rsi"] and info["position"]["stop"] == 96.0 and info["trades"]
     assert ex.stock_info("NOPE") is None
+
+
+def test_bad_keys_fall_back_to_simulator(monkeypatch):
+    import logging
+    import bot.broker
+    from bot.config import load_config
+    from main import connect_broker
+
+    class Rejected(Exception):
+        status_code = 401
+
+    class FakeAlpaca:
+        def __init__(self, *a, **k):
+            pass
+
+        def account(self):
+            raise Rejected("unauthorized")
+
+    monkeypatch.setattr(bot.broker, "AlpacaBroker", FakeAlpaca)
+    for k, v in {"BOT_MODE": "paper", "ALPACA_API_KEY": "k", "ALPACA_SECRET_KEY": "s"}.items():
+        monkeypatch.setenv(k, v)
+    cfg = load_config(ROOT / "config.yaml")
+    assert connect_broker(cfg, logging.getLogger("t")) is None
+    assert cfg.mode == "sim" and "rejected your keys" in cfg.issues[0]
+
+
+def test_never_borrows_and_avoids_day_trades(tmp_path):
+    class SmallMargin(SimBroker):
+        left = 3
+
+        def day_trades_left(self):
+            return self.left
+
+    ex = _executor(tmp_path)
+    ex.broker = SmallMargin(100_000)
+    ex.broker.cash = 500  # only $500 in cash: a $2,000 buy shrinks to fit
+    ex.handle_signal(Signal("AAA", "buy", 100, "t"))
+    assert 0 < ex.broker.positions["AAA"].qty * 100 <= 500
+    # take-profit on a stock bought today waits for tomorrow; a stop-loss may still use a day trade
+    ex.handle_signal(Signal("AAA", "sell", 107, "take-profit 7%"))
+    assert "AAA" in ex.broker.positions and "day trade" in ex.notices[0]["text"]
+    ex.broker.left = 0
+    ex.handle_signal(Signal("AAA", "sell", 95, "stop-loss -5%"))
+    assert "AAA" in ex.broker.positions          # no day trades left: hold
+    ex.broker.left = 2
+    ex.handle_signal(Signal("AAA", "sell", 95, "stop-loss -5%"))
+    assert "AAA" not in ex.broker.positions
+    assert ex.snapshot()["broker"]["broker"] == "Simulator"

@@ -8,8 +8,8 @@ services:
     healthCheckPath: /healthz
     autoDeploy: true
     envVars:
-      - key: BOT_MODE        # sim, paper, or live
-        value: sim
+      - key: BOT_MODE        # auto (paper once Alpaca keys are set, else sim), sim, paper, or live
+        value: auto
       - key: MAX_CAPITAL       # spending cap in dollars, e.g. 1000 (required for live mode)
         sync: false
       - key: NTFY_TOPIC        # optional: hourly P&L push notifications to your iPhone (ntfy app)
@@ -19,4 +19,6 @@ services:
       - key: ALPACA_API_KEY
         sync: false
       - key: ALPACA_SECRET_KEY
+        sync: false
+      - key: CONFIRM_LIVE_TRADING   # set to yes (with BOT_MODE=live) only when you want real money
         sync: false

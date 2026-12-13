@@ -5,15 +5,60 @@
 """
 from __future__ import annotations
 
+import os
+
+# One math thread per bot: the bots already run in parallel, and thread pools don't survive forking.
+for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
 import argparse
 import logging
 import multiprocessing as mp
 import signal
+import time
 
 from bot.bots import ExecutionBot, scanner_bot
 from bot.config import load_config
 from bot.dashboard import start_dashboard
 from bot.universe import load_profiles, load_universe, shard
+
+
+def connect_broker(cfg, log):
+    """Check the brokerage connection before trading. Bad keys: fall back to the simulator and say
+    why on the phone. Alpaca unreachable: retry, then exit so the host restarts the bot."""
+    if cfg.mode == "sim":
+        return None
+    from bot.broker import AlpacaBroker
+    for attempt in range(6):
+        try:
+            broker = AlpacaBroker(cfg.api_key, cfg.secret_key, paper=cfg.paper)
+            acct = broker.account()
+            break
+        except Exception as e:
+            try:
+                code = e.status_code
+            except Exception:
+                code = None
+            if code in (401, 403):
+                kind = "paper" if cfg.paper else "live"
+                cfg.issues.append(f"Alpaca rejected your keys (error {code}). Check they're copied exactly, "
+                                  f"and that they are {kind}-account keys (paper and live keys are different).")
+                cfg.mode = "sim"
+                log.error(cfg.issues[-1])
+                return None
+            log.warning("can't reach Alpaca yet (%s); retrying", e)
+            time.sleep(min(60, 3 * 2 ** attempt))
+    else:
+        raise SystemExit("Can't reach Alpaca. Exiting so the host restarts the bot.")
+    status = str(getattr(acct.status, "value", acct.status))
+    if status != "ACTIVE" or acct.trading_blocked or acct.account_blocked:
+        cfg.issues.append(f"Your Alpaca account can't trade yet (status {status}). Finish setting it up on alpaca.markets.")
+        cfg.mode = "sim"
+        log.error(cfg.issues[-1])
+        return None
+    log.info("connected to Alpaca %s account ••••%s | equity $%s | cash $%s", "PAPER" if cfg.paper else "LIVE",
+             str(acct.account_number)[-4:], acct.equity, acct.cash)
+    return broker
 
 
 def main() -> None:
@@ -26,6 +71,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [executor] %(message)s")
     log = logging.getLogger("bot")
     cfg = load_config(args.config)
+    for issue in cfg.issues:
+        log.warning("setup: %s", issue)
+    broker = connect_broker(cfg, log)
 
     symbols = load_universe(cfg.root / cfg.universe_file, cfg.extra_symbols, cfg.max_symbols)
     shards = shard(symbols, cfg.num_scanner_bots)
@@ -34,12 +82,19 @@ def main() -> None:
     if cfg.mode == "live":
         log.warning("*** LIVE TRADING WITH REAL MONEY ***")
 
-    ctx = mp.get_context("spawn")
+    # The scanner bots are forked from a small server process that has pandas loaded once, so all
+    # bots share that memory (fits a 512 MB cloud plan). Falls back to "spawn" where fork is unavailable.
+    try:
+        ctx = mp.get_context("forkserver")
+        ctx.set_forkserver_preload(["numpy", "pandas", "bot.strategy", "bot.data", "bot.bots",
+                                    "alpaca.data.historical", "alpaca.data.requests"])
+    except ValueError:
+        ctx = mp.get_context("spawn")
     q, stop = ctx.Queue(), ctx.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
 
-    executor = ExecutionBot(cfg)  # build before starting scanners so bad keys fail fast
+    executor = ExecutionBot(cfg, broker=broker)
     executor.shards = shards
     executor.profiles = load_profiles(cfg.root / cfg.universe_file)
     if cfg.dashboard.get("enabled", True):

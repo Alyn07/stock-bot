@@ -31,6 +31,8 @@ class Config:
     sim: dict
     dashboard: dict = field(default_factory=dict)
     pnl_report: dict = field(default_factory=dict)
+    issues: list[str] = field(default_factory=list)   # setup problems to show on the phone
+    requested_mode: str = ""
     api_key: str | None = None
     secret_key: str | None = None
     root: Path = field(default_factory=Path.cwd)
@@ -46,7 +48,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     raw = yaml.safe_load(path.read_text())
 
     cfg = Config(
-        mode=os.getenv("BOT_MODE", raw.get("mode", "sim")).strip().lower(),
+        mode=(os.getenv("BOT_MODE") or raw.get("mode", "auto")).strip().lower(),
         num_scanner_bots=int(raw.get("num_scanner_bots", 5)),
         scan_interval_seconds=float(raw.get("scan_interval_seconds", 60)),
         universe_file=raw.get("universe_file", "tickers.csv"),
@@ -57,15 +59,20 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         sim=raw.get("sim", {}),
         pnl_report=raw.get("pnl_report") or {},
         dashboard={**(raw.get("dashboard") or {}), **({"port": int(os.environ["PORT"])} if os.getenv("PORT") else {})},
-        api_key=os.getenv("ALPACA_API_KEY"),
-        secret_key=os.getenv("ALPACA_SECRET_KEY"),
+        api_key=(os.getenv("ALPACA_API_KEY") or "").strip() or None,
+        secret_key=(os.getenv("ALPACA_SECRET_KEY") or "").strip() or None,
         root=path.parent,
     )
 
-    if cfg.mode not in ("sim", "paper", "live"):
-        raise ValueError(f"mode must be sim, paper or live (got {cfg.mode!r})")
-    if cfg.mode in ("paper", "live") and not (cfg.api_key and cfg.secret_key):
-        raise ValueError("Set ALPACA_API_KEY and ALPACA_SECRET_KEY in .env (or your host's environment settings) for paper/live mode")
+    if cfg.mode not in ("auto", "sim", "paper", "live"):
+        raise ValueError(f"BOT_MODE must be auto, sim, paper or live (got {cfg.mode!r})")
+    cfg.requested_mode = cfg.mode
+    has_keys = bool(cfg.api_key and cfg.secret_key)
+    if cfg.mode == "auto":  # connected to a broker? practice with paper money; otherwise simulate
+        cfg.mode = "paper" if has_keys else "sim"
+        if not has_keys:
+            cfg.issues.append("Not connected to a brokerage yet. Add your Alpaca keys to start trading.")
+
     cap = os.getenv("MAX_CAPITAL", "").strip().lower().replace("$", "").replace(",", "")
     cap_disabled = cap in ("none", "off", "0")
     if cap and not cap_disabled:
@@ -77,15 +84,19 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         cfg.risk["max_capital"] = None
     if cfg.risk.get("max_capital") is not None and cfg.risk["max_capital"] <= 0:
         raise ValueError("max_capital must be more than 0")
+
+    # Anything missing for real trading: run the simulator instead (never real money by accident)
+    # and show what to fix on the phone, rather than crashing the website.
+    def fall_back(why: str) -> None:
+        cfg.issues.append(why)
+        cfg.mode = "sim"
+    if cfg.mode in ("paper", "live") and not has_keys:
+        fall_back("Not connected to a brokerage yet: add ALPACA_API_KEY and ALPACA_SECRET_KEY.")
     if cfg.mode == "live" and cfg.risk.get("max_capital") is None and not cap_disabled:
-        raise ValueError(
-            "Set a spending cap before live trading, e.g. MAX_CAPITAL=1000 "
-            "(or MAX_CAPITAL=none to let the bot use your whole account)."
-        )
-    if cfg.mode == "live" and os.getenv("CONFIRM_LIVE_TRADING") != "yes":
-        raise ValueError(
-            "Live trading uses REAL money. Set CONFIRM_LIVE_TRADING=yes to proceed."
-        )
+        fall_back("Live trading needs a spending cap first, e.g. MAX_CAPITAL=1000 "
+                  "(or MAX_CAPITAL=none to let the bot use your whole account).")
+    if cfg.mode == "live" and os.getenv("CONFIRM_LIVE_TRADING", "").strip().lower() != "yes":
+        fall_back("Live trading uses REAL money. Set CONFIRM_LIVE_TRADING=yes to turn it on.")
     if cfg.num_scanner_bots < 1:
         raise ValueError("num_scanner_bots must be >= 1")
     return cfg

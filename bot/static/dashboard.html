@@ -68,7 +68,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
 #captext{color:var(--ink);font-variant-numeric:tabular-nums}
 .capbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 #capfill{height:100%;width:0;background:var(--glow);border-radius:3px}
-.tabs button{font-size:13px;padding:0 2px}
+.tabs button{font-size:12.5px;padding:0 1px;letter-spacing:-.1px}
 details.trade{border-bottom:1px solid var(--line)}details.trade:last-child{border-bottom:0}
 details.trade>summary{list-style:none;cursor:pointer}details.trade>summary::-webkit-details-marker{display:none}
 details.trade .row{border-bottom:0}
@@ -80,6 +80,16 @@ details.trade[open] .more{transform:rotate(90deg)}
 .pnlhead{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:2px}
 .pnlhead b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.pnlhead span{font-size:13px;color:var(--muted)}
 .hint{font-size:13px;color:var(--muted);padding:10px 0 0}
+.bstat{display:flex;gap:12px;align-items:flex-start;padding:4px 0 6px}.bstat i{flex-shrink:0;width:12px;height:12px;border-radius:50%;margin-top:5px;background:var(--amber);box-shadow:0 0 10px var(--amber)}
+.bstat.ok i{background:var(--green);box-shadow:0 0 10px var(--green)}.bstat.live i{background:var(--red);box-shadow:0 0 10px var(--red)}
+.bstat b{display:block;font-size:16px}.bstat span{font-size:13px;color:var(--muted)}
+.sect{font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
+.howto{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.howto summary{font-weight:600;cursor:pointer;color:var(--green);padding:6px 0}
+.howto ol{padding-left:20px;margin:8px 0;font-size:14px;line-height:1.5}.howto li{margin-bottom:8px}
+code{font:12.5px ui-monospace,Menlo,monospace;background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all}
+.banner.link{cursor:pointer}#mode{cursor:pointer}
+.tabs button.alert::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--amber);margin-left:4px;vertical-align:2px}
+.row.tap:active{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 @keyframes slideIn{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.2)}100%{transform:scale(1)}}
 @keyframes glow{0%{text-shadow:none}30%{text-shadow:0 0 14px currentColor}100%{text-shadow:none}}
@@ -144,6 +154,7 @@ button:active{transform:scale(.94)}
   <button data-tab="pnl">P&amp;L</button>
   <button data-tab="bots">Bots</button>
   <button data-tab="stocks">Stocks</button>
+  <button data-tab="broker" id="brokerTab">Broker</button>
 </div>
 <div id="search" hidden><input id="q" placeholder="Search stocks, e.g. AAPL" autocomplete="off" autocapitalize="characters"></div>
 <div class="card" id="list"><div class="empty">Loading…</div></div>
@@ -286,20 +297,14 @@ function planetTexture(p, seed) {
   return c;
 }
 function layout() {
-  dpr = Math.min(devicePixelRatio || 1, 3);
+  dpr = Math.min(devicePixelRatio || 1, dprCap);
   W = cv.clientWidth; H = Math.round(Math.min(W * .82, 480));
   cv.style.height = H + "px"; cv.width = W * dpr; cv.height = H * dpr;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
   SX = W / 2; SY = H * .5; RX = Math.min(W / 2 - 30, (H / 2 - 38) / TILT); RY = RX * TILT;
   // background: deep space with two faint nebulae
-  bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height;
-  const g = bg.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = "#05070b"; g.fillRect(0, 0, W, H);
-  for (const [x, y, rad, col] of [[.15, .2, .5, "40,90,120"], [.88, .85, .45, "120,70,40"]]) {
-    const n = g.createRadialGradient(x * W, y * H, 0, x * W, y * H, rad * W);
-    n.addColorStop(0, `rgba(${col},.16)`); n.addColorStop(1, `rgba(${col},0)`);
-    g.fillStyle = n; g.fillRect(0, 0, W, H);
-  }
+  cv.style.background = `radial-gradient(circle ${(.5 * W) | 0}px at 15% 20%, rgba(40,90,120,.16), rgba(40,90,120,0)),
+    radial-gradient(circle ${(.45 * W) | 0}px at 88% 85%, rgba(120,70,40,.16), rgba(120,70,40,0)), #05070b`;
   const r = rng(3);
   const reach = Math.hypot(W, H) / 2;
   stars = Array.from({length: 240}, () => ({x: (r() * 2 - 1) * reach, y: (r() * 2 - 1) * reach, s: r() < .92 ? .5 + r() * .5 : 1 + r() * .7, a: .2 + r() * .6, tw: r() * 6, sp: .5 + r() * 2}));
@@ -325,12 +330,19 @@ function layout() {
   sg.fillStyle = limb; sg.fillRect(0, 0, sr * 2, sr * 2);
   textures = PLANET.map((p, i) => planetTexture(p, 100 + i));
   if (!moonSprites) makeMoonSprites();
+  moonCache = new Map(); atlas = null;
+  nebulae = [["50,140,170", 0], ["190,110,60", 2]].map(([col]) => {   // soft clouds, drawn small and stretched
+    const c = document.createElement("canvas"); c.width = c.height = 96;
+    const g = c.getContext("2d"), gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+    gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(.5, `rgba(${col},.35)`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 96, 96); return c;
+  });
 }
 
 // ---- HD moons: each is a small sphere with craters, coloured by sector and lit by the sun ----
-let moonSprites = null, halos = null;
+let moonSprites = null, halos = null, nebulae = [];
 function makeMoonSprites() {
-  const S = 56, R = S / 2 - 1;
+  const S = 64, R = S / 2 - 1;
   const sprite = (col, seed) => {
     const c = document.createElement("canvas"); c.width = c.height = S;
     const g = c.getContext("2d"), r = rng(seed);
@@ -348,8 +360,8 @@ function makeMoonSprites() {
     for (let i = 0; i < 160; i++) { g.fillStyle = r() < .5 ? "rgba(255,255,255,.1)" : "rgba(0,0,0,.12)"; g.fillRect(r() * S, r() * S, 1, 1); }
     // sunlight comes from the left; the right side falls into night
     const L = g.createRadialGradient(S * .28, S * .4, R * .05, S * .4, S * .5, R * 1.3);
-    L.addColorStop(0, "rgba(255,255,255,.55)"); L.addColorStop(.3, "rgba(255,255,255,0)");
-    L.addColorStop(.6, "rgba(0,0,12,.38)"); L.addColorStop(1, "rgba(0,0,14,.94)");
+    L.addColorStop(0, "rgba(255,255,255,.7)"); L.addColorStop(.3, "rgba(255,255,255,.08)");
+    L.addColorStop(.62, "rgba(0,0,12,.22)"); L.addColorStop(1, "rgba(0,0,14,.78)");
     g.fillStyle = L; g.fillRect(0, 0, S, S);
     g.restore();
     g.strokeStyle = "rgba(255,255,255,.4)"; g.lineWidth = 1.2;   // thin bright edge on the sunny side
@@ -358,7 +370,7 @@ function makeMoonSprites() {
   };
   moonSprites = new Map();
   let seed = 500;
-  for (const col of [...Object.values(SECTOR_COL), OTHER_COL]) moonSprites.set(col, [0, 1, 2].map(() => sprite(col, seed++)));
+  for (const col of [...Object.values(SECTOR_COL), OTHER_COL]) moonSprites.set(col, [0, 1].map(() => sprite(col, seed++)));
   const glow = col => {
     const c = document.createElement("canvas"); c.width = c.height = 64;
     const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -434,21 +446,48 @@ function drawRings(i, x, y, back) {
     cx.beginPath(); cx.ellipse(x, y, rr, rr * RT, 0, back ? Math.PI : 0, back ? Math.PI * 2 : Math.PI); cx.stroke();
   }
 }
+// Moon pictures are made once at their exact on-screen size, already lit from one of 24 angles and
+// with a soft glow baked in, then packed into a shared atlas. Each moon is then a single drawImage.
+const LIGHT_STEPS = 24, ATLAS = 1024;
+let moonCache = new Map(), atlas = null, ax0 = 0, ay0 = 0, arow = 0;
+function moonCell(col, v, rad, step) {
+  const key = col + "|" + v + "|" + rad + "|" + step;
+  let c = moonCache.get(key);
+  if (c) return c;
+  const cell = Math.ceil(rad * 1.4 * 2 * dpr) + 2;
+  if (!atlas || ax0 + cell > ATLAS && ay0 + arow + cell > ATLAS) {
+    atlas = document.createElement("canvas"); atlas.width = atlas.height = ATLAS; ax0 = ay0 = arow = 0;
+  }
+  if (ax0 + cell > ATLAS) { ax0 = 0; ay0 += arow; arow = 0; }
+  const g = atlas.getContext("2d"), r = rad * dpr;
+  g.imageSmoothingQuality = "high";
+  g.save(); g.translate(ax0 + cell / 2, ay0 + cell / 2);
+  g.globalAlpha = .3; g.drawImage(halos.plain, -r * 1.4, -r * 1.4, r * 2.8, r * 2.8);
+  g.globalAlpha = 1; g.rotate(step / LIGHT_STEPS * Math.PI * 2);
+  g.drawImage(moonSprites.get(col)[v], -r, -r, r * 2, r * 2);
+  g.restore();
+  c = {img: atlas, x: ax0, y: ay0, w: cell};
+  moonCache.set(key, c); ax0 += cell; arow = Math.max(arow, cell);
+  return c;
+}
+const moonsOf = PLANET.map((_, i) => stocks.filter(s => s.bot === i));
 function drawMoons(i, back) {
-  for (const s of stocks) {
-    if (s.bot !== i || s.back !== back) continue;
-    const held = !!ex.pos[s.sym], depth = (back ? .65 : 1) * (s.tw || 1), rad = (held ? 3.6 : 2.9) * s.sz;
-    const halo = (img, k, a) => { cx.globalAlpha = a; cx.drawImage(img, s.x - rad * k, s.y - rad * k, rad * k * 2, rad * k * 2); };
-    halo(held ? halos.held : halos.plain, 2.4, (held ? .5 : .16) * depth);
-    if (s.heat > .02) { halo(halos[s.col], 2.2 + s.heat * 2.4, s.heat); s.heat *= still ? .9 : .965; }
-    if (s.shine > 0) halo(halos.shine, 2.8, .75 * s.shine);
-    // the moon itself, turned so its bright side faces the sun
-    const ang = Math.atan2(SY - s.y, SX - s.x) - Math.PI, c = Math.cos(ang), sn = Math.sin(ang);
-    cx.globalAlpha = back ? .8 : 1;
-    cx.setTransform(c * dpr, sn * dpr, -sn * dpr, c * dpr, s.x * dpr, s.y * dpr);
-    cx.drawImage(s.spr || (s.spr = moonSprites.get(colOf(s.sym))[s.v]), -rad, -rad, rad * 2, rad * 2);
-    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (held) { cx.globalAlpha = .9 * depth; cx.strokeStyle = "rgba(150,225,255,.9)"; cx.lineWidth = 1; cx.beginPath(); cx.arc(s.x, s.y, rad + 1.6, 0, Math.PI * 2); cx.stroke(); }
+  const TAU = Math.PI * 2;
+  for (const s of moonsOf[i]) {
+    if (s.back !== back) continue;
+    const held = !!ex.pos[s.sym], depth = (back ? .7 : 1) * (s.tw || 1), rad = Math.round((held ? 3.5 : 2.75) * s.sz * 10) / 10;
+    if (held || s.heat > .02 || s.shine > 0) {   // extra glows only for moons that need them
+      const halo = (img, k, a) => { cx.globalAlpha = a; cx.drawImage(img, s.x - rad * k, s.y - rad * k, rad * k * 2, rad * k * 2); };
+      if (held) halo(halos.held, 2.4, .5 * depth);
+      if (s.heat > .02) { halo(halos[s.col], 2.2 + s.heat * 2.4, s.heat); s.heat *= K.heat; }
+      if (s.shine > 0) halo(halos.shine, 2.8, .75 * s.shine);
+    }
+    const ang = Math.atan2(SY - s.y, SX - s.x) - Math.PI;
+    const step = ((Math.round(ang / TAU * LIGHT_STEPS) % LIGHT_STEPS) + LIGHT_STEPS) % LIGHT_STEPS;
+    const c = moonCell(s.colKey || (s.colKey = colOf(s.sym)), s.v % 2, rad, step);
+    cx.globalAlpha = depth;
+    cx.drawImage(c.img, c.x, c.y, c.w, c.w, Math.round(s.x * dpr - c.w / 2) / dpr, Math.round(s.y * dpr - c.w / 2) / dpr, c.w / dpr, c.w / dpr);   // pixel-aligned: fastest path
+    if (held) { cx.globalAlpha = .9 * depth; cx.strokeStyle = "rgba(150,225,255,.9)"; cx.lineWidth = 1; cx.beginPath(); cx.arc(s.x, s.y, rad + 1.6, 0, TAU); cx.stroke(); }
   }
   cx.globalAlpha = 1;
 }
@@ -488,7 +527,7 @@ function drawSun(now) {
   cx.restore();
   // solar flares: loops of plasma rising off the surface
   if (!still) for (const f of flares) {
-    f.t += .004; if (f.t > 1) { f.t = 0; f.a = Math.random() * Math.PI * 2; }
+    f.t += .24 * K.dt; if (f.t > 1) { f.t = 0; f.a = Math.random() * Math.PI * 2; }
     const h = Math.sin(Math.PI * f.t), a0 = f.a - .3, a1 = f.a + .3;
     for (const [w, al] of [[5, .18], [2, .75]]) {
       cx.strokeStyle = `rgba(255,${150 + 60 * h | 0},60,${al * h})`; cx.lineWidth = w * h + .5;
@@ -498,40 +537,64 @@ function drawSun(now) {
     }
   }
   // solar wind: gold dust drifting out from the sun
-  if (!still && Math.random() < .7) {
+  if (!still && Math.random() < .7 * K.f) {
     const a = Math.random() * Math.PI * 2, v = 18 + Math.random() * 26;
     if (parts.length < 650) parts.push({x: SX + Math.cos(a) * R, y: SY + Math.sin(a) * R * .9, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .7, life: 2.6, max: 2.6, c: "255,205,120", s: .9 + Math.random() * .6});
   }
   cx.fillStyle = ex.paused || ex.halted ? "#8a3b00" : "rgba(90,45,0,.85)";
   cx.font = "700 9px -apple-system, system-ui, sans-serif"; cx.textAlign = "center";
   cx.fillText(ex.paused || ex.halted ? "PAUSED" : "SUN", SX, SY + 3);
-  sunHeat *= .94;
+  sunHeat *= K.sun;
 }
 
+// Sparks are tiny pre-made glowing dots, one per colour.
+const dots = new Map();
+function makeDot(col) {
+  const c = document.createElement("canvas"); c.width = c.height = 16;
+  const g = c.getContext("2d"), gr = g.createRadialGradient(8, 8, 0, 8, 8, 8);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.25, `rgba(${col},1)`); gr.addColorStop(.6, `rgba(${col},.35)`); gr.addColorStop(1, `rgba(${col},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 16, 16); dots.set(col, c); return c;
+}
+// Per-frame decay factors scaled to the real frame time, so 120 Hz screens animate at the same speed.
+const K = {dt: 1 / 60, f: 1, heat: .965, sun: .94, drag: .985};
+// Only draw while the solar system is on screen; keeps scrolling smooth and saves battery.
+let onScreen = true;
+new IntersectionObserver(e => { onScreen = e[0].isIntersecting; }).observe(cv);
+// Adaptive quality: if this phone can't keep up, lower the pixel density a step (never below 1.5×).
+let dprCap = 3, slowFrames = 0, ema = 16;
 function frame(now) {
+  if (!onScreen || document.hidden) { last = now; requestAnimationFrame(frame); return; }
   if (!W) layout();
-  const dt = Math.min((now - last) / 1000, .05); last = now;
+  const raw = now - last, dt = Math.min(raw / 1000, .05); last = now;
+  K.dt = dt; K.f = dt * 60; K.heat = Math.pow(still ? .9 : .965, K.f); K.sun = Math.pow(.94, K.f); K.drag = Math.pow(.985, K.f);
+  if (raw < 200 && intro.t >= 1) {
+    ema = ema * .95 + raw * .05;
+    slowFrames = ema > 26 ? slowFrames + 1 : 0;
+    if (slowFrames > 90 && dprCap > 1.5) { dprCap -= .5; slowFrames = 0; ema = 16; W = 0; }
+  }
   if (!still) { clock += dt; intro.t = Math.min(1, intro.t + dt / 2.4); }
   // spin momentum after you let go
   const fr = Math.pow(.12, dt);
   if (!dragging || dragging.planet != null || !dragging.moved) { sysRot += sysVel * dt; sysVel *= fr; }
   PLANET.forEach((_, i) => { if (!dragging || dragging.planet !== i || !dragging.moved) { plOff[i] += plVel[i] * dt; moonRot[i] += moonVel[i] * dt; plVel[i] *= fr; moonVel[i] *= fr; } });
-  cx.drawImage(bg, 0, 0, W, H);
+  cx.clearRect(0, 0, W, H);
   // drifting, breathing nebulae
-  if (!still) for (const [x, y, col, ph] of [[.2, .25, "50,140,170", 0], [.82, .8, "190,110,60", 2]]) {
+  if (!still) [[.2, .25, 0], [.82, .8, 2]].forEach(([x, y, ph], k) => {
     const nx = x * W + Math.sin(clock * .07 + ph) * 25, ny = y * H + Math.cos(clock * .05 + ph) * 15, rad = W * (.4 + .05 * Math.sin(clock * .2 + ph));
-    const n = cx.createRadialGradient(nx, ny, 0, nx, ny, rad);
-    n.addColorStop(0, `rgba(${col},${.07 + .04 * Math.sin(clock * .3 + ph)})`); n.addColorStop(1, `rgba(${col},0)`);
-    cx.fillStyle = n; cx.fillRect(0, 0, W, H);
-  }
+    cx.globalAlpha = .07 + .04 * Math.sin(clock * .3 + ph);
+    cx.drawImage(nebulae[k], nx - rad, ny - rad, rad * 2, rad * 2);
+  });
+  cx.globalAlpha = 1;
   // twinkling stars, slowly turning around the sun
   const rc = Math.cos(clock * .006 + sysRot * .15), rs = Math.sin(clock * .006 + sysRot * .15);
+  cx.fillStyle = "rgb(225,235,255)";
   for (const st of stars) {
     const x = SX + st.x * rc - st.y * rs, y = SY + st.x * rs + st.y * rc;
     if (x < 0 || y < 0 || x > W || y > H) continue;
-    cx.fillStyle = `rgba(225,235,255,${st.a * (still ? 1 : .6 + .4 * Math.sin(clock * st.sp + st.tw))})`;
+    cx.globalAlpha = st.a * (still ? 1 : .6 + .4 * Math.sin(clock * st.sp + st.tw));
     cx.fillRect(x, y, st.s, st.s);
   }
+  cx.globalAlpha = 1;
   // a big comet crosses the sky now and then
   if (!still && !bigComet && (nextComet -= dt) <= 0) {
     const fromLeft = Math.random() < .5;
@@ -546,11 +609,11 @@ function frame(now) {
     cx.strokeStyle = tail; cx.lineWidth = 3; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(c.x, c.y); cx.lineTo(tx, ty); cx.stroke();
     const hd = cx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 7); hd.addColorStop(0, "#fff"); hd.addColorStop(1, "rgba(200,235,255,0)");
     cx.fillStyle = hd; cx.beginPath(); cx.arc(c.x, c.y, 7, 0, Math.PI * 2); cx.fill();
-    if (Math.random() < .5 && parts.length < 650) parts.push({x: c.x, y: c.y, vx: (Math.random() - .5) * 12, vy: (Math.random() - .5) * 12, life: 1.2, max: 1.2, c: "200,235,255", s: 1});
+    if (Math.random() < .5 * K.f && parts.length < 650) parts.push({x: c.x, y: c.y, vx: (Math.random() - .5) * 12, vy: (Math.random() - .5) * 12, life: 1.2, max: 1.2, c: "200,235,255", s: 1});
     if (c.x < -120 || c.x > W + 120 || c.y > H + 60) bigComet = null;
   }
   // an occasional shooting star
-  if (!still && !shooting && Math.random() < .004) shooting = {x: Math.random() * W, y: Math.random() * H * .4, t: 0};
+  if (!still && !shooting && Math.random() < .004 * K.f) shooting = {x: Math.random() * W, y: Math.random() * H * .4, t: 0};
   if (shooting) {
     shooting.t += dt * 1.6; const s = shooting, hx = s.x + s.t * 160, hy = s.y + s.t * 60;
     const g = cx.createLinearGradient(hx, hy, hx - 40, hy - 15); g.addColorStop(0, `rgba(255,255,255,${1 - s.t})`); g.addColorStop(1, "rgba(255,255,255,0)");
@@ -570,10 +633,14 @@ function frame(now) {
     }
   });
   // asteroid belt
-  if (usedOf(4)) for (const b of belt) {
-    const a = b.a + clock * b.sp + sysRot, k = 1 + (1 - ease(intro.t)) * 1.4;
-    cx.fillStyle = `rgba(190,175,160,${b.b})`;
-    cx.fillRect(SX + Math.cos(a) * RX * b.o * k, SY + Math.sin(a) * RY * b.o * k, b.s, b.s);
+  if (usedOf(4)) {
+    const k = 1 + (1 - ease(intro.t)) * 1.4;
+    cx.fillStyle = "rgb(190,175,160)";
+    for (const b of belt) {
+      const a = b.a + clock * b.sp + sysRot;
+      cx.globalAlpha = b.b; cx.fillRect(SX + Math.cos(a) * RX * b.o * k, SY + Math.sin(a) * RY * b.o * k, b.s, b.s);
+    }
+    cx.globalAlpha = 1;
   }
   // moon positions: spinning on rings around each planet
   for (const s of stocks) {
@@ -621,18 +688,21 @@ function frame(now) {
   }
   // sparks and dust (additive glow)
   cx.globalCompositeOperation = "lighter";
+  let lastC = null;
   for (let i = parts.length - 1; i >= 0; i--) {
     const q = parts[i]; q.life -= dt;
-    if (q.life <= 0) { parts.splice(i, 1); continue; }
-    q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= .985; q.vy *= .985;
-    cx.fillStyle = `rgba(${q.c},${(q.life / q.max) * .9})`;
-    cx.fillRect(q.x - q.s / 2, q.y - q.s / 2, q.s, q.s);
+    if (q.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+    q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= K.drag; q.vy *= K.drag;
+    const dot = dots.get(q.c) || makeDot(q.c), d = q.s * 1.6;
+    cx.globalAlpha = (q.life / q.max) * .95;
+    cx.drawImage(dot, q.x - d, q.y - d, d * 2, d * 2);
   }
+  cx.globalAlpha = 1;
   // lens flare from the sun
   if (!still) {
     const fa = .65 + Math.sin(clock * .1) * .25, dx = Math.cos(fa), dy = Math.sin(fa);
     for (const [d, r, col] of [[40, 5, "255,210,140"], [75, 11, "120,200,255"], [105, 7, "255,160,120"], [150, 16, "140,255,210"]]) {
-      cx.fillStyle = `rgba(${col},.06)`; cx.beginPath(); cx.arc(SX + dx * d, SY + dy * d * .8, r, 0, Math.PI * 2); cx.fill();
+      cx.fillStyle = `rgba(${col},.035)`; cx.beginPath(); cx.arc(SX + dx * d, SY + dy * d * .8, r, 0, Math.PI * 2); cx.fill();
     }
   }
   cx.globalCompositeOperation = "source-over";
@@ -1092,7 +1162,7 @@ $("list").addEventListener("toggle", e => {
   function render() {
     $("search").hidden = tab !== "stocks";
     if (!data) return;
-    $("mode").textContent = data.mode.toUpperCase();
+    $("mode").textContent = {sim: "PRACTICE", paper: "PAPER", live: "LIVE"}[data.mode] || data.mode.toUpperCase();
     $("mode").style.cssText = data.mode === "live" ? "background:var(--red);color:#fff" : "";
     countTo($("equity"), data.equity, money);
     const c = data.day_change_pct;
@@ -1109,10 +1179,12 @@ $("list").addEventListener("toggle", e => {
       $("capfill").style.background = used > .95 ? "var(--amber)" : "var(--glow)";
     }
     drawSpark();
-    const b = $("banner");
-    b.hidden = !(data.halted || data.paused);
-    b.className = "banner " + (data.halted ? "bad" : "warn");
-    b.textContent = data.halted ? "Daily loss limit hit: buying stopped until tomorrow" : "Paused: no new buys. Stop-losses still run.";
+    const b = $("banner"), bk = data.broker || {}, setup = (bk.issues || []).length > 0;
+    b.hidden = !(data.halted || data.paused || setup);
+    b.className = "banner " + (data.halted ? "bad" : "warn") + (setup && !data.halted && !data.paused ? " link" : "");
+    b.textContent = data.halted ? "Daily loss limit hit: buying stopped until tomorrow" : data.paused ? "Paused: no new buys. Stop-losses still run."
+      : "Practice mode with fake money: " + bk.issues[0] + " Tap for help.";
+    $("brokerTab").classList.toggle("alert", setup || !bk.connected);
     $("pauseBtn").textContent = data.paused ? "Resume buying" : "Pause buying";
 
     let html = "";
@@ -1135,6 +1207,8 @@ $("list").addEventListener("toggle", e => {
         + (data.pnl_reports.length ? "" : `<div class="empty">The first report arrives ${data.pnl_every_minutes} minutes after the bot starts (while the market is open).</div>`)
         + `<div class="hint">${data.notifications ? "Hourly reports are also sent to your iPhone." :
             "To get these on your iPhone every hour, set NTFY_TOPIC (see the README)."}</div>`;
+    } else if (tab === "broker") {
+      html = brokerTab(data);
     } else if (tab === "bots") {
       const up = new Map(data.scanners.map(s => [s.id, s]));
       for (let i = 0; i < data.num_scanners; i++) {
@@ -1155,6 +1229,41 @@ $("list").addEventListener("toggle", e => {
     }
     setList(html);
   }
+
+  // ---- Broker tab: connection status and how to connect your brokerage ----
+  function brokerTab(d) {
+    const bk = d.broker || {}, live = bk.mode === "live", t = iso => iso ? new Date(iso).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"}) : "";
+    const m = n => n == null ? "—" : "$" + (+n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const kvr = rows => rows.filter(Boolean).map(([k, v]) => row(esc(k), "", v, "", "")).join("");
+    let h = `<div class="bstat ${bk.connected ? (live ? "live" : "ok") : "off"}"><i></i><div><b>${bk.connected ? `Connected to Alpaca · ${live ? "LIVE (real money)" : "paper (practice money)"}`
+      : "Not connected to a brokerage"}</b><span>${bk.connected ? (live ? "Trades use your real money, within your spending cap." : "Real market prices, fake money. Switch to live when you're ready.")
+      : "Running on simulated prices with fake money. Nothing is at risk."}</span></div></div>`;
+    for (const x of (bk.issues || []).filter(x => bk.connected || !x.startsWith("Not connected"))) h += `<div class="banner warn" style="margin:10px 0 0">${esc(x)}</div>`;
+    if (bk.error) h += `<div class="banner bad" style="margin:10px 0 0">Alpaca: ${esc(bk.error)}</div>`;
+    if (bk.connected) h += kvr([["Account", esc(bk.account || "")], ["Account status", esc(bk.status || "")], ["Account value", m(bk.equity)],
+      ["Cash the bot can spend", m(bk.cash_available)], ["Spending cap", d.max_capital ? `${m(d.invested)} of ${m(d.max_capital)}` : "none (whole account)"],
+      ["Day trades left", bk.day_trades_left == null ? "no limit" : `${bk.day_trades_left} of 3 this week`],
+      ["Market", bk.market_open ? `<span class="up">Open</span> · closes ${esc(t(bk.next_close))}` : `Closed · opens ${esc(t(bk.next_open))}`]]);
+    else h += kvr([["Practice account value", m(bk.equity ?? d.equity)]]);
+    if ((d.notices || []).length) h += `<div class="sect">Recent notes</div>` + d.notices.slice(0, 6).map(n => row(esc(n.text), new Date(n.time).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}), "", "", "")).join("");
+    h += `<div class="sect">Safety rails (always on)</div><ul class="notes">
+      <li class="ok">✓ Spending cap: the bot never invests more than you allow</li>
+      <li class="ok">✓ Never borrows: buys only with cash in the account, no margin</li>
+      <li class="ok">✓ Stop-loss −${((d.risk || {}).stop_loss_pct ?? .04) * 100}% and take-profit +${((d.risk || {}).take_profit_pct ?? .06) * 100}% on every position</li>
+      <li class="ok">✓ Stops buying for the day after a ${((d.risk || {}).max_daily_loss_pct ?? .03) * 100}% loss</li>
+      <li class="ok">✓ Day-trade protection for accounts under $25,000</li>
+      <li class="ok">✓ Pause and Sell everything buttons on this page</li></ul>`;
+    h += `<details class="howto"${bk.connected ? "" : " open"}><summary>${bk.connected ? (live ? "How live trading is set up" : "How to switch to real money") : "How to connect your brokerage (5 minutes)"}</summary><ol>
+      <li><b>Open a free Alpaca account</b> at alpaca.markets. Alpaca is a regulated US broker built for trading bots.</li>
+      <li><b>Get paper keys:</b> in Alpaca, switch to your <i>Paper</i> account and press <i>Generate API keys</i>. Copy the key and the secret.</li>
+      <li><b>Add them where the bot runs:</b> on Render, open your stock-bot service → <i>Environment</i> → set <code>ALPACA_API_KEY</code> and <code>ALPACA_SECRET_KEY</code> → <i>Save</i>. The bot restarts and connects within a minute. Never paste keys into a chat or email.</li>
+      <li><b>Watch paper trading</b> for a week or two. Check this tab says <i>Connected</i> and the trades look sensible.</li>
+      <li><b>Go live:</b> fund your Alpaca live account, generate <i>live</i> keys, replace the two keys, and add <code>BOT_MODE=live</code>, <code>MAX_CAPITAL=</code>your limit (e.g. 500) and <code>CONFIRM_LIVE_TRADING=yes</code>.</li></ol>
+      <p class="hint">To stop real trading at any time: press Pause or Sell everything, or set <code>BOT_MODE=paper</code> on Render.</p></details>`;
+    return h;
+  }
+  $("banner").addEventListener("click", () => { if ($("banner").classList.contains("link")) document.querySelector('[data-tab=broker]').click(); });
+  $("mode").addEventListener("click", () => document.querySelector('[data-tab=broker]').click());
 
   async function refresh() {
     try {

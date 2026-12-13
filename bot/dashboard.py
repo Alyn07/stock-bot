@@ -9,6 +9,7 @@ on this computer (127.0.0.1), so your phone can't reach it.
 from __future__ import annotations
 
 import base64
+import gzip
 import hmac
 import json
 import logging
@@ -84,6 +85,10 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
         def _send(self, body: bytes, ctype: str, code: int = 200):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            if len(body) > 1024 and "gzip" in self.headers.get("Accept-Encoding", ""):
+                body = gzip.compress(body, compresslevel=5)   # ~5x smaller: faster on mobile data
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()

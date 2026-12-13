@@ -1,8 +1,9 @@
 # ---- Mode ----------------------------------------------------------------
+# auto   : paper trading once Alpaca keys are set, otherwise sim (the default)
 # sim    : fully offline, fake prices + fake broker (no keys needed)
 # paper  : real market data + Alpaca PAPER account (fake money)
 # live   : real money. Also requires env var CONFIRM_LIVE_TRADING=yes
-mode: sim
+mode: auto
 
 # ---- Bots ------------------------------------------------------------------
 num_scanner_bots: 5          # parallel bots; universe is split evenly between them

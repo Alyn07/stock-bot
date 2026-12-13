@@ -11,6 +11,7 @@ limits (e.g. 5 bots each opening 20 positions).
 from __future__ import annotations
 
 import csv
+import math
 import logging
 import multiprocessing as mp
 import queue
@@ -110,6 +111,10 @@ class ExecutionBot:
         self.stats: dict[str, dict] = {}       # latest research + indicators per stock (tap a moon)
         self.profiles: dict[str, dict] = {}    # company facts (set by main.py)
         self.last_signal: dict[str, dict] = {}
+        self.opened_today: dict[str, object] = {}   # symbol -> day bought (day-trade protection)
+        self.day_trade_holds: set[str] = set()
+        self.notices: deque = deque(maxlen=20)      # things you should know, shown on the phone
+        self.broker_status: dict = {}               # set by main.py's connection check
         rep = cfg.pnl_report
         self.pnl = PnLReporter(float(rep.get("every_minutes", 60)),
                                bool(rep.get("market_hours_only", True)) and cfg.mode != "sim",
@@ -120,6 +125,10 @@ class ExecutionBot:
         self.signals.append({"seq": self.signal_seq, "symbol": sig.symbol, "action": sig.action, "bot": sig.bot_id})
         self.last_signal[sig.symbol] = {"action": sig.action, "reason": sig.reason,
                                         "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+    def notice(self, text: str) -> None:
+        log.info(text)
+        self.notices.appendleft({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "text": text})
 
     def _market_open(self) -> bool:
         return self.broker.market_is_open() if hasattr(self.broker, "market_is_open") else True
@@ -143,12 +152,39 @@ class ExecutionBot:
             log.debug("skip %s %s: %s", sig.action, sig.symbol, why)
             return
         if not self._market_open():
-            log.info("market closed, not placing %s %s", sig.action, sig.symbol)
+            log.debug("market closed, not placing %s %s", sig.action, sig.symbol)
+            return
+        try:
+            if sig.action == "buy":
+                # Never borrow: shrink the buy to the cash actually in the account.
+                cash = self.broker.cash_available()
+                if qty * sig.price > cash:
+                    qty = math.floor(cash * 0.995 / sig.price * 10_000) / 10_000
+                qty = self.broker.tradable_qty(sig.symbol, qty)
+                if qty <= 0 or qty * sig.price < 1:
+                    log.debug("skip buy %s: not enough cash or whole shares only", sig.symbol)
+                    return
+            elif self.opened_today.get(sig.symbol) == datetime.now(timezone.utc).date():
+                # Selling a stock bought today is a "day trade". Small margin accounts get 3 per 5 days.
+                left = self.broker.day_trades_left()
+                urgent = sig.reason.lower().startswith(("stop-loss", "sell-all"))
+                if left is not None and (left <= 0 or not urgent):
+                    if sig.symbol not in self.day_trade_holds:
+                        self.day_trade_holds.add(sig.symbol)
+                        self.notice(f"Holding {sig.symbol} until tomorrow to avoid a day trade "
+                                    f"({left} day trades left this week)")
+                    return
+        except Exception as e:
+            log.warning("pre-trade check failed for %s: %s", sig.symbol, e)
             return
         try:
             entry = positions[sig.symbol].avg_entry if sig.symbol in positions else None
             oid = self.broker.market_order(sig.symbol, qty, sig.action, sig.price)
             self.n_trades += 1
+            if sig.action == "buy":
+                self.opened_today[sig.symbol] = datetime.now(timezone.utc).date()
+            else:
+                self.opened_today.pop(sig.symbol, None)
             self.pnl.on_trade(sig.action, qty, sig.price, entry)
             profit = round((sig.price - entry) * qty, 2) if sig.action == "sell" and entry else None
             self._record(sig, qty, oid, "submitted")
@@ -166,11 +202,13 @@ class ExecutionBot:
         except Exception as e:
             self._record(sig, qty, "", f"failed: {e}")
             log.warning("order failed %s %s: %s", sig.action, sig.symbol, e)
+            self.notice(f"Order failed: {sig.action} {sig.symbol}: {str(e)[:140]}")
 
     def risk_sweep(self) -> None:
         today = datetime.now(timezone.utc).date()
         if today != self.day:  # new trading day: reset the daily-loss halt
             self.day, self.risk.halted = today, False
+            self.day_trade_holds.clear()
             self.day_start_equity = self.broker.last_equity()
             self.pnl.new_day()
         if self.risk.check_daily_loss(self.broker.equity(), self.day_start_equity):
@@ -218,12 +256,36 @@ class ExecutionBot:
                 if self.pnl.wins + self.pnl.losses else None,
                 "notifications": bool(self.pnl.topic),
                 "prices": {k: round(v, 2) for k, v in self.prices.items()},
+                "broker": self.broker_info(),
+                "notices": list(self.notices),
                 "changes": {k: v["change_pct"] for k, v in self.stats.items() if "change_pct" in v},
                 "risk": {k: self.cfg.risk.get(k) for k in ("stop_loss_pct", "take_profit_pct", "max_open_positions",
                                                            "max_daily_loss_pct", "position_size_pct")},
                 "min_score": self.cfg.strategy.get("min_research_score", 60),
                 "bar_timeframe": self.cfg.strategy.get("bar_timeframe", "1Day"),
             }
+
+    def broker_info(self) -> dict:
+        """Connection status for the phone's Broker tab."""
+        cfg = self.cfg
+        info = {"mode": cfg.mode, "requested": getattr(cfg, "requested_mode", cfg.mode),
+                "issues": list(getattr(cfg, "issues", [])), "connected": cfg.mode in ("paper", "live"),
+                "broker": "Alpaca" if cfg.mode in ("paper", "live") else "Simulator"}
+        b = self.broker
+        if hasattr(b, "account"):
+            try:
+                a, c = b.account(), b.clock()
+                num = str(a.account_number or "")
+                info.update(account="••••" + num[-4:] if num else "", status=str(getattr(a.status, "value", a.status)),
+                            equity=float(a.equity), cash=float(a.cash), buying_power=float(a.buying_power),
+                            cash_available=b.cash_available(), pattern_day_trader=bool(a.pattern_day_trader),
+                            day_trades_left=b.day_trades_left(), margin=float(a.multiplier or 1) > 1,
+                            market_open=bool(c.is_open), next_open=c.next_open.isoformat(), next_close=c.next_close.isoformat())
+            except Exception as e:
+                info["error"] = str(e)[:200]
+        else:
+            info.update(equity=round(b.equity(), 2), cash=round(b.cash_available(), 2), market_open=True)
+        return info
 
     def stock_info(self, sym: str) -> dict | None:
         """Everything about one stock, for the bubble you get when you tap it on the phone."""

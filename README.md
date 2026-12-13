@@ -19,7 +19,7 @@ Tracks **503 S&P 500 stocks** using several bots working in parallel, and trades
 ```bash
 pip install -r requirements.txt
 python -m pytest -q          # run the tests
-python main.py               # runs in SIM mode by default (fake prices, fake money)
+python main.py               # no keys yet: SIM mode (fake prices, fake money); with keys: paper trading
 ```
 
 Every trade is written to `logs/trades.csv`. Press Ctrl+C to stop.
@@ -33,13 +33,17 @@ This runs the bot 24/7 on Render (about $7/month) and gives you a secure `https:
 3. In Render, click **New → Blueprint** and pick the repository. Render reads `render.yaml`.
 4. When it asks for the settings, fill in:
    * `DASHBOARD_PASSWORD`: a long password (at least 8 characters; the bot won't start without one)
-   * `ALPACA_API_KEY` / `ALPACA_SECRET_KEY`: your Alpaca **paper** keys (leave blank for sim mode)
+   * `ALPACA_API_KEY` / `ALPACA_SECRET_KEY`: your Alpaca **paper** keys (or leave blank for now)
+   * The others (`MAX_CAPITAL`, `NTFY_TOPIC`, `CONFIRM_LIVE_TRADING`) can stay blank.
 5. Click **Deploy**. After a few minutes Render shows a link like `https://stock-bot-xxxx.onrender.com`.
 6. Open that link in Safari on your iPhone and log in with username `bot` and your password.
 7. Tap **Share → Add to Home Screen**.
 
-It starts in **sim** mode (fake prices). To switch to paper trading, go to the service's
-**Environment** tab in Render, change `BOT_MODE` to `paper`, and save. It restarts by itself.
+`BOT_MODE` is `auto`: without keys it practices on simulated prices; once you add Alpaca keys
+(service → **Environment** → save) it restarts by itself and paper-trades with real prices.
+The **Broker** tab on your phone shows whether it's connected and walks you through each step.
+If anything is wrong (a key typo, paper keys in live mode, a missing cap), the bot keeps running
+in practice mode and the phone tells you exactly what to fix. It never falls back to real money.
 Keep the `starter` plan: the free plan goes to sleep and stops trading.
 
 Note: in the cloud the trade log (`logs/trades.csv`) is erased when the bot restarts. In paper or
@@ -71,6 +75,7 @@ then use the computer's Tailscale address instead of the Wi-Fi IP.
 
 | mode  | prices     | money                       | needs                                         |
 |-------|------------|-----------------------------|-----------------------------------------------|
+| auto  | (default)  | paper once keys are set, otherwise sim | nothing                            |
 | sim   | random     | fake                        | nothing                                       |
 | paper | real       | fake (Alpaca paper account) | Alpaca keys in `.env`                         |
 | live  | real       | **REAL**                    | keys + `CONFIRM_LIVE_TRADING=yes` in `.env`   |
@@ -123,7 +128,7 @@ To get it as a notification on your iPhone:
 once. With `MAX_CAPITAL=1000` the bot never holds more than $1,000 of stock, sizes each position
 from the $1,000 (about $40 each), and measures the daily loss limit against it, even if your
 account holds much more. Fractional shares are on, so a small cap still spreads across many stocks.
-**Live mode will not start without a cap.** Set `MAX_CAPITAL=none` only if you really want the bot
+**Live mode will not trade without a cap** (it stays in practice mode and the phone says why). Set `MAX_CAPITAL=none` only if you really want the bot
 to use your whole account. Your phone dashboard shows how much of the cap is in use.
 
 Note: the bot manages *every* position in the Alpaca account, including stocks you bought yourself
@@ -135,6 +140,17 @@ Note: the bot manages *every* position in the Alpaca account, including stocks y
 2. In Render → Environment set `ALPACA_API_KEY` / `ALPACA_SECRET_KEY` to the live keys,
    `MAX_CAPITAL` to the amount you're willing to risk, `BOT_MODE` to `live`, and add
    `CONFIRM_LIVE_TRADING` = `yes`. Save; the bot restarts and the badge on your phone turns red.
+
+## Real-money safety rails
+
+* **Never borrows.** Buys are limited to cash in the account; margin is never used.
+* **Day-trade protection.** Margin accounts under $25,000 get 3 same-day round trips per 5 days
+  (the pattern-day-trader rule). The bot holds a stock bought today until tomorrow instead of
+  taking profit the same day, and saves its day trades for stop-losses.
+* **Whole shares where needed.** Stocks Alpaca can't trade in fractions are rounded down to whole shares.
+* **Real-time prices on a free account.** Market data comes from the IEX feed
+  (set `ALPACA_DATA_FEED=sip` if you pay for Alpaca's full feed). Prices are split-adjusted.
+* Spending cap, daily loss limit, stop-loss and take-profit, Pause and Sell everything.
 
 ## Before you use real money
 

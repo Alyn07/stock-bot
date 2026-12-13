@@ -1,6 +1,9 @@
 """Order execution: Alpaca (paper or live) or an in-memory simulated broker."""
 from __future__ import annotations
 
+import math
+import threading
+import time
 from dataclasses import dataclass
 
 
@@ -30,6 +33,15 @@ class SimBroker:
 
     def get_positions(self) -> dict[str, Position]:
         return dict(self.positions)
+
+    def cash_available(self) -> float:
+        return max(self.cash, 0.0)
+
+    def day_trades_left(self) -> int | None:
+        return None
+
+    def tradable_qty(self, symbol: str, qty: float) -> float:
+        return qty
 
     def update_price(self, symbol: str, price: float) -> None:
         if symbol in self.positions:
@@ -61,39 +73,94 @@ class SimBroker:
 
 
 class AlpacaBroker:
+    """Real orders through Alpaca. Account, positions and the market clock are cached for a few
+    seconds, so the phone page and the bots never flood Alpaca with requests."""
+
     def __init__(self, api_key: str, secret_key: str, paper: bool):
         from alpaca.trading.client import TradingClient
 
         self.client = TradingClient(api_key, secret_key, paper=paper)
+        self.paper = paper
+        self._cache: dict[str, tuple[float, object]] = {}
+        self._assets: dict[str, object] = {}
+        self._lock = threading.RLock()
+
+    def _cached(self, key: str, ttl: float, fetch):
+        with self._lock:
+            hit = self._cache.get(key)
+            if hit and time.time() - hit[0] < ttl:
+                return hit[1]
+            val = fetch()
+            self._cache[key] = (time.time(), val)
+            return val
+
+    def _forget(self) -> None:
+        with self._lock:
+            self._cache.pop("account", None)
+            self._cache.pop("positions", None)
+
+    def account(self):
+        return self._cached("account", 3, self.client.get_account)
+
+    def clock(self):
+        return self._cached("clock", 30, self.client.get_clock)
 
     def equity(self) -> float:
-        return float(self.client.get_account().equity)
+        return float(self.account().equity)
 
     def last_equity(self) -> float:
-        return float(self.client.get_account().last_equity)  # yesterday's close equity
+        return float(self.account().last_equity)  # yesterday's close equity
+
+    def cash_available(self) -> float:
+        """Money the bot may spend without borrowing: never uses margin."""
+        a = self.account()
+        return max(0.0, min(float(a.cash), float(a.buying_power)))
 
     def market_is_open(self) -> bool:
-        return bool(self.client.get_clock().is_open)
+        return bool(self.clock().is_open)
+
+    def day_trades_left(self) -> int | None:
+        """How many more same-day round trips are allowed (None = no limit).
+        The pattern-day-trader rule only applies to margin accounts under $25,000."""
+        a = self.account()
+        if a.pattern_day_trader or float(a.equity) >= 25_000 or float(a.multiplier or 1) <= 1:
+            return None
+        return max(0, 3 - int(a.daytrade_count or 0))
 
     def get_positions(self) -> dict[str, Position]:
-        return {
-            p.symbol: Position(p.symbol, float(p.qty), float(p.avg_entry_price), float(p.current_price))
-            for p in self.client.get_all_positions()
-        }
+        def fetch():
+            return {p.symbol: Position(p.symbol, float(p.qty), float(p.avg_entry_price), float(p.current_price or 0))
+                    for p in self.client.get_all_positions()}
+        return dict(self._cached("positions", 3, fetch))
 
     def update_price(self, symbol: str, price: float) -> None:
         pass  # Alpaca tracks prices itself
+
+    def asset(self, symbol: str):
+        if symbol not in self._assets:
+            self._assets[symbol] = self.client.get_asset(symbol)
+        return self._assets[symbol]
+
+    def tradable_qty(self, symbol: str, qty: float) -> float:
+        """Round an order to what Alpaca accepts for this stock (whole shares if not fractionable)."""
+        a = self.asset(symbol)
+        if not a.tradable or str(getattr(a.status, "value", a.status)) != "active":
+            return 0.0
+        return round(qty, 4) if a.fractionable else float(math.floor(qty))
 
     def market_order(self, symbol: str, qty: float, side: str, price: float) -> str:
         from alpaca.trading.enums import OrderSide, TimeInForce
         from alpaca.trading.requests import MarketOrderRequest
 
-        order = self.client.submit_order(
-            MarketOrderRequest(
-                symbol=symbol,
-                qty=round(qty, 4),
-                side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
-                time_in_force=TimeInForce.DAY,
-            )
-        )
-        return str(order.id)
+        try:
+            held = self.get_positions().get(symbol)
+            if side == "sell" and held and qty >= held.qty - 1e-6:
+                order = self.client.close_position(symbol)  # sells the whole position, fractions included
+            else:
+                order = self.client.submit_order(MarketOrderRequest(
+                    symbol=symbol, qty=round(qty, 4),
+                    side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
+                    time_in_force=TimeInForce.DAY))
+        finally:
+            self._forget()
+        return str(getattr(order, "id", "") or order)
