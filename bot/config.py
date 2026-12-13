@@ -64,6 +64,22 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         raise ValueError(f"mode must be sim, paper or live (got {cfg.mode!r})")
     if cfg.mode in ("paper", "live") and not (cfg.api_key and cfg.secret_key):
         raise ValueError("Set ALPACA_API_KEY and ALPACA_SECRET_KEY in .env (or your host's environment settings) for paper/live mode")
+    cap = os.getenv("MAX_CAPITAL", "").strip().lower().replace("$", "").replace(",", "")
+    cap_disabled = cap in ("none", "off", "0")
+    if cap and not cap_disabled:
+        try:
+            cfg.risk["max_capital"] = float(cap)
+        except ValueError:
+            raise ValueError(f"MAX_CAPITAL must be a dollar amount like 1000, or none (got {cap!r})")
+    elif cap_disabled:
+        cfg.risk["max_capital"] = None
+    if cfg.risk.get("max_capital") is not None and cfg.risk["max_capital"] <= 0:
+        raise ValueError("max_capital must be more than 0")
+    if cfg.mode == "live" and cfg.risk.get("max_capital") is None and not cap_disabled:
+        raise ValueError(
+            "Set a spending cap before live trading, e.g. MAX_CAPITAL=1000 "
+            "(or MAX_CAPITAL=none to let the bot use your whole account)."
+        )
     if cfg.mode == "live" and os.getenv("CONFIRM_LIVE_TRADING") != "yes":
         raise ValueError(
             "Live trading uses REAL money. Set CONFIRM_LIVE_TRADING=yes to proceed."

@@ -179,6 +179,7 @@ class ExecutionBot:
                 "mode": self.cfg.mode, "equity": round(eq, 2),
                 "day_change_pct": round((eq / self.day_start_equity - 1) * 100, 2) if self.day_start_equity else 0,
                 "paused": self.paused, "halted": self.risk.halted, "trades": self.n_trades,
+                "max_capital": self.risk.cap, "invested": round(self.risk.invested(pos), 2),
                 "uptime_min": int((time.time() - self.started) / 60),
                 "scanners": [{"id": k, **v} for k, v in sorted(self.health.items())],
                 "num_scanners": self.cfg.num_scanner_bots,

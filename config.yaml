@@ -28,7 +28,13 @@ risk:
   max_position_pct: 0.08     # never let one stock exceed 8% of equity
   stop_loss_pct: 0.07        # sell if down 7% from entry
   take_profit_pct: 0.20      # sell if up 20% from entry
-  max_daily_loss_pct: 0.03   # halt new buys for the day after -3%
+  max_daily_loss_pct: 0.03   # halt new buys for the day after -3% (of the cap, if one is set)
+  # Spending cap: the most money the bot may have in stocks at once, in dollars.
+  # Position sizes are worked out from this instead of your whole account.
+  # null = no cap. Can also be set with the MAX_CAPITAL environment variable.
+  # LIVE mode refuses to start without one (set MAX_CAPITAL=none to trade without a cap on purpose).
+  max_capital: null
+  fractional_shares: true   # buy parts of a share (e.g. 0.25 AAPL); needed for small caps
   min_price: 5.0             # skip penny stocks
   allow_short: false
 

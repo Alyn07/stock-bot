@@ -63,6 +63,11 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
 #mindcap{display:flex;justify-content:space-between;gap:10px;padding:0 14px;font-size:13px;color:var(--muted)}
 #mindcap b{color:var(--ink);font-weight:600}
 .legend{display:flex;gap:12px;flex-wrap:wrap}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+#cap{margin-top:14px;font-size:13px;color:var(--muted)}
+.caprow{display:flex;justify-content:space-between;gap:10px;margin-bottom:6px}
+#captext{color:var(--ink);font-variant-numeric:tabular-nums}
+.capbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+#capfill{height:100%;width:0;background:var(--glow);border-radius:3px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <body>
@@ -86,6 +91,10 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
     <div><b id="npos">—</b><span>Positions</span></div>
     <div><b id="ntrades">—</b><span>Trades</span></div>
     <div><b id="nbots">—</b><span>Bots up</span></div>
+  </div>
+  <div id="cap" hidden>
+    <div class="caprow"><span>Spending cap</span><span id="captext"></span></div>
+    <div class="capbar"><div id="capfill"></div></div>
   </div>
 </div>
 
@@ -333,6 +342,13 @@ requestAnimationFrame(frame);
     $("npos").textContent = data.positions.length;
     $("ntrades").textContent = data.trades;
     $("nbots").textContent = `${data.scanners.length}/${data.num_scanners}`;
+    $("cap").hidden = !data.max_capital;
+    if (data.max_capital) {
+      const used = Math.min(data.invested / data.max_capital, 1);
+      $("captext").textContent = `${money(data.invested)} of ${money(data.max_capital)} in use`;
+      $("capfill").style.width = (used * 100).toFixed(1) + "%";
+      $("capfill").style.background = used > .95 ? "var(--amber)" : "var(--glow)";
+    }
     drawSpark();
     const b = $("banner");
     b.hidden = !(data.halted || data.paused);

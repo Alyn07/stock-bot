@@ -85,6 +85,25 @@ sell when it crosses back below. Risk rules: 4% of equity per position, 8% max p
 20 positions max, −7% stop-loss, +20% take-profit, buying stops for the day after a −3% day.
 All of these are in `config.yaml`. The strategy itself is in `bot/strategy.py`.
 
+## Spending cap
+
+`MAX_CAPITAL` (or `max_capital` in config.yaml) is the most money the bot may have in stocks at
+once. With `MAX_CAPITAL=1000` the bot never holds more than $1,000 of stock, sizes each position
+from the $1,000 (about $40 each), and measures the daily loss limit against it, even if your
+account holds much more. Fractional shares are on, so a small cap still spreads across many stocks.
+**Live mode will not start without a cap.** Set `MAX_CAPITAL=none` only if you really want the bot
+to use your whole account. Your phone dashboard shows how much of the cap is in use.
+
+Note: the bot manages *every* position in the Alpaca account, including stocks you bought yourself
+(its stop-loss may sell them, and they count toward the cap). Use an account only for the bot.
+
+## Going live with real money
+
+1. Open and fund a live Alpaca account; it has its own API keys (not the paper ones).
+2. In Render → Environment set `ALPACA_API_KEY` / `ALPACA_SECRET_KEY` to the live keys,
+   `MAX_CAPITAL` to the amount you're willing to risk, `BOT_MODE` to `live`, and add
+   `CONFIRM_LIVE_TRADING` = `yes`. Save; the bot restarts and the badge on your phone turns red.
+
 ## Before you use real money
 
 This is a starting framework, **not a proven profitable strategy**. Profits in sim mode come

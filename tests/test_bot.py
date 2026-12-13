@@ -97,3 +97,37 @@ def test_brain_data_in_snapshot(tmp_path):
     assert snap["signals"][-1] == {"seq": 1, "symbol": "AAA", "action": "buy", "bot": 0}
     ex.sell_all()  # sells decided by the core also show up, marked bot -1
     assert ex.snapshot()["signals"][-1]["bot"] == -1
+
+
+def test_spending_cap(tmp_path):
+    r = RiskManager({**LIMITS, "max_open_positions": 50, "max_capital": 1000})
+    # sized from the $1,000 cap, not the $100,000 account: 10% = $100 -> 2 shares at $50
+    assert r.size(Signal("A", "buy", 50, ""), 100_000, {})[0] == 2
+    # fractional shares: $100 of a $300 stock
+    assert r.size(Signal("B", "buy", 300, ""), 100_000, {})[0] == 0.3333
+    # $950 already invested -> only $50 of room left
+    held = {f"S{i}": Position(f"S{i}", 1, 95, 95) for i in range(10)}
+    assert r.size(Signal("C", "buy", 10, ""), 100_000, held)[0] == 5
+    full = {f"S{i}": Position(f"S{i}", 1, 100, 100) for i in range(10)}
+    qty, why = r.size(Signal("C", "buy", 10, ""), 100_000, full)
+    assert qty == 0 and "cap" in why
+    # daily loss is measured against the cap: -$40 on a $1,000 cap is -4%
+    assert r.check_daily_loss(99_960, 100_000) is True
+
+
+def test_live_mode_needs_a_cap(tmp_path, monkeypatch):
+    import pytest
+    from bot.config import load_config
+    for k, v in {"BOT_MODE": "live", "ALPACA_API_KEY": "k", "ALPACA_SECRET_KEY": "s",
+                 "CONFIRM_LIVE_TRADING": "yes"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("MAX_CAPITAL", raising=False)
+    with pytest.raises(ValueError, match="spending cap"):
+        load_config(ROOT / "config.yaml")
+    monkeypatch.setenv("MAX_CAPITAL", "$1,500")
+    assert load_config(ROOT / "config.yaml").risk["max_capital"] == 1500
+    monkeypatch.setenv("MAX_CAPITAL", "none")
+    assert load_config(ROOT / "config.yaml").risk["max_capital"] is None
+    monkeypatch.setenv("MAX_CAPITAL", "lots")
+    with pytest.raises(ValueError, match="MAX_CAPITAL"):
+        load_config(ROOT / "config.yaml")

@@ -12,9 +12,23 @@ class RiskManager:
         self.r = limits
         self.halted = False
 
+    @property
+    def cap(self) -> float | None:
+        """Most money the bot may have in stocks at once (None = no cap)."""
+        return self.r.get("max_capital")
+
+    def budget(self, equity: float) -> float:
+        """The money the bot sizes trades from: the cap, or the whole account if smaller."""
+        return min(equity, self.cap) if self.cap else equity
+
+    @staticmethod
+    def invested(positions: dict[str, Position]) -> float:
+        return sum(max(p.market_value, 0) for p in positions.values())
+
     def check_daily_loss(self, equity: float, start_of_day_equity: float) -> bool:
         if start_of_day_equity > 0:
-            dd = (equity - start_of_day_equity) / start_of_day_equity
+            # With a cap, a 3% limit means 3% of the cap, not 3% of the whole account.
+            dd = (equity - start_of_day_equity) / self.budget(start_of_day_equity)
             if dd <= -self.r["max_daily_loss_pct"]:
                 self.halted = True
         return self.halted
@@ -48,10 +62,22 @@ class RiskManager:
         if not held and len(positions) >= self.r["max_open_positions"]:
             return 0, "max open positions reached"
 
-        target = equity * self.r["position_size_pct"]
-        cap = equity * self.r["max_position_pct"] - (held.market_value if held else 0)
-        dollars = min(target, cap)
-        if dollars <= sig.price:
-            return 0, "position already at max size"
-        qty = math.floor(dollars / sig.price)
+        base = self.budget(equity)
+        target = base * self.r["position_size_pct"]
+        per_stock_room = base * self.r["max_position_pct"] - (held.market_value if held else 0)
+        dollars = min(target, per_stock_room)
+        if self.cap:
+            room = self.cap - self.invested(positions)
+            if room < 1:
+                return 0, f"spending cap of ${self.cap:,.0f} reached"
+            dollars = min(dollars, room)
+        if self.r.get("fractional_shares", True):
+            # Fractional shares let a small cap still spread across many stocks.
+            if dollars < 1:
+                return 0, "position already at max size"
+            qty = math.floor(dollars / sig.price * 10_000) / 10_000
+        else:
+            if dollars < sig.price:
+                return 0, "less than one share fits (turn on fractional_shares)"
+            qty = math.floor(dollars / sig.price)
         return (qty, "ok") if qty > 0 else (0, "too small")

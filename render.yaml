@@ -10,6 +10,8 @@ services:
     envVars:
       - key: BOT_MODE        # sim, paper, or live
         value: sim
+      - key: MAX_CAPITAL       # spending cap in dollars, e.g. 1000 (required for live mode)
+        sync: false
       - key: DASHBOARD_PASSWORD
         sync: false
       - key: ALPACA_API_KEY
