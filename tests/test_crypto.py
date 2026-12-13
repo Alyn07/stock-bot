@@ -28,7 +28,7 @@ def test_desk_config_has_its_own_budget_and_rules(monkeypatch):
     from bot.crypto import desk_config
     c = desk_config(_cfg(monkeypatch, ALPACA_API_KEY="k", ALPACA_SECRET_KEY="s", CRYPTO_MAX_CAPITAL="250"))
     assert c.desk == "crypto" and c.mode == "paper" and c.risk["max_capital"] == 250 and c.risk["min_price"] == 0
-    assert c.playbook["entry_window"] is False and c.strategy["max_daily_volatility"] == 0.07
+    assert c.playbook["entry_window"] is False and c.strategy["max_daily_volatility"] == 0.09 and c.playbook["min_odds_edge"] == 0.6
     live = desk_config(_cfg(monkeypatch, ALPACA_API_KEY="k", ALPACA_SECRET_KEY="s", BOT_MODE="live", MAX_CAPITAL="500", CONFIRM_LIVE_TRADING="yes"))
     assert live.mode == "sim" and "CRYPTO_MAX_CAPITAL" in live.issues[0]          # live crypto needs its own cap
     sch = desk_config(_cfg(monkeypatch, BROKER="schwab", SCHWAB_APP_KEY="k", SCHWAB_APP_SECRET="s", SCHWAB_CALLBACK_URL="https://x",

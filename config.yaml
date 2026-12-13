@@ -64,8 +64,8 @@ crypto:
   enabled: true              # or CRYPTO=off in the environment
   max_capital: null          # e.g. 200; live crypto trading needs a cap
   strategy:
-    max_daily_volatility: 0.07   # coins move more than stocks
-    min_research_score: 60
+    max_daily_volatility: 0.09   # coins move more than stocks (loosened from 0.07)
+    min_research_score: 50       # loosened from 60
   risk:
     max_open_positions: 10
     position_size_pct: 0.10  # of the crypto budget
@@ -76,10 +76,12 @@ crypto:
     fractional_shares: true
   playbook:
     min_stop_pct: 0.03
-    max_loss_per_trade_pct: 0.01  # of the crypto budget
-    max_trades_per_day: 10
-    max_day_gain: 0.10
-    max_stretch_atr: 2.0
+    max_loss_per_trade_pct: 0.01  # of the crypto budget (unchanged)
+    max_trades_per_day: 15        # loosened from 10
+    max_day_gain: 0.12            # loosened from 0.10
+    max_stretch_atr: 2.5          # loosened from 2.0
+    max_rsi: 80                   # loosened from 75
+    min_odds_edge: 0.6            # loosened from 0.75: target-first odds may be 60% of stop-first odds
 
 # ---- AI second opinions (optional) ---------------------------------------------
 # Claude (ANTHROPIC_API_KEY) and/or Grok (XAI_API_KEY) review every buy idea that passed the risk check.
