@@ -58,7 +58,7 @@ dialog::backdrop{background:rgb(0 0 0/.5)}
 dialog p{margin:0 0 16px}
 dialog .buttons{margin:0}dialog button{background:var(--line)}
 footer{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
-#mind{position:relative;margin:0 -14px 12px;background:radial-gradient(ellipse 60% 55% at 52% 45%,#0f1a26 0%,var(--bg) 75%)}
+#mind{position:relative;margin:0 -14px 12px;background:radial-gradient(ellipse 40% 38% at 50% 50%,#1c1407 0%,var(--bg) 72%)}
 #brain{display:block;width:100%;touch-action:manipulation}
 #mindcap{display:flex;justify-content:space-between;gap:10px;padding:0 14px;font-size:13px;color:var(--muted)}
 #mindcap b{color:var(--ink);font-weight:600}
@@ -67,10 +67,10 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
 </style>
 <body>
 <header><h1>Stock Bot</h1><span class="pill" id="mode">…</span></header>
-<p class="demo">Live from your bot. Tap a neuron to see its stock.</p>
+<p class="demo">Live from your bot. Tap a moon to see its stock.</p>
 
 <div id="mind">
-  <canvas id="brain" aria-label="The bot as a brain: each lobe is a scanner bot, each dot is a stock it watches, and the bright core is the trading bot. Dots flash and send a pulse to the core when a stock gives a buy or sell signal."></canvas>
+  <canvas id="brain" aria-label="The bot as a solar system: the sun is the trading bot, each planet is a scanner bot, and the moons circling each planet are the stocks it watches. A moon flashes and sends a comet to the sun when its stock gives a buy or sell signal."></canvas>
   <div id="mindcap"><span id="thought">Connecting…</span>
     <span class="legend"><span><i style="background:var(--green)"></i>buy</span><span><i style="background:var(--red)"></i>sell</span><span><i style="background:var(--glow)"></i>held</span></span></div>
 </div>
@@ -112,7 +112,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
 
 <script>
 {
-const LOBES = ["Frontal", "Parietal", "Occipital", "Temporal", "Cerebellum"];
+const LOBES = ["Mercury", "Venus", "Earth", "Mars", "Jupiter"];   // one planet per scanner bot
 const $ = id => document.getElementById(id);
 const money = n => n.toLocaleString("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 0});
 const esc = v => String(v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -120,15 +120,15 @@ function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.i
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 let stocks = [], bySym = {}, shards = [], data = null, lastOk = 0, lastSeq = null, tab = "positions";
-const ex = {pos: {}, paused: false, halted: false};   // what the brain reads
-const lobeOf = bot => bot % 5;                         // more than 5 bots share lobes
+const ex = {pos: {}, paused: false, halted: false};   // what the solar system reads
+const lobeOf = bot => bot % 5;                         // more than 5 bots share planets
 const lobeUsed = i => i < shards.length;
 function lobeInfo(i) {
   const ids = shards.map((_, b) => b).filter(b => lobeOf(b) === i);
   const n = ids.reduce((t, b) => t + shards[b].length, 0);
   return ids.length > 1 ? `${n} stocks · bots ${ids.map(b => b + 1).join(", ")}` : `${n} stocks`;
 }
-const lobeName = bot => `${LOBES[lobeOf(bot)]} lobe` + (shards.length > 5 ? ` (bot ${bot + 1})` : "");
+const lobeName = bot => `${LOBES[lobeOf(bot)]}` + (shards.length > 5 ? ` (bot ${bot + 1})` : "");
 
 async function getJSON(url) {
   const r = await fetch(url, {cache: "no-store"});
@@ -144,136 +144,154 @@ async function getJSON(url) {
   shards.forEach((list, b) => list.forEach(sym => stocks.push({sym, bot: lobeOf(b), botId: b, price: 0, signal: ""})));
   stocks.forEach(s => bySym[s.sym] = s);
 
-// ---------------- The mind ----------------
-// Normalised layout (x 0..1, y 0..1 of a 1.3:1 box): a side view of a brain, facing left.
-const CORE = {x: .5, y: .47};
-const CEREBRUM = {x: .47, y: .43, rx: .43, ry: .35};
-const LOBE = [
-  {x: .22, y: .40, rx: .19, ry: .25, lx: .14, ly: .16},   // frontal
-  {x: .55, y: .20, rx: .22, ry: .14, lx: .56, ly: .07},   // parietal
-  {x: .80, y: .42, rx: .11, ry: .20, lx: .87, ly: .19},   // occipital
-  {x: .45, y: .64, rx: .23, ry: .09, lx: .25, ly: .76},   // temporal
-  {x: .73, y: .80, rx: .15, ry: .09, lx: .90, ly: .93},   // cerebellum
+// ---------------- The solar system ----------------
+// The sun is the trading bot, each planet is a scanner bot, each moon is a stock that bot watches.
+const PLANET = [
+  {r: 5.5, col: "#b9b4ad", orbit: .33, speed: 1.00, phase: .3},   // Mercury
+  {r: 7.0, col: "#e8cf96", orbit: .49, speed: .74, phase: 2.2},   // Venus
+  {r: 7.5, col: "#5b9bf0", orbit: .65, speed: .58, phase: 4.1},   // Earth
+  {r: 6.5, col: "#d08a5c", orbit: .81, speed: .46, phase: 1.1},   // Mars
+  {r: 11,  col: "#d9b48a", orbit: .97, speed: .34, phase: 5.3},   // Jupiter
 ];
-const inEll = (x, y, e, k = 1) => ((x - e.x) / e.rx) ** 2 + ((y - e.y) / e.ry) ** 2 <= k;
+const xe = v => String(v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const usedOf = i => typeof lobeUsed === "function" ? lobeUsed(i) : true;
 {
-  const r = rng(7);
+  const r = rng(11);
   for (const s of stocks) {
-    const L = LOBE[s.bot];
-    for (let n = 0; n < 500; n++) {
-      const a = r() * Math.PI * 2, d = Math.sqrt(r());
-      const x = L.x + Math.cos(a) * d * L.rx, y = L.y + Math.sin(a) * d * L.ry;
-      const inside = s.bot === 4 || inEll(x, y, CEREBRUM, .97);
-      const clearCore = Math.hypot((x - CORE.x) * 1.3, y - CORE.y) > .09;
-      if (inside && clearCore) { s.x = x; s.y = y; break; }
-    }
-    s.x ??= L.x; s.y ??= L.y; s.heat = 0; s.col = "buy";
-  }
-  // Each neuron links to its 2 nearest neighbours in the same lobe.
-  for (const s of stocks) {
-    s.links = stocks.filter(o => o !== s && o.bot === s.bot)
-      .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y)).slice(0, 2);
+    s.ma = r() * Math.PI * 2;          // angle around its planet
+    s.md = .45 + Math.sqrt(r()) * .55; // distance from the planet (fraction of the swarm radius)
+    s.mv = (.4 + r() * .6);
+    s.heat = 0; s.col = "buy"; s.x = 0; s.y = 0;
   }
 }
 const pulses = [];
-let coreHeat = 0, lastThought = "";
+let sunHeat = 0, lastThought = "";
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 function fire(s, action, fromCore = false) {
   s.heat = 1; s.col = action;
   if (!still && pulses.length < 120) pulses.push({s, action, fromCore, t: 0});
-  lastThought = fromCore ? `Core: selling <b>${esc(s.sym)}</b>` : `${LOBES[s.bot]} lobe: <b>${esc(s.sym)}</b> ${action} signal`;
+  lastThought = fromCore ? `Sun: selling <b>${xe(s.sym)}</b>` : `${LOBES[s.bot]}: <b>${xe(s.sym)}</b> ${action} signal`;
 }
 
 const cv = $("brain"), cx = cv.getContext("2d");
-let W = 0, H = 0, bg = null;
-const P = s => [s.x * W, s.y * H];
+let W = 0, H = 0, bg = null, SX = 0, SY = 0, RX = 0, RY = 0;
+const TILT = .62;  // how flat the orbits look
 function layout() {
   const dpr = devicePixelRatio || 1;
-  W = cv.clientWidth; H = Math.round(Math.min(W / 1.3, 460));
+  W = cv.clientWidth; H = Math.round(Math.min(W * .74, 440));
   cv.style.height = H + "px"; cv.width = W * dpr; cv.height = H * dpr;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // Static layer: outline, folds, synapses, labels.
+  SX = W / 2; SY = H * .5; RX = Math.min(W / 2 - 26, (H / 2 - 34) / TILT); RY = RX * TILT;
   bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height;
   const g = bg.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.strokeStyle = "rgba(170,200,230,.16)"; g.lineWidth = 1.5;
-  g.beginPath(); g.ellipse(CEREBRUM.x * W, CEREBRUM.y * H, CEREBRUM.rx * W, CEREBRUM.ry * H, 0, 0, Math.PI * 2); g.stroke();
-  g.beginPath(); g.ellipse(LOBE[4].x * W, LOBE[4].y * H, LOBE[4].rx * W * 1.05, LOBE[4].ry * H * 1.15, -.15, 0, Math.PI * 2); g.stroke();
-  g.beginPath(); g.moveTo(.52 * W, .74 * H); g.quadraticCurveTo(.56 * W, .86 * H, .55 * W, .99 * H);   // brainstem
-  g.moveTo(.60 * W, .72 * H); g.quadraticCurveTo(.61 * W, .86 * H, .62 * W, .99 * H); g.stroke();
-  g.setLineDash([4, 5]); g.strokeStyle = "rgba(170,200,230,.13)";
-  g.beginPath(); g.moveTo(.42 * W, .09 * H); g.quadraticCurveTo(.36 * W, .33 * H, .40 * W, .52 * H);    // central fold
-  g.moveTo(.18 * W, .55 * H); g.quadraticCurveTo(.45 * W, .50 * H, .70 * W, .58 * H);                  // lateral fold
-  g.moveTo(.70 * W, .14 * H); g.quadraticCurveTo(.69 * W, .35 * H, .72 * W, .60 * H); g.stroke();      // back fold
-  g.setLineDash([]);
-  g.strokeStyle = "rgba(170,200,230,.09)"; g.lineWidth = 1; g.beginPath();
-  for (const s of stocks) for (const o of s.links) { g.moveTo(...P(s)); g.lineTo(...P(o)); }
-  g.stroke();
-  g.font = "600 12px -apple-system, system-ui, sans-serif"; g.textAlign = "center";
-  g.strokeStyle = "#06080c"; g.lineWidth = 4; g.lineJoin = "round";
-  const label = (t, x, y) => { g.strokeText(t, x, y); g.fillText(t, x, y); };
-  LOBE.forEach((L, i) => { if (!lobeUsed(i)) return;
-    g.fillStyle = "rgba(225,235,248,.9)"; label(LOBES[i], L.lx * W, L.ly * H);
-    g.fillStyle = "rgba(160,175,195,.8)"; g.font = "11px -apple-system, system-ui, sans-serif";
-    label(`${lobeInfo(i)}`, L.lx * W, L.ly * H + 14);
-    g.font = "600 12px -apple-system, system-ui, sans-serif";
-  });
+  const r = rng(3);
+  for (let i = 0; i < 160; i++) {          // background stars
+    g.fillStyle = `rgba(220,230,255,${.15 + r() * .45})`;
+    g.beginPath(); g.arc(r() * W, r() * H, r() < .9 ? .6 : 1.2, 0, Math.PI * 2); g.fill();
+  }
+  g.strokeStyle = "rgba(170,200,230,.16)"; g.lineWidth = 1;
+  PLANET.forEach((p, i) => { if (!usedOf(i)) return;
+    g.beginPath(); g.ellipse(SX, SY, RX * p.orbit, RY * p.orbit, 0, 0, Math.PI * 2); g.stroke(); });
 }
 const RGB = {buy: "62,224,122", sell: "255,90,78"};
+let t0 = performance.now();
+function planetPos(i, now) {
+  const p = PLANET[i], a = p.phase + (still ? 0 : (now - t0) / 1000 * p.speed * .12);
+  return [SX + Math.cos(a) * RX * p.orbit, SY + Math.sin(a) * RY * p.orbit];
+}
 function frame() {
   if (!W) layout();
+  const now = performance.now();
   cx.clearRect(0, 0, W, H);
   cx.drawImage(bg, 0, 0, W, H);
-  const [kx, ky] = [CORE.x * W, CORE.y * H];
-  // pulses travel along the nerve to (or from) the core
-  for (let i = pulses.length - 1; i >= 0; i--) {
-    const q = pulses[i]; q.t += .035;
-    if (q.t >= 1) { if (!q.fromCore) coreHeat = 1; pulses.splice(i, 1); continue; }
-    const [sx, sy] = P(q.s), t = q.fromCore ? 1 - q.t : q.t;
-    cx.strokeStyle = `rgba(${RGB[q.action]},${.25 * (1 - q.t)})`; cx.lineWidth = 1;
-    cx.beginPath(); cx.moveTo(sx, sy); cx.lineTo(kx, ky); cx.stroke();
-    cx.fillStyle = `rgb(${RGB[q.action]})`;
-    cx.beginPath(); cx.arc(sx + (kx - sx) * t, sy + (ky - sy) * t, 2.6, 0, Math.PI * 2); cx.fill();
-  }
-  // neurons
+  const pp = PLANET.map((_, i) => planetPos(i, now));
+  const swarm = i => 12 + PLANET[i].r * 1.2;
+  // moons: orbit their planet in a flattened ring
   for (const s of stocks) {
-    const [x, y] = P(s), held = !!ex.pos[s.sym];
-    if (held) {
-      cx.fillStyle = "rgba(191,233,255,.16)"; cx.beginPath(); cx.arc(x, y, 6, 0, Math.PI * 2); cx.fill();
-    }
-    if (s.heat > .02) {
-      cx.fillStyle = `rgba(${RGB[s.col]},${s.heat * .35})`;
-      cx.beginPath(); cx.arc(x, y, 4 + s.heat * 9, 0, Math.PI * 2); cx.fill();
-      cx.fillStyle = `rgb(${RGB[s.col]})`;
-      s.heat *= still ? .9 : .965;
-    } else cx.fillStyle = held ? "#bfe9ff" : "rgba(175,195,220,.45)";
-    cx.beginPath(); cx.arc(x, y, held ? 2.4 : 1.6, 0, Math.PI * 2); cx.fill();
+    const [px, py] = pp[s.bot], R = swarm(s.bot) * s.md, a = s.ma + (still ? 0 : (now - t0) / 1000 * s.mv * .5);
+    s.x = px + Math.cos(a) * R; s.y = py + Math.sin(a) * R * .55; s.front = Math.sin(a) > 0;
   }
-  // the core (trading bot) breathes, and flares when a signal arrives
-  const beat = 1 + Math.sin(performance.now() / 700) * (still ? 0 : .08);
-  const rad = (14 + coreHeat * 10) * beat;
-  const grad = cx.createRadialGradient(kx, ky, 0, kx, ky, rad * 2.2);
-  grad.addColorStop(0, `rgba(230,246,255,${.9})`); grad.addColorStop(.35, `rgba(150,215,255,${.35 + coreHeat * .3})`); grad.addColorStop(1, "rgba(150,215,255,0)");
-  cx.fillStyle = grad; cx.beginPath(); cx.arc(kx, ky, rad * 2.2, 0, Math.PI * 2); cx.fill();
-  cx.fillStyle = ex.paused || ex.halted ? "#ffbf47" : "#06080c"; cx.font = "700 10px -apple-system, system-ui, sans-serif"; cx.textAlign = "center";
-  cx.fillText(ex.paused || ex.halted ? "PAUSED" : "CORE", kx, ky + 3.5);
-  coreHeat *= .93;
-  $("thought").innerHTML = lastThought || "Thinking…";
+  const drawMoons = front => {
+    for (const s of stocks) {
+      if (s.front !== front) continue;
+      const held = !!ex.pos[s.sym];
+      if (held) { cx.fillStyle = "rgba(191,233,255,.18)"; cx.beginPath(); cx.arc(s.x, s.y, 5, 0, Math.PI * 2); cx.fill(); }
+      if (s.heat > .02) {
+        cx.fillStyle = `rgba(${RGB[s.col]},${s.heat * .35})`;
+        cx.beginPath(); cx.arc(s.x, s.y, 3 + s.heat * 8, 0, Math.PI * 2); cx.fill();
+        cx.fillStyle = `rgb(${RGB[s.col]})`; s.heat *= still ? .9 : .965;
+      } else cx.fillStyle = held ? "#bfe9ff" : "rgba(185,200,225,.5)";
+      cx.beginPath(); cx.arc(s.x, s.y, held ? 2 : 1.3, 0, Math.PI * 2); cx.fill();
+    }
+  };
+  // the sun is the trading bot: it pulses, and flares when a comet arrives
+  const drawSun = () => {
+    const beat = 1 + Math.sin(now / 800) * (still ? 0 : .05), rad = (17 + sunHeat * 8) * beat;
+    const g = cx.createRadialGradient(SX, SY, 0, SX, SY, rad * 2.6);
+    g.addColorStop(0, "#fff6d6"); g.addColorStop(.3, "rgba(255,196,77,.95)"); g.addColorStop(.42, `rgba(255,150,40,${.35 + sunHeat * .3})`); g.addColorStop(1, "rgba(255,140,30,0)");
+    cx.fillStyle = g; cx.beginPath(); cx.arc(SX, SY, rad * 2.6, 0, Math.PI * 2); cx.fill();
+    cx.fillStyle = ex.paused || ex.halted ? "#7a3d00" : "#4a2a00";
+    cx.font = "700 10px -apple-system, system-ui, sans-serif"; cx.textAlign = "center";
+    cx.fillText(ex.paused || ex.halted ? "PAUSED" : "SUN", SX, SY + 3.5);
+    sunHeat *= .93;
+  };
+  const drawPlanet = i => {
+    if (!usedOf(i)) return;
+    const [x, y] = pp[i], p = PLANET[i];
+    const g = cx.createRadialGradient(x - p.r * .4, y - p.r * .4, p.r * .2, x, y, p.r);
+    g.addColorStop(0, "#fff"); g.addColorStop(.25, p.col); g.addColorStop(1, "rgba(0,0,0,.55)");
+    cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, p.r, 0, Math.PI * 2); cx.fill();
+  };
+  const drawName = i => {
+    if (!usedOf(i)) return;
+    const [x, y] = pp[i], ly = y - swarm(i) * .55 - 6;
+    cx.textAlign = "center"; cx.strokeStyle = "#06080c"; cx.lineWidth = 4; cx.lineJoin = "round";
+    cx.font = "600 12px -apple-system, system-ui, sans-serif"; cx.fillStyle = "rgba(230,238,250,.92)";
+    cx.strokeText(LOBES[i], x, ly); cx.fillText(LOBES[i], x, ly);
+  };
+  // draw back to front so planets behind the sun pass behind it
+  const order = PLANET.map((_, i) => i).sort((a, b) => pp[a][1] - pp[b][1]);
+  const behind = order.filter(i => pp[i][1] < SY), front = order.filter(i => pp[i][1] >= SY);
+  for (const i of behind) drawPlanet(i);
+  drawMoons(false);
+  drawSun();
+  for (const i of front) drawPlanet(i);
+  drawMoons(true);
+  // comets fly between a moon and the sun
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const q = pulses[i]; q.t += .03;
+    if (q.t >= 1) { if (!q.fromCore) sunHeat = 1; pulses.splice(i, 1); continue; }
+    const t = q.fromCore ? 1 - q.t : q.t, k = t * t * (3 - 2 * t);
+    const hx = q.s.x + (SX - q.s.x) * k, hy = q.s.y + (SY - q.s.y) * k;
+    const tail = q.fromCore ? .08 : -.08, k2 = Math.max(0, Math.min(1, k + tail));
+    const tx = q.s.x + (SX - q.s.x) * k2, ty = q.s.y + (SY - q.s.y) * k2;
+    const g = cx.createLinearGradient(hx, hy, tx, ty);
+    g.addColorStop(0, `rgba(${RGB[q.action]},.95)`); g.addColorStop(1, `rgba(${RGB[q.action]},0)`);
+    cx.strokeStyle = g; cx.lineWidth = 2.2; cx.lineCap = "round";
+    cx.beginPath(); cx.moveTo(hx, hy); cx.lineTo(tx, ty); cx.stroke();
+    cx.fillStyle = `rgb(${RGB[q.action]})`; cx.beginPath(); cx.arc(hx, hy, 2.4, 0, Math.PI * 2); cx.fill();
+  }
+  PLANET.forEach((_, i) => drawName(i));
+  $("thought").innerHTML = lastThought || "Orbiting…";
   requestAnimationFrame(frame);
 }
 const ro2 = new ResizeObserver(() => { W = 0; }); ro2.observe(cv);
 
-// Tap a neuron to see which stock it is.
+// Tap a moon to see which stock it is.
 cv.addEventListener("click", e => {
   const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
   let best = null, bd = 22;
-  for (const s of stocks) { const d = Math.hypot(s.x * W - mx, s.y * H - my); if (d < bd) { bd = d; best = s; } }
-  if (best) { best.heat = .6; best.col = ex.pos[best.sym] ? "buy" : best.col;
-    lastThought = `<b>${esc(best.sym)}</b> · ${best.price ? "$" + best.price.toFixed(2) : "no price yet"} · ${LOBES[best.bot]} lobe${ex.pos[best.sym] ? " · held" : ""}`; }
+  for (const s of stocks) { const d = Math.hypot(s.x - mx, s.y - my); if (d < bd) { bd = d; best = s; } }
+  if (best) {
+    const px = best.price || (best.hist ? best.hist.at(-1) : 0);
+    best.heat = .6;
+    lastThought = `<b>${xe(best.sym)}</b> · ${px ? "$" + px.toFixed(2) : "no price yet"} · orbits ${LOBES[best.bot]}${ex.pos[best.sym] ? " · held" : ""}`;
+  }
 });
 requestAnimationFrame(frame);
 
 
-  // Signals arrive every 5 s in a batch; release them over the next few seconds so the brain keeps firing.
+  // Signals arrive every 5 s in a batch; release them over the next few seconds so comets keep flying.
   const queue = [];
   setInterval(() => {
     const now = performance.now();
@@ -329,7 +347,7 @@ requestAnimationFrame(frame);
         || `<div class="empty">No open positions</div>`;
     } else if (tab === "trades") {
       html = data.recent_trades.map(t => row(`<span class="${t.action === "buy" ? "up" : "down"}">${esc(t.action.toUpperCase())}</span> ${esc(t.symbol)}`,
-        `${esc(t.reason)} · ${t.source === "risk manager" ? "Core" : esc(t.source)}`, `${esc(t.qty)} @ $${esc(t.price)}`,
+        `${esc(t.reason)} · ${t.source === "risk manager" ? "Sun" : esc(t.source)}`, `${esc(t.qty)} @ $${esc(t.price)}`,
         new Date(t.time).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}), "sub")).join("")
         || `<div class="empty">No trades yet</div>`;
     } else if (tab === "bots") {
@@ -340,7 +358,7 @@ requestAnimationFrame(frame);
           s ? `Scanner bot ${i + 1} · ${esc(s.got_data)}/${esc(s.tracked)} stocks with data · ${esc(s.secs)}s per scan` : `Scanner bot ${i + 1} · not reporting`,
           s ? `${esc(s.signals)} signals` : "", s ? "last scan" : "", "sub");
       }
-      html += row(`<span class="dot"></span>Core`, `The trading bot: places every order · up ${esc(data.uptime_min)} min`, `${esc(data.trades)} trades`, "total", "sub");
+      html += row(`<span class="dot"></span>Sun`, `The trading bot: places every order · up ${esc(data.uptime_min)} min`, `${esc(data.trades)} trades`, "total", "sub");
     } else {
       const q = $("q").value.trim().toUpperCase();
       const hits = stocks.filter(s => !q || s.sym.startsWith(q)).slice(0, 40);
@@ -369,6 +387,7 @@ requestAnimationFrame(frame);
   async function post(path) {
     try { await fetch(path, {method: "POST", headers: {"X-Stock-Bot": "1"}}); } catch (e) {}
     refresh();
+    setTimeout(refresh, 1200);   // the bot acts within a second; show the result right away
   }
 
   $("pauseBtn").onclick = () => post(data && data.paused ? "/api/resume" : "/api/pause");
