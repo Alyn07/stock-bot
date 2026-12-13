@@ -34,6 +34,12 @@ def _hl(bars: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
     return c, h, lo
 
 
+def rp(x: float) -> float:
+    """Round a price: cents normally, more digits for coins worth less than a dollar."""
+    x = float(x)
+    return round(x, 2) if abs(x) >= 1 else float(f"{x:.4g}")
+
+
 def atr(bars: pd.DataFrame, n: int = 14) -> float:
     """Average true range: how far the stock typically moves in one bar, in dollars."""
     c, h, lo = _hl(bars)
@@ -115,7 +121,7 @@ def exit_plan(bars: pd.DataFrame, entry: float, setup_key: str | None, limits: d
     stop = min(max(stop, entry * (1 - hi_pct)), entry * (1 - lo_pct))   # not too tight, not too loose
     risk = entry - stop
     rr = float(limits.get("reward_risk", 1.5))
-    return {"entry": round(float(entry), 2), "stop": round(float(stop), 2), "target": round(float(entry + rr * risk), 2),
+    return {"entry": rp(entry), "stop": rp(stop), "target": rp(entry + rr * risk),
             "risk_per_share": round(float(risk), 4), "reward_risk": rr,
             "max_days": int(limits.get("max_hold_days", 10)), "atr": round(float(a), 4),
             **stretch(bars),

@@ -122,6 +122,12 @@ button:active{transform:scale(.94)}
 .schwab div{flex:1}.schwab span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 .sbtn{flex:none;padding:10px 14px;border-radius:10px;background:#3b82f6;color:#fff;font-weight:700;text-decoration:none;font-size:14px}
 .sbtn.quiet{background:var(--line);color:var(--ink)}
+.desks{display:flex;gap:6px;background:var(--card);border-radius:12px;padding:3px;margin:0 0 10px}
+.desks a{flex:1;text-align:center;padding:10px 0;border-radius:9px;color:var(--muted);text-decoration:none;font-weight:700;font-size:14px;transition:background-color .25s,color .25s}
+.desks a.on{background:var(--line);color:var(--ink)}
+html.crypto .desks a.on{background:linear-gradient(90deg,rgba(247,147,26,.35),rgba(170,90,255,.35));color:#fff}
+html.crypto #milkyway{filter:hue-rotate(95deg) saturate(1.5)}
+html.crypto h1{background:linear-gradient(90deg,#f7931a,#c58bff);-webkit-background-clip:text;background-clip:text;color:transparent}
 #tickets{display:grid;gap:10px;margin-bottom:10px}
 .ticket{background:linear-gradient(180deg,rgba(255,196,80,.13),rgba(255,196,80,.05));border:1px solid rgba(255,196,80,.45);border-radius:14px;padding:12px 14px;animation:tkIn .35s ease-out}
 @keyframes tkIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
@@ -144,7 +150,10 @@ button:active{transform:scale(.94)}
 .tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:6px;background:var(--line);color:var(--muted);margin-left:4px;vertical-align:1px}
 </style>
 <body>
-<header><h1>Stock Bot</h1><span class="pill" id="mode">…</span></header>
+<header><h1 id="title">Stock Bot</h1><span class="pill" id="mode">…</span></header>
+<nav class="desks" aria-label="Galaxies"><a href="/" id="dStocks">🪐 Stocks</a><a href="/crypto" id="dCrypto">₿ Crypto</a></nav>
+<script>(function () { const c = location.pathname.startsWith("/crypto"); document.documentElement.classList.toggle("crypto", c);
+  document.getElementById(c ? "dCrypto" : "dStocks").classList.add("on"); if (c) { document.getElementById("title").textContent = "Crypto Bot"; document.title = "Crypto Bot"; } })();</script>
 <p class="demo">Live from your bot. Tap anything for details. Double-tap a planet to zoom in.</p>
 
 <div id="mind">
@@ -183,7 +192,7 @@ button:active{transform:scale(.94)}
   <button data-tab="pnl">P&amp;L</button>
   <button data-tab="plan">Plan</button>
   <button data-tab="bots">Bots</button>
-  <button data-tab="stocks">Stocks</button>
+  <button data-tab="stocks" id="tabStocks">Stocks</button>
   <button data-tab="broker" id="brokerTab">Broker</button>
 </div>
 <div id="search" hidden><input id="q" placeholder="Search stocks, e.g. AAPL" autocomplete="off" autocapitalize="characters"></div>
@@ -198,7 +207,13 @@ button:active{transform:scale(.94)}
 
 <script>
 {
-const LOBES = ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"];   // one planet per scanner bot
+// Two galaxies on one page: /  = stocks, /crypto = crypto (its own bots, budget and API).
+const DESK = location.pathname.startsWith("/crypto") ? "crypto" : "stocks", API = DESK === "crypto" ? "/api/crypto" : "/api";
+// Crypto: one planet per coin family; families sit on Earth, Jupiter, Mars, Neptune and Saturn's orbits.
+const CRYPTO_PLANETS = [2, 4, 3, 7, 5], UNIT = DESK === "crypto" ? "coins" : "stocks";
+if (DESK === "crypto") { document.getElementById("tabStocks").textContent = "Coins"; document.getElementById("q").placeholder = "Search coins, e.g. BTC"; }
+const LOBES = DESK === "crypto" ? ["", "", "Layer 1", "Payments", "DeFi", "Meme", "", "Web3"].map((n, i) => n || ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"][i])
+  : ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"];   // one planet per scanner bot
 const $ = id => document.getElementById(id);
 const money = n => n.toLocaleString("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 0});
 const esc = v => String(v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -207,12 +222,12 @@ function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.i
 
 let stocks = [], bySym = {}, PROFILES = {}, shards = [], data = null, lastOk = 0, lastSeq = null, tab = "positions";
 const ex = {pos: {}, paused: false, halted: false};   // what the solar system reads
-const lobeOf = bot => bot % LOBES.length;   // more bots than planets share them
-const lobeUsed = i => i < shards.length;
+const lobeOf = bot => DESK === "crypto" ? CRYPTO_PLANETS[bot % CRYPTO_PLANETS.length] : bot % LOBES.length;   // more bots than planets share them
+const lobeUsed = i => DESK === "crypto" ? shards.some((l, b) => l.length && lobeOf(b) === i) : i < shards.length;
 function lobeInfo(i) {
   const ids = shards.map((_, b) => b).filter(b => lobeOf(b) === i);
   const n = ids.reduce((t, b) => t + shards[b].length, 0);
-  return ids.length > 1 ? `${n} stocks · bots ${ids.map(b => b + 1).join(", ")}` : `${n} stocks`;
+  return ids.length > 1 ? `${n} ${UNIT} · bots ${ids.map(b => b + 1).join(", ")}` : `${n} ${UNIT}`;
 }
 const lobeName = bot => `${LOBES[lobeOf(bot)]}` + (shards.length > LOBES.length ? ` (bot ${bot + 1})` : "");
 
@@ -224,7 +239,7 @@ async function getJSON(url) {
 
 (async () => {
   while (!shards.length) {
-    try { const u = await getJSON("/api/universe"); shards = u.shards; PROFILES = u.profiles || {}; } catch (e) {}
+    try { const u = await getJSON(API + "/universe"); shards = u.shards; PROFILES = u.profiles || {}; } catch (e) {}
     if (!shards.length) { $("foot").textContent = "Waiting for the bot…"; await new Promise(r => setTimeout(r, 3000)); }
   }
   shards.forEach((list, b) => list.forEach(sym => stocks.push({sym, bot: lobeOf(b), botId: b, price: 0, signal: ""})));
@@ -252,6 +267,7 @@ const SECTOR_COL = {
   "Consumer Staples": [230, 214, 176], "Energy": [240, 120, 96], "Utilities": [120, 224, 236],
   "Real Estate": [244, 160, 186], "Materials": [204, 196, 128]};
 const OTHER_COL = [228, 232, 240];
+Object.assign(SECTOR_COL, {"Layer 1": [255, 196, 90], "Payments": [120, 224, 236], "DeFi": [206, 176, 255], "Web3": [160, 236, 200], "Meme": [255, 150, 190]});
 const profOf = sym => (typeof PROFILES === "object" && PROFILES && PROFILES[sym]) || null;
 const colOf = sym => SECTOR_COL[(profOf(sym) || {}).sector] || OTHER_COL;
 {
@@ -1040,7 +1056,7 @@ function drawSun(now) {
   }
   cx.fillStyle = ex.paused || ex.halted ? "#8a3b00" : "rgba(90,45,0,.85)";
   cx.font = "700 9px -apple-system, system-ui, sans-serif"; cx.textAlign = "center";
-  cx.fillText(ex.paused || ex.halted ? "PAUSED" : "SUN", SX, SY + 3);
+  cx.fillText(ex.paused || ex.halted ? "PAUSED" : DESK === "crypto" ? "₿" : "SUN", SX, SY + 3);
   sunHeat *= K.sun;
 }
 
@@ -1079,7 +1095,7 @@ function showHud(title, sub, back) {
   hud.hidden = false; hud.classList.remove("out", "in"); void hud.offsetWidth; hud.classList.add("in");
 }
 function hideHud() { hud.classList.remove("in"); hud.classList.add("out"); clearTimeout(hudTimer); hudTimer = setTimeout(() => { hud.hidden = true; }, 280); }
-const planetHud = i => showHud(LOBES[i], `Scanner bot ${i + 1} · ${moonsOf[i].length} stocks · double-tap a moon to fly to it`, "All planets");
+const planetHud = i => showHud(LOBES[i], `Scanner bot ${i + 1} · ${moonsOf[i].length} ${UNIT} · double-tap a moon to fly to it`, "All planets");
 function moonHud(s) {
   const p = profOf(s.sym) || {};
   showHud(s.sym, `${p.name || "Stock"} · orbits ${LOBES[s.bot]} · tap it for details · double-tap to go back`, LOBES[s.bot]);
@@ -1285,7 +1301,7 @@ function buildMilky() {
 // The Milky Way sits on its own layer behind the stars and is only redrawn when it has visibly turned
 // (or the market mood or zoom changed): moving a big picture every frame is what slows phones down.
 const mw = document.createElement("canvas"), mx = mw.getContext("2d"), mwLast = {rot: 99, br: -1, q: 0, w: 0};
-mw.setAttribute("aria-hidden", "true"); mw.style.cssText = "position:absolute;left:0;pointer-events:none;display:block";
+mw.setAttribute("aria-hidden", "true"); mw.id = "milkyway"; mw.style.cssText = "position:absolute;left:0;pointer-events:none;display:block";
 sky.parentNode.insertBefore(mw, sky);
 function placeMilkyLayer() {
   const sd = Math.min(dpr, 2);
@@ -1682,7 +1698,7 @@ function frame(now) {
     const sweep = clock * 1.6 + s.bot * 1.3, diff = ((a - sweep) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
     s.shine = still ? 0 : diff > Math.PI * 2 - .45 ? 1 - (Math.PI * 2 - diff) / .45 : 0;
     s.x = px + Math.cos(a) * rr; s.y = py + Math.sin(a) * rr * RT;
-    s.back = Math.sin(a) < 0; s.sz = s.back ? .85 : 1.1;
+    s.back = Math.sin(a) < 0; s.sz = (s.back ? .85 : 1.1) * (DESK === "crypto" ? 1.8 : 1);   // few coins: bigger moons
   }
   // The camera glides level by level: all planets -> a planet -> a moon (or the sun). Each step zooms on a log scale
   // (so it never seems to speed up as it gets close) while the target slides smoothly to the middle.
@@ -2122,7 +2138,7 @@ function miniChart(ys) {
 // One stock: company facts, price, the bot's research, indicators and your position.
 function stockCard(i) {
   const p = profOf(i.sym) || {}, col = colOf(i.sym), chg = i.change_pct;
-  const etfs = p.sector ? ["SPY", "IVV", "VOO", SECTOR_ETF[p.sector]].filter(Boolean) : [];
+  const etfs = p.sector && DESK !== "crypto" ? ["SPY", "IVV", "VOO", SECTOR_ETF[p.sector]].filter(Boolean) : [];
   let h = `<div class="bh">${sdot(col)}<span class="bsym">${xe(i.sym)}</span><span class="bname">${xe(p.name || "")}</span></div>
     <div class="bpx"><b>${fmt$(i.price)}</b> ${chg != null ? `<span class="${cls(chg)}">${chg >= 0 ? "▲" : "▼"} ${Math.abs(chg).toFixed(2)}%</span> <span class="mut">${xe(i.per || "last bar")}</span>` : ""}
     ${i.simulated ? `<div class="mut" style="font-size:12px">Simulated price (practice mode)</div>` : ""}</div>`;
@@ -2182,7 +2198,7 @@ const movers = list => {   // list of [sym, changePct]
     <h4>Biggest losers</h4><div class="chips">${s.slice(-4).reverse().map(chip).join("")}</div>`;
 };
 const legendCard = () => `<div class="bh"><span class="bsym" style="font-size:18px">How to read the solar system</span></div>
-  ${kv([["☀️ Sun", "the trading bot (places every order)"], ["🪐 Planets", `the ${PLANET.length} scanner bots`], ["🌑 Moons", `the ${stocks.length} stocks they watch`],
+  ${kv([["☀️ Sun", "the trading bot (places every order)"], ["🪐 Planets", `the ${PLANET.length} scanner bots`], ["🌑 Moons", `the ${stocks.length} ${UNIT} they watch`],
     ["☄️ Comets", "buy (green) or sell (red) signals flying to the sun"], ["🛰️ Satellites", "each bot scanning its moons"], ["🪨 Asteroid belt", "market breadth"],
     ["🌌 Milky Way", "brighter when most stocks rise"], ["🕳️ Black hole", "today's losses (losing sales spiral in)"], ["✨ Pulsar nebula", "today's gains (winning sales fly in)"],
     ["🌀 Wormhole", "a buy waiting for your yes"], ["🛰️ Capitol station", "Congress's stock trades"], ["☄️ Meteors", "buys the risk check blocked"]])}
@@ -2225,7 +2241,7 @@ const perWord = () => ({"1Day": "today", "1Hour": "this hour", "15Min": "in 15 m
 const planetHead = (i, sub) => `<div class="bh">${sdot(PLANET[i].base)}<span class="bsym">${LOBES[i]}</span><span class="bname">${sub}</span></div>`;
 function describe(t) {
   const d = data || {}, ch = d.changes || {};
-  if (t.type === "moon") return getJSON("/api/stock/" + encodeURIComponent(t.s.sym)).then(r => {
+  if (t.type === "moon") return getJSON(API + "/stock/" + encodeURIComponent(t.s.sym)).then(r => {
     const st = r.stats || {};
     return stockCard({...st, sym: r.symbol, price: st.price ?? r.price, per: perWord(), simulated: d.mode === "sim",
       min_score: r.min_score, fast: r.fast, slow: r.slow, long: r.long, position: r.position,
@@ -2266,7 +2282,7 @@ function describe(t) {
     const all = stocks.map(s => [s.sym, ch[s.sym]]).filter(x => x[1] != null), up = all.filter(x => x[1] > 0).length, down = all.filter(x => x[1] < 0).length;
     const avg = all.length ? all.reduce((a, x) => a + x[1], 0) / all.length : null;
     return `<div class="bh">${sdot([190, 175, 160])}<span class="bsym">Asteroid belt</span><span class="bname">market breadth</span></div>
-      <p class="mut">How the whole market of ${stocks.length} stocks is moving ${perWord()}.</p>`
+      <p class="mut">How the whole market of ${stocks.length} ${UNIT} is moving ${perWord()}.</p>`
       + kv([["Rising", `<span class="up">${up}</span>`], ["Falling", `<span class="down">${down}</span>`], ["Flat or no data", stocks.length - up - down],
         ["Average move", avg == null ? "—" : `<span class="${cls(avg)}">${fmtPct(avg)}</span>`], ["Mood", avg == null ? "—" : avg > .3 ? "Bullish 🐂" : avg < -.3 ? "Bearish 🐻" : "Mixed"]])
       + movers(all);
@@ -2428,7 +2444,7 @@ $("list").addEventListener("toggle", e => {
       for (let i = 0; i < data.num_scanners; i++) {
         const s = up.get(i);
         html += row(`<span class="dot"${s ? "" : ' style="background:var(--red)"'}></span>${lobeName(i)}`,
-          s ? `Scanner bot ${i + 1} · ${esc(s.got_data)}/${esc(s.tracked)} stocks with data · ${esc(s.secs)}s per scan` : `Scanner bot ${i + 1} · not reporting`,
+          s ? `Scanner bot ${i + 1} · ${esc(s.got_data)}/${esc(s.tracked)} ${UNIT} with data · ${esc(s.secs)}s per scan` : `Scanner bot ${i + 1} · not reporting`,
           s ? `${esc(s.signals)} signals` : "", s ? "last scan" : "", "sub");
       }
       html += row(`<span class="dot"></span>Sun`, `The trading bot: places every order · up ${esc(data.uptime_min)} min`, `${esc(data.trades)} trades`, "total", "sub");
@@ -2460,7 +2476,7 @@ $("list").addEventListener("toggle", e => {
     const b = e.target.closest("[data-tk]"); if (!b) return;
     b.disabled = true; b.textContent = "…";
     const card = b.closest(".ticket"); if (card) card.classList.add("leave");   // the ticket slides away
-    const r = await sendJSON("/api/ticket", {id: b.dataset.tk, approve: b.dataset.yes === "1"});
+    const r = await sendJSON(API + "/ticket", {id: b.dataset.tk, approve: b.dataset.yes === "1"});
     toast(r && r.message || "Done"); refresh();
   });
   async function sendJSON(path, body) {
@@ -2510,7 +2526,7 @@ $("list").addEventListener("toggle", e => {
   $("list").addEventListener("click", async e => {
     if (!e.target.closest("#apSw")) return;
     const on = !(data.playbook || {}).approve_mode;
-    const r = await sendJSON("/api/approve-mode", {on}); toast(r && r.message || ""); refresh();
+    const r = await sendJSON(API + "/approve-mode", {on}); toast(r && r.message || ""); refresh();
   });
 
   // ---- Broker tab: connection status and how to connect your brokerage ----
@@ -2593,7 +2609,7 @@ $("list").addEventListener("toggle", e => {
   window.spaceData = () => window.__space;
   async function refresh() {
     try {
-      data = await getJSON("/api/status"); lastOk = Date.now(); feedSpace(data);
+      data = await getJSON(API + "/status"); lastOk = Date.now(); feedSpace(data);
       ex.paused = data.paused; ex.halted = data.halted;
       setMood(data.day_change_pct);
       if (highWater && data.equity > highWater * 1.002) { celebrate(); highWater = data.equity; }
@@ -2601,7 +2617,7 @@ $("list").addEventListener("toggle", e => {
       ex.pos = Object.fromEntries(data.positions.map(p => [p.symbol, p]));
       for (const [sym, px] of Object.entries(data.prices || {})) if (bySym[sym]) bySym[sym].price = px;
       takeSignals(data.signals || []);
-      if (lastThought === "" ) lastThought = "Watching " + stocks.length + " stocks";
+      if (lastThought === "" ) lastThought = "Watching " + stocks.length + " " + UNIT;
       render();
     } catch (e) {}
     const age = Math.round((Date.now() - lastOk) / 1000);
@@ -2613,10 +2629,10 @@ $("list").addEventListener("toggle", e => {
     setTimeout(refresh, 1200);   // the bot acts within a second; show the result right away
   }
 
-  $("pauseBtn").onclick = () => post(data && data.paused ? "/api/resume" : "/api/pause");
+  $("pauseBtn").onclick = () => post(data && data.paused ? API + "/resume" : API + "/pause");
   $("sellBtn").onclick = () => $("confirm").showModal();
   $("cancel").onclick = () => $("confirm").close();
-  $("doSell").onclick = () => { $("confirm").close(); post("/api/sell-all"); };
+  $("doSell").onclick = () => { $("confirm").close(); post(API + "/sell-all"); };
   $("q").oninput = render;
   document.querySelectorAll("[data-tab]").forEach(x => x.onclick = () => {
     tab = x.dataset.tab; document.querySelectorAll("[data-tab]").forEach(y => y.classList.toggle("on", y === x)); render();

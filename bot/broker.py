@@ -129,7 +129,10 @@ class AlpacaBroker:
 
     def get_positions(self) -> dict[str, Position]:
         def fetch():
-            return {p.symbol: Position(p.symbol, float(p.qty), float(p.avg_entry_price), float(p.current_price or 0))
+            def name(p):   # Alpaca reports coins as BTCUSD; the bot calls them BTC/USD
+                crypto = "crypto" in str(getattr(p.asset_class, "value", p.asset_class)).lower()
+                return p.symbol[:-3] + "/USD" if crypto and "/" not in p.symbol and p.symbol.endswith("USD") else p.symbol
+            return {name(p): Position(name(p), float(p.qty), float(p.avg_entry_price), float(p.current_price or 0))
                     for p in self.client.get_all_positions()}
         return dict(self._cached("positions", 3, fetch))
 
@@ -138,7 +141,7 @@ class AlpacaBroker:
 
     def asset(self, symbol: str):
         if symbol not in self._assets:
-            self._assets[symbol] = self.client.get_asset(symbol)
+            self._assets[symbol] = self.client.get_asset(symbol.replace("/", ""))
         return self._assets[symbol]
 
     def tradable_qty(self, symbol: str, qty: float) -> float:
@@ -154,13 +157,14 @@ class AlpacaBroker:
 
         try:
             held = self.get_positions().get(symbol)
+            crypto = "/" in symbol
             if side == "sell" and held and qty >= held.qty - 1e-6:
-                order = self.client.close_position(symbol)  # sells the whole position, fractions included
+                order = self.client.close_position(symbol.replace("/", ""))  # sells the whole position, fractions included
             else:
                 order = self.client.submit_order(MarketOrderRequest(
                     symbol=symbol, qty=round(qty, 4),
                     side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
-                    time_in_force=TimeInForce.DAY))
+                    time_in_force=TimeInForce.GTC if crypto else TimeInForce.DAY))   # coins: good till cancelled
         finally:
             self._forget()
         return str(getattr(order, "id", "") or order)

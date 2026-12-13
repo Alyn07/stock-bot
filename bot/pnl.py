@@ -39,6 +39,7 @@ class PnLReporter:
         self.wins = self.losses = 0
         self.was_open = False
         self.topic = os.getenv("NTFY_TOPIC", "").strip()
+        self.prefix = ""   # "Crypto: " on the crypto desk
         self.server = os.getenv("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
 
     # called by the trading bot ------------------------------------------------
@@ -141,7 +142,7 @@ class PnLReporter:
         def send():
             try:
                 req = urllib.request.Request(f"{self.server}/{self.topic}", data=body.encode(), method="POST",
-                                             headers={"Title": title.encode("ascii", "ignore").decode(), "Tags": tags})
+                                             headers={"Title": (self.prefix + title).encode("ascii", "ignore").decode(), "Tags": tags})
                 urllib.request.urlopen(req, timeout=10).close()
             except Exception as e:
                 log.warning("could not send alert: %s", e)
@@ -157,7 +158,7 @@ class PnLReporter:
             try:
                 req = urllib.request.Request(
                     f"{self.server}/{self.topic}", data=body.encode(), method="POST",
-                    headers={"Title": title.encode("ascii", "ignore").decode(), "Tags": "chart_with_upwards_trend"
+                    headers={"Title": (self.prefix + title).encode("ascii", "ignore").decode(), "Tags": "chart_with_upwards_trend"
                              if rep["hour_pnl"] >= 0 else "chart_with_downwards_trend"})
                 urllib.request.urlopen(req, timeout=10).close()
             except Exception as e:

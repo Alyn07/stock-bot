@@ -15,6 +15,7 @@ import argparse
 import logging
 import multiprocessing as mp
 import signal
+import threading
 import time
 
 from bot.bots import ExecutionBot, scanner_bot
@@ -117,7 +118,7 @@ def main() -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [executor] %(message)s")
     log = logging.getLogger("bot")
-    executor = None
+    executor = crypto = None
     while True:   # one pass per trading session; starts again when the broker setup changes (e.g. Schwab connected)
         cfg = load_config(args.config)
         for issue in cfg.issues:
@@ -138,6 +139,17 @@ def main() -> None:
         q, stop = ctx.Queue(), ctx.Event()
         signal.signal(signal.SIGINT, lambda *_: stop.set())
         signal.signal(signal.SIGTERM, lambda *_: stop.set())
+        # the crypto desk: a second galaxy with its own bots and budget
+        ccfg, cshards = None, []
+        if cfg.crypto.get("enabled", True) and os.getenv("CRYPTO", "").strip().lower() not in ("off", "no", "0", "false"):
+            from bot import crypto as cr
+            ccfg = cr.desk_config(cfg)
+            for issue in ccfg.issues:
+                log.warning("crypto setup: %s", issue)
+            same = ccfg.mode == cfg.mode and ccfg.mode != "sim" and cfg.broker == "alpaca"
+            tradable = cr.tradable_pairs(cfg.api_key, cfg.secret_key, cfg.paper) if same else None
+            cshards = cr.shards(tradable)
+            cbroker = broker if same else None
         if executor is None:
             executor = ExecutionBot(cfg, broker=broker)
             executor.profiles = load_profiles(cfg.root / cfg.universe_file)
@@ -145,8 +157,11 @@ def main() -> None:
             if cfg.playbook.get("congress", True):
                 executor.congress = CongressFeed(set(symbols))
                 executor.congress.start()
+            if ccfg:
+                crypto = ExecutionBot(ccfg, broker=cbroker)
+                crypto.profiles = cr.profiles()
             if cfg.dashboard.get("enabled", True):
-                start_dashboard(executor, int(cfg.dashboard.get("port", 8080)))
+                start_dashboard(executor, int(cfg.dashboard.get("port", 8080)), desks={"crypto": crypto} if crypto else None)
         else:
             with executor.lock:
                 executor.switch(cfg, broker)
@@ -162,14 +177,29 @@ def main() -> None:
                 log.warning("news unavailable: %s", e)
         procs = [ctx.Process(target=scanner_bot, args=(i, s_, cfg, q, stop, args.cycles), daemon=True)
                  for i, s_ in enumerate(shards)]
+        cthread = None
+        if crypto and ccfg:
+            if crypto.cfg is not ccfg:
+                with crypto.lock:
+                    crypto.switch(ccfg, cbroker)
+            crypto.shards = cshards
+            cq = ctx.Queue()
+            procs += [ctx.Process(target=scanner_bot, args=(i, s_, ccfg, cq, stop, args.cycles), daemon=True)
+                      for i, s_ in enumerate(cshards) if s_]
+            n_c = sum(1 for s_ in cshards if s_)
+            cthread = threading.Thread(target=crypto.run, args=(cq, n_c, stop), daemon=True, name="crypto-desk")
         for p in procs:
             p.start()
+        if cthread:
+            cthread.start()
         try:
-            executor.run(q, len(procs), stop)
+            executor.run(q, len(shards), stop)
         finally:
             stop.set()
             for p in procs:
                 p.join(timeout=10)
+            if cthread:
+                cthread.join(timeout=15)
         if not executor.restart_requested:
             break
     if args.keep_dashboard:  # used for testing the phone page after a short run

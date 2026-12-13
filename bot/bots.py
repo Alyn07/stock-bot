@@ -31,6 +31,12 @@ from .strategy import Signal, evaluate, momentum, stock_stats
 log = logging.getLogger("bot")
 
 
+def px(x: float) -> float:
+    """A price for display: cents for normal prices, enough digits for coins worth fractions of a cent."""
+    x = float(x)
+    return round(x, 2) if abs(x) >= 1 else float(f"{x:.4g}")
+
+
 def schwab_tokens(cfg: Config):
     from .schwab import SchwabTokens
     return SchwabTokens(cfg.root / "state" / "schwab_tokens.json")
@@ -41,6 +47,9 @@ def make_data(cfg: Config, bot_id: int):
     if cfg.mode == "sim":
         from .data import SimData
         return SimData(seed=cfg.sim.get("seed", 42), lookback=s["lookback_bars"])
+    if getattr(cfg, "desk", "stocks") == "crypto":
+        from .crypto import AlpacaCryptoData
+        return AlpacaCryptoData(cfg.api_key, cfg.secret_key, s["lookback_bars"])
     if cfg.broker == "schwab":
         from .schwab import SchwabData
         return SchwabData(schwab_tokens(cfg), s["lookback_bars"])
@@ -52,7 +61,7 @@ def make_broker(cfg: Config):
     if cfg.mode == "sim":
         from .broker import SimBroker
         return SimBroker(cfg.sim.get("starting_cash", 100_000))
-    if cfg.broker == "schwab":
+    if cfg.broker == "schwab" and getattr(cfg, "desk", "stocks") != "crypto":
         from .schwab import SchwabBroker
         return SchwabBroker(schwab_tokens(cfg))
     from .broker import AlpacaBroker
@@ -151,7 +160,12 @@ class ExecutionBot:
         rep = cfg.pnl_report
         self.pnl = PnLReporter(float(rep.get("every_minutes", 60)),
                                bool(rep.get("market_hours_only", True)) and cfg.mode != "sim",
-                               cfg.root / "logs" / "pnl.csv")
+                               cfg.root / "logs" / ("pnl_crypto.csv" if getattr(cfg, "desk", "stocks") == "crypto" else "pnl.csv"))
+        if getattr(cfg, "desk", "stocks") == "crypto":   # coins trade all night: report every 4 hours, labelled
+            self.pnl.every, self.pnl.prefix = 4 * 3600, "Crypto: "
+            self.trades_path = cfg.root / "logs" / "trades_crypto.csv"
+            self.plans_path = cfg.root / "state" / "plans_crypto.json"
+            self.plans = self._load_plans()
 
     def _note_signal(self, sig: Signal) -> None:
         self.signal_seq += 1
@@ -175,7 +189,7 @@ class ExecutionBot:
     def _block(self, sig: Signal, checks: list[dict]) -> None:
         bad = [c for c in checks if not c["ok"]]
         self.blocked.appendleft({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                 "symbol": sig.symbol, "setup": sig.setup, "price": round(sig.price, 2),
+                                 "symbol": sig.symbol, "setup": sig.setup, "price": px(sig.price),
                                  "reason": "; ".join(f"{c['name']}: {c['detail']}" for c in bad),
                                  "checks": checks, "plan": sig.plan, "odds": sig.odds, "ai": sig.ai})
         log.info("BLOCKED buy %s: %s", sig.symbol, self.blocked[0]["reason"])
@@ -189,7 +203,7 @@ class ExecutionBot:
             return
         self.ticket_seq += 1
         tid = f"t{self.ticket_seq}"
-        self.tickets[tid] = {"id": tid, "symbol": sig.symbol, "qty": qty, "price": round(sig.price, 2), "ai": sig.ai,
+        self.tickets[tid] = {"id": tid, "symbol": sig.symbol, "qty": qty, "price": px(sig.price), "ai": sig.ai,
                              "cost": round(qty * sig.price, 2), "setup": sig.setup, "reason": sig.reason,
                              "plan": sig.plan, "odds": sig.odds, "checks": checks, "notes": sig.notes,
                              "created": time.time(), "sig": sig}
@@ -239,7 +253,19 @@ class ExecutionBot:
         log.info(text)
         self.notices.appendleft({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "text": text})
 
+    @property
+    def desk(self) -> str:
+        return getattr(self.cfg, "desk", "stocks")
+
+    def positions(self) -> dict:
+        """This desk's positions only (the stock and crypto desks can share one brokerage account)."""
+        from .crypto import is_crypto
+        want = self.desk == "crypto"
+        return {k: v for k, v in self.broker.get_positions().items() if is_crypto(k) == want}
+
     def _market_open(self) -> bool:
+        if self.desk == "crypto":
+            return True   # crypto never closes
         return self.broker.market_is_open() if hasattr(self.broker, "market_is_open") else True
 
     def _record(self, sig: Signal, qty: float, order_id: str, status: str) -> None:
@@ -249,7 +275,7 @@ class ExecutionBot:
             if new:
                 w.writerow(["time", "bot", "symbol", "action", "qty", "price", "reason", "status", "order_id"])
             w.writerow([datetime.now(timezone.utc).isoformat(timespec="seconds"), sig.bot_id, sig.symbol,
-                        sig.action, qty, round(sig.price, 2), sig.reason, status, order_id])
+                        sig.action, qty, px(sig.price), sig.reason, status, order_id])
 
     def handle_ai(self) -> None:
         """Second opinions that came back: a confident SKIP blocks the buy (veto mode); otherwise it goes ahead."""
@@ -271,7 +297,7 @@ class ExecutionBot:
             self.handle_signal(sig, ai_done=True)
 
     def handle_signal(self, sig: Signal, approved: bool = False, ai_done: bool = False) -> str | None:
-        positions = self.broker.get_positions()
+        positions = self.positions()
         equity = self.broker.equity()
         if sig.action == "buy" and self.paused:
             return "Buying is paused."
@@ -316,7 +342,7 @@ class ExecutionBot:
                 if qty <= 0 or qty * sig.price < 1:
                     log.debug("skip buy %s: not enough cash or whole shares only", sig.symbol)
                     return "Not enough cash."
-            elif self.opened_today.get(sig.symbol) == datetime.now(timezone.utc).date():
+            elif self.desk == "stocks" and self.opened_today.get(sig.symbol) == datetime.now(timezone.utc).date():
                 # Selling a stock bought today is a "day trade". Small margin accounts get 3 per 5 days.
                 left = self.broker.day_trades_left()
                 urgent = sig.reason.lower().startswith(("stop-loss", "sell-all", "breakeven stop"))
@@ -364,7 +390,7 @@ class ExecutionBot:
             self.recent_trades.appendleft({
                 "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "symbol": sig.symbol, "action": sig.action, "qty": qty,
-                "price": round(sig.price, 2), "reason": sig.reason,
+                "price": px(sig.price), "reason": sig.reason,
                 "score": sig.score, "notes": sig.notes, "profit": profit,
                 "setup": sig.setup, "plan": sig.plan, "odds": sig.odds, "ai": sig.ai,
                 "source": "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"})
@@ -395,29 +421,29 @@ class ExecutionBot:
             self.schwab_warned = today
             self.notice("Your Schwab sign-in ends within a day: tap Connect Schwab in the Broker tab to renew it.")
             self.pnl.push("Reconnect Schwab", "Schwab's sign-in lasts 7 days. Open the bot, Broker tab, Connect Schwab.", "warning")
-        held = self.broker.get_positions()
+        held = self.positions()
         if any(k not in held for k in self.plans):   # sold some other way (e.g. by hand)
             self.plans = {k: v for k, v in self.plans.items() if k in held}
             self._save_plans()
         for sig in self.risk.exits(held, self.plans, today):
             sig.bot_id = -1  # executor-generated
             self.handle_signal(sig)
-        self.pnl.tick(self.broker.equity(), self.day_start_equity, self.broker.get_positions(), self._market_open())
+        self.pnl.tick(self.broker.equity(), self.day_start_equity, self.positions(), self._market_open())
 
     def status(self) -> str:
-        pos = self.broker.get_positions()
+        pos = self.positions()
         tracked = sum(h.get("got_data", 0) for h in self.health.values())
         return (f"equity ${self.broker.equity():,.0f} | {len(pos)} positions | {self.n_trades} trades | "
                 f"{len(self.health)}/{self.cfg.num_scanner_bots} scanners up, {tracked} stocks with data"
                 + (" | HALTED" if self.risk.halted else ""))
 
     def sell_all(self) -> None:
-        for p in self.broker.get_positions().values():
+        for p in self.positions().values():
             self.handle_signal(Signal(p.symbol, "sell", p.current_price, "sell-all from phone", -1))
 
     def snapshot(self) -> dict:
         with self.lock:
-            pos = self.broker.get_positions()
+            pos = self.positions()
             eq = self.broker.equity()
             return {
                 "mode": self.cfg.mode, "equity": round(eq, 2),
@@ -427,8 +453,8 @@ class ExecutionBot:
                 "uptime_min": int((time.time() - self.started) / 60),
                 "scanners": [{"id": k, **v} for k, v in sorted(self.health.items())],
                 "num_scanners": self.cfg.num_scanner_bots,
-                "positions": sorted(({"symbol": p.symbol, "qty": p.qty, "entry": round(p.avg_entry, 2),
-                                      "price": round(p.current_price, 2), "value": round(p.market_value, 2),
+                "positions": sorted(({"symbol": p.symbol, "qty": p.qty, "entry": px(p.avg_entry),
+                                      "price": px(p.current_price), "value": round(p.market_value, 2),
                                       "pl_pct": round((p.current_price / p.avg_entry - 1) * 100, 2) if p.avg_entry else 0}
                                      for p in pos.values()), key=lambda x: -x["value"]),
                 "recent_trades": list(self.recent_trades)[:25],
@@ -441,7 +467,7 @@ class ExecutionBot:
                 "win_rate": round(self.pnl.wins / (self.pnl.wins + self.pnl.losses) * 100)
                 if self.pnl.wins + self.pnl.losses else None,
                 "notifications": bool(self.pnl.topic),
-                "prices": {k: round(v, 2) for k, v in self.prices.items()},
+                "prices": {k: px(v) for k, v in self.prices.items()},
                 "broker": self.broker_info(),
                 "notices": list(self.notices),
                 "changes": {k: v["change_pct"] for k, v in self.stats.items() if "change_pct" in v},
@@ -499,11 +525,11 @@ class ExecutionBot:
             bot = next((b for b, lst in enumerate(self.shards) if sym in lst), None)
             if bot is None and sym not in self.profiles:
                 return None
-            pos = self.broker.get_positions().get(sym)
+            pos = self.positions().get(sym)
             r = self.cfg.risk
             held = None
             if pos:
-                held = {"qty": pos.qty, "entry": round(pos.avg_entry, 2), "price": round(pos.current_price, 2),
+                held = {"qty": pos.qty, "entry": px(pos.avg_entry), "price": px(pos.current_price),
                         "value": round(pos.market_value, 2),
                         "pl": round((pos.current_price - pos.avg_entry) * pos.qty, 2),
                         "pl_pct": round((pos.current_price / pos.avg_entry - 1) * 100, 2) if pos.avg_entry else 0,

@@ -45,6 +45,15 @@ rebuilt into this bot (it holds stocks for days, on daily bars):
 All the settings are in `config.yaml` under `playbook:`. Not financial advice: the replays use the past and
 can't see the future, and most people who trade often lose money.
 
+### The crypto galaxy
+
+A second desk trades coins 24/7 through Alpaca, with its own galaxy on the phone (tap **₿ Crypto** at the top,
+or open `/crypto`). The ₿ sun is the crypto trading bot; five planets are scanner bots for coin families
+(Layer 1, Payments, DeFi, Web3, Meme); the moons are the coins. It has its **own budget** (`CRYPTO_MAX_CAPITAL`,
+required for live crypto), wider stops for crypto's bigger swings, and no market hours or day-trade rule.
+It uses the same playbook and safety checks, and keeps its positions apart from the stock desk's.
+Turn it off with `CRYPTO=off`. Schwab's API has no crypto, so with `BROKER=schwab` the crypto desk practices.
+
 ### Charles Schwab
 
 The bot can trade through Schwab instead of Alpaca (`BROKER=schwab`), using Schwab's official Trader API.

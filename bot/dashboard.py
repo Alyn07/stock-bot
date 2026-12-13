@@ -73,7 +73,8 @@ def made_password() -> str:
     return "-".join(chars[i:i + 4] for i in range(0, 12, 4))
 
 
-def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
+def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> ThreadingHTTPServer:
+    desks = {k: v for k, v in (desks or {}).items() if v}
     password = os.getenv("DASHBOARD_PASSWORD", "")
     if os.getenv("PORT") and len(password) < 8:
         # Running on a cloud host (it sets PORT): never expose controls without a password,
@@ -121,26 +122,33 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
                 return self._send(icon, "image/png")
             if not self._authed():
                 return
-            if self.path == "/":
+            ex, path = self._desk()
+            if path in ("/", "/crypto"):   # the stock galaxy, or the crypto galaxy
                 return self._send(page, "text/html; charset=utf-8")
-            if self.path.startswith("/tex/") and self.path[5:] in TEXTURES:   # planet surface maps
-                return self._send(TEXTURES[self.path[5:]], "image/jpeg", cache="private, max-age=604800")
-            if self.path == "/manifest.json":
+            if path.startswith("/tex/") and path[5:] in TEXTURES:   # planet surface maps
+                return self._send(TEXTURES[path[5:]], "image/jpeg", cache="private, max-age=604800")
+            if path == "/manifest.json":
                 return self._send(MANIFEST, "application/manifest+json")
-            if self.path == "/api/universe":  # which bot watches which stock (for the brain)
-                return self._send(json.dumps({"shards": executor.shards, "profiles": executor.profiles}).encode(),
+            if path == "/api/universe":  # which bot watches which stock (for the brain)
+                return self._send(json.dumps({"shards": ex.shards, "profiles": ex.profiles}).encode(),
                                   "application/json")
-            if self.path.startswith("/api/stock/"):  # tap a stock: company facts + the bot's research
-                info = executor.stock_info(unquote(self.path[len("/api/stock/"):])[:12])
+            if path.startswith("/api/stock/"):  # tap a stock: company facts + the bot's research
+                info = ex.stock_info(unquote(path[len("/api/stock/"):])[:12])
                 if info is None:
                     return self._send(b'{"error":"unknown stock"}', "application/json", 404)
-                info["news"] = executor.news.get(info["symbol"]) if executor.news else None   # outside the lock
+                info["news"] = ex.news.get(info["symbol"]) if ex.news else None   # outside the lock
                 return self._send(json.dumps(info).encode(), "application/json")
-            if self.path == "/api/status":
-                return self._send(json.dumps(executor.snapshot()).encode(), "application/json")
+            if path == "/api/status":
+                return self._send(json.dumps(ex.snapshot()).encode(), "application/json")
             if self.path.startswith("/schwab/"):
                 return self._schwab()
             self._send(b"not found", "text/plain", 404)
+
+        def _desk(self):
+            """/api/crypto/... talks to the crypto desk; everything else to the stock desk."""
+            if self.path.startswith("/api/crypto/") and "crypto" in desks:
+                return desks["crypto"], "/api/" + self.path[len("/api/crypto/"):]
+            return executor, self.path
 
         def _page(self, title: str, text: str, code: int = 200):
             body = (f'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)}</title>'
@@ -184,31 +192,32 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
             # Custom header blocks other websites from pressing the buttons (CSRF).
             if self.headers.get("X-Stock-Bot") != "1":
                 return self._send(b"forbidden", "text/plain", 403)
-            if self.path in ("/api/ticket", "/api/approve-mode"):
+            ex, path = self._desk()
+            if path in ("/api/ticket", "/api/approve-mode"):
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                     body = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
                 except Exception:
                     return self._send(b'{"error":"bad request"}', "application/json", 400)
-                with executor.lock:
-                    if self.path == "/api/ticket":
-                        msg = executor.decide_ticket(str(body.get("id", "")), bool(body.get("approve")))
+                with ex.lock:
+                    if path == "/api/ticket":
+                        msg = ex.decide_ticket(str(body.get("id", "")), bool(body.get("approve")))
                     else:
-                        executor.approve_mode = bool(body.get("on"))
-                        msg = ("Every buy now waits for your yes." if executor.approve_mode
+                        ex.approve_mode = bool(body.get("on"))
+                        msg = ("Every buy now waits for your yes." if ex.approve_mode
                                else "The bot buys on its own again (every risk check still applies).")
-                        log.info("approve mode %s from phone", "ON" if executor.approve_mode else "OFF")
+                        log.info("approve mode %s from phone", "ON" if ex.approve_mode else "OFF")
                 return self._send(json.dumps({"ok": True, "message": msg}).encode(), "application/json")
-            with executor.lock:
-                if self.path == "/api/pause":
-                    executor.paused = True
+            with ex.lock:
+                if path == "/api/pause":
+                    ex.paused = True
                     log.info("PAUSED from phone (no new buys)")
-                elif self.path == "/api/resume":
-                    executor.paused = False
+                elif path == "/api/resume":
+                    ex.paused = False
                     log.info("RESUMED from phone")
-                elif self.path == "/api/sell-all":
-                    executor.paused = True
-                    executor.sell_all_requested = True
+                elif path == "/api/sell-all":
+                    ex.paused = True
+                    ex.sell_all_requested = True
                     log.warning("SELL ALL requested from phone; buying paused")
                 else:
                     return self._send(b"not found", "text/plain", 404)

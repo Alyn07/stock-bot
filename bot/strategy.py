@@ -30,6 +30,11 @@ class Signal:
     ai: list | None = None                           # second opinions from Claude / Grok (buys)
 
 
+def _rp(x) -> float:
+    x = float(x)
+    return round(x, 2) if abs(x) >= 1 else float(f"{x:.4g}")
+
+
 def rsi(close: pd.Series, period: int = 14) -> pd.Series:
     delta = close.diff()
     gain = delta.clip(lower=0).ewm(alpha=1 / period, adjust=False).mean()
@@ -101,15 +106,15 @@ def stock_stats(bars: pd.DataFrame, params: dict, peer_momentum: float = 0.0) ->
     if len(close) < 2:
         return out
     price = float(close.iloc[-1])
-    out.update(price=round(price, 2), change_pct=round((price / float(close.iloc[-2]) - 1) * 100, 2),
-               high=round(float(close.max()), 2), low=round(float(close.min()), 2),
-               closes=[round(float(x), 2) for x in close.tail(60)])
+    out.update(price=_rp(price), change_pct=round((price / float(close.iloc[-2]) - 1) * 100, 2),
+               high=_rp(close.max()), low=_rp(close.min()),
+               closes=[_rp(x) for x in close.tail(60)])
     if len(close) >= params["slow_sma"]:
         score, notes = research(bars, params, peer_momentum)
         f = float(close.tail(params["fast_sma"]).mean())
         s = float(close.tail(params["slow_sma"]).mean())
         out.update(score=score, notes=notes, rsi=round(float(rsi(close, params["rsi_period"]).iloc[-1]), 1),
-                   sma_fast=round(f, 2), sma_slow=round(s, 2), trend="up" if f > s else "down",
+                   sma_fast=_rp(f), sma_slow=_rp(s), trend="up" if f > s else "down",
                    momentum_pct=round(momentum(close) * 100, 2), peer_momentum_pct=round(peer_momentum * 100, 2),
                    volatility_pct=round(float(close.pct_change().tail(20).std()) * 100, 2))
         try:
@@ -119,7 +124,7 @@ def stock_stats(bars: pd.DataFrame, params: dict, peer_momentum: float = 0.0) ->
             out["setups"] = []
         n = params.get("trend_sma", 50)
         if len(close) >= n:
-            out["sma_long"] = round(float(close.tail(n).mean()), 2)
+            out["sma_long"] = _rp(close.tail(n).mean())
         if "volume" in bars and len(bars) > 21:
             vol = bars["volume"]
             out["volume_ratio"] = round(float(vol.tail(3).mean() / max(vol.iloc[-23:-3].mean(), 1)), 2)

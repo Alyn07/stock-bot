@@ -58,6 +58,29 @@ playbook:
   trail_atr: 2.0             # once up 1x the risk, the stop follows 2 daily ranges under the highest price
   let_winners_run: true      # at the target, keep holding with a tight trailing stop instead of selling at once
 
+# ---- Crypto desk: a second galaxy trading coins 24/7 through Alpaca -------------
+# Its own budget (CRYPTO_MAX_CAPITAL env var, or max_capital below) and limits tuned for bigger swings.
+crypto:
+  enabled: true              # or CRYPTO=off in the environment
+  max_capital: null          # e.g. 200; live crypto trading needs a cap
+  strategy:
+    max_daily_volatility: 0.07   # coins move more than stocks
+    min_research_score: 60
+  risk:
+    max_open_positions: 10
+    position_size_pct: 0.10  # of the crypto budget
+    max_position_pct: 0.20
+    stop_loss_pct: 0.08
+    take_profit_pct: 0.12
+    min_price: 0             # coins can cost fractions of a cent
+    fractional_shares: true
+  playbook:
+    min_stop_pct: 0.03
+    max_loss_per_trade_pct: 0.01  # of the crypto budget
+    max_trades_per_day: 10
+    max_day_gain: 0.10
+    max_stretch_atr: 2.0
+
 # ---- AI second opinions (optional) ---------------------------------------------
 # Claude (ANTHROPIC_API_KEY) and/or Grok (XAI_API_KEY) review every buy idea that passed the risk check.
 # veto: a confident SKIP from any AI stops the buy (AI can stop a trade, never start one). advisor: just shown.

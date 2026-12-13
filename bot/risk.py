@@ -6,6 +6,7 @@ from datetime import date
 
 from .broker import Position
 from .strategy import Signal
+from .playbook import rp
 
 
 class RiskManager:
@@ -52,7 +53,7 @@ class RiskManager:
                     plan["stop"], plan["at_breakeven"] = max(plan["stop"], plan["entry"]), True
                 if plan.get("at_breakeven") and plan.get("trail_atr"):   # sell high: the stop follows the price up
                     k = 1.0 if plan.get("ran") else float(plan["trail_atr"])
-                    plan["stop"] = max(plan["stop"], round(plan["high"] - k * a, 2))
+                    plan["stop"] = max(plan["stop"], rp(plan["high"] - k * a))
                 if px <= plan["stop"]:
                     kind = ("trailing stop" if plan["stop"] > plan["entry"] else "breakeven stop") if plan.get("at_breakeven") else "stop-loss (plan)"
                     out.append(Signal(p.symbol, "sell", px, f"{kind} {px / p.avg_entry - 1:+.1%}"))
@@ -60,7 +61,7 @@ class RiskManager:
                     if plan.get("let_winners_run") and plan.get("trail_atr"):
                         if not plan.get("ran"):   # target reached: keep riding, but sell on the first 1-day-range dip
                             plan["ran"], plan["at_breakeven"] = True, True
-                            plan["stop"] = max(plan["stop"], round(px - a, 2))
+                            plan["stop"] = max(plan["stop"], rp(px - a))
                     else:
                         out.append(Signal(p.symbol, "sell", px, f"target hit {px / p.avg_entry - 1:+.1%}"))
                 elif today and plan.get("opened") and plan.get("max_days") and \
