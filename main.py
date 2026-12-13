@@ -23,6 +23,16 @@ from bot.dashboard import start_dashboard
 from bot.universe import load_profiles, load_universe, shard
 
 
+def _works_on_other_account(AlpacaBroker, cfg):
+    """Keys refused: see if they belong to the other kind of account (paper vs live), only to give a
+    clear message. Nothing is traded here."""
+    try:
+        AlpacaBroker(cfg.api_key, cfg.secret_key, paper=not cfg.paper).account()
+        return "live" if cfg.paper else "paper"
+    except Exception:
+        return None
+
+
 def connect_broker(cfg, log):
     """Check the brokerage connection before trading. Bad keys: fall back to the simulator and say
     why on the phone. Alpaca unreachable: retry, then exit so the host restarts the bot."""
@@ -41,8 +51,16 @@ def connect_broker(cfg, log):
                 code = None
             if code in (401, 403):
                 kind = "paper" if cfg.paper else "live"
-                cfg.issues.append(f"Alpaca rejected your keys (error {code}). Check they're copied exactly, "
-                                  f"and that they are {kind}-account keys (paper and live keys are different).")
+                other = _works_on_other_account(AlpacaBroker, cfg)
+                if other == "live":
+                    msg = ("These are LIVE (real money) Alpaca keys, but the bot is set to practice. To trade real money set "
+                           "BOT_MODE=live, MAX_CAPITAL (your cap) and CONFIRM_LIVE_TRADING=yes; or use paper keys to practice.")
+                elif other == "paper":
+                    msg = "These are PAPER (practice) Alpaca keys, but the bot is set to live. Use your live-account keys for real money."
+                else:
+                    msg = (f"Alpaca rejected your keys (error {code}). Check they're copied exactly (no spaces), "
+                           f"and that they are {kind}-account keys (paper and live keys are different).")
+                cfg.issues.append(msg)
                 cfg.mode = "sim"
                 log.error(cfg.issues[-1])
                 return None

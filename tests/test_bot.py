@@ -253,6 +253,32 @@ def test_bad_keys_fall_back_to_simulator(monkeypatch):
     assert cfg.mode == "sim" and "rejected your keys" in cfg.issues[0]
 
 
+def test_live_keys_in_practice_mode_get_a_clear_message(monkeypatch):
+    import logging
+    import bot.broker
+    from bot.config import load_config
+    from main import connect_broker
+
+    class Rejected(Exception):
+        status_code = 401
+
+    class LiveOnly:
+        def __init__(self, *a, paper=True, **k):
+            self.paper = paper
+
+        def account(self):
+            if self.paper:
+                raise Rejected("unauthorized")
+            return object()
+
+    monkeypatch.setattr(bot.broker, "AlpacaBroker", LiveOnly)
+    for k, v in {"BOT_MODE": "paper", "ALPACA_API_KEY": "k", "ALPACA_SECRET_KEY": "s"}.items():
+        monkeypatch.setenv(k, v)
+    cfg = load_config(ROOT / "config.yaml")
+    assert connect_broker(cfg, logging.getLogger("t")) is None
+    assert cfg.mode == "sim" and "LIVE" in cfg.issues[0]
+
+
 def test_never_borrows_and_avoids_day_trades(tmp_path):
     class SmallMargin(SimBroker):
         left = 3
