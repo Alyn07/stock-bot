@@ -338,14 +338,14 @@ async function getJSON(url) {
 // ---------------- The solar system ----------------
 // The sun is the trading bot, each planet is a scanner bot, each moon is a stock that bot watches.
 const PLANET = [
-  {r: 4.5, orbit: .24, speed: 1.00, phase: .3,  spin: .9,  kind: "rock",  base: [150, 144, 138], dark: [95, 90, 86],    atmo: null},
-  {r: 6,   orbit: .34, speed: .80,  phase: 2.2, spin: -.5, kind: "cloud", base: [233, 204, 150], dark: [196, 160, 102], atmo: [255, 220, 160]},
-  {r: 6.5, orbit: .44, speed: .66,  phase: 4.1, spin: 1.2, kind: "earth", base: [52, 110, 210],  dark: [60, 140, 80],    atmo: [120, 180, 255]},
-  {r: 5.5, orbit: .54, speed: .54,  phase: 1.1, spin: 1.1, kind: "rock",  base: [200, 112, 70],  dark: [140, 70, 45],    atmo: [230, 150, 110]},
-  {r: 10,  orbit: .69, speed: .42,  phase: 5.3, spin: 2.0, kind: "bands", base: [222, 190, 150], dark: [170, 120, 85],   atmo: null},
-  {r: 8.5, orbit: .80, speed: .34,  phase: 3.2, spin: 1.8, kind: "bands", base: [234, 214, 160], dark: [196, 170, 110],  atmo: null, band: true},
-  {r: 7,   orbit: .90, speed: .28,  phase: .9,  spin: -1.4, kind: "ice",  base: [150, 220, 230], dark: [110, 190, 205],  atmo: [170, 240, 250]},
-  {r: 7,   orbit: .99, speed: .23,  phase: 4.6, spin: 1.5, kind: "ice",   base: [70, 110, 225],  dark: [50, 80, 190],    atmo: [110, 150, 255]},
+  {r: 4.5, orbit: .30, speed: 1.00, phase: .3,  spin: .9,  kind: "rock",  base: [150, 144, 138], dark: [95, 90, 86],    atmo: null},
+  {r: 6,   orbit: .39, speed: .80,  phase: 2.2, spin: -.5, kind: "cloud", base: [233, 204, 150], dark: [196, 160, 102], atmo: [255, 220, 160]},
+  {r: 6.5, orbit: .48, speed: .66,  phase: 4.1, spin: 1.2, kind: "earth", base: [52, 110, 210],  dark: [60, 140, 80],    atmo: [120, 180, 255]},
+  {r: 5.5, orbit: .565, speed: .54,  phase: 1.1, spin: 1.1, kind: "rock",  base: [200, 112, 70],  dark: [140, 70, 45],    atmo: [230, 150, 110]},
+  {r: 10,  orbit: .71, speed: .42,  phase: 5.3, spin: 2.0, kind: "bands", base: [222, 190, 150], dark: [170, 120, 85],   atmo: null},
+  {r: 8.5, orbit: .815, speed: .34,  phase: 3.2, spin: 1.8, kind: "bands", base: [234, 214, 160], dark: [196, 170, 110],  atmo: null, band: true},
+  {r: 7,   orbit: .91, speed: .28,  phase: .9,  spin: -1.4, kind: "ice",  base: [150, 220, 230], dark: [110, 190, 205],  atmo: [170, 240, 250]},
+  {r: 7,   orbit: 1.0, speed: .23,  phase: 4.6, spin: 1.5, kind: "ice",   base: [70, 110, 225],  dark: [50, 80, 190],    atmo: [110, 150, 255]},
 ];
 const xe = v => String(v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const usedOf = i => typeof lobeUsed === "function" ? lobeUsed(i) : true;
@@ -455,7 +455,7 @@ function layout() {
   sky.style.width = W + "px"; sky.style.height = H + "px"; sky.style.top = cv.offsetTop + "px"; sky.style.left = cv.offsetLeft + "px"; skyN = 0;
   { vig.style.width = W + "px"; vig.style.height = H + "px"; vig.style.top = cv.offsetTop + "px"; vig.style.left = cv.offsetLeft + "px"; }
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  SX = W / 2; SY = H * .5; RX = Math.min(W / 2 - 30, (H / 2 - 38) / TILT); RY = RX * TILT;
+  SX = W / 2; SY = H * .5; RX = Math.min(W / 2 - 30, (H / 2 - 38) / TILT); RY = RX * TILT; SIZEK = Math.max(1, Math.min(1.8, RX / 175));
   // background: deep space with two faint nebulae
   sky.style.background = `radial-gradient(circle ${(.5 * W) | 0}px at 15% 20%, rgba(40,90,120,.16), rgba(40,90,120,0)),
     radial-gradient(circle ${(.45 * W) | 0}px at 88% 85%, rgba(120,70,40,.16), rgba(120,70,40,0)), #05070b`;
@@ -555,7 +555,7 @@ function celebrate() {   // golden fireworks when the account reaches a new high
 const intro = {t: still ? 1 : 0};
 const ease = t => 1 - (1 - t) ** 3;
 const belt = [];   // asteroid belt between Mars and Jupiter
-{ const r = rng(21); for (let k = 0; k < 150; k++) belt.push({a: r() * Math.PI * 2, o: .615 + (r() - .5) * .05, s: .5 + r() * 1.1, sp: .025 + r() * .03, b: .25 + r() * .5}); }
+{ const r = rng(21); for (let k = 0; k < 150; k++) belt.push({a: r() * Math.PI * 2, o: .638 + (r() - .5) * .045, s: .5 + r() * 1.1, sp: .025 + r() * .03, b: .25 + r() * .5}); }
 const flares = [0, 1, 2].map(k => ({a: k * 2.1, t: k * .33}));
 const taps = [];
 // You can spin things: drag in space to turn the whole solar system, drag a planet to spin it and its moons.
@@ -567,9 +567,10 @@ function planetPos(i) {
   return [SX + Math.cos(a) * RX * p.orbit * k, SY + Math.sin(a) * RY * p.orbit * k, a];
 }
 let zeG = 0;   // how far the camera has flown in (0..1)
+let SIZEK = 1;   // planets, moons and the sun grow with the canvas (1 on a phone)
 // Perspective: each planet's size factor from where it is on its orbit (bigger in front, smaller behind).
 const DEP = PLANET.map(() => 1);
-const depthOf = i => i === focus ? 1 + (DEP[i] - 1) * (1 - zeG) : DEP[i];
+const depthOf = i => (i === focus ? 1 + (DEP[i] - 1) * (1 - zeG) : DEP[i]) * SIZEK;
 function updateDepth() {
   for (let i = 0; i < PLANET.length; i++) {
     const p = PLANET[i], a = p.phase + clock * p.speed * .22 + sysRot;
@@ -1114,7 +1115,7 @@ function drawMoons(i, back) {
   const TAU = Math.PI * 2;
   for (const s of moonsOf[i]) {
     if (s.back !== back) continue;
-    const held = !!ex.pos[s.sym], depth = (back ? .7 : 1) * (s.tw || 1) * (moonF && s !== moonF ? 1 - .85 * meG : 1), rad = Math.round((held ? 3 : 2.35) * s.sz * (i === focus ? 1 - .2 * zeG : 1) * 10) / 10;
+    const held = !!ex.pos[s.sym], depth = (back ? .7 : 1) * (s.tw || 1) * (moonF && s !== moonF ? 1 - .85 * meG : 1), rad = Math.round((held ? 3 : 2.35) * s.sz * (i === focus ? 1 - .2 * zeG : 1) * depthOf(i) * 10) / 10;
     if (s === moonF && meG > .01) continue;   // drawn last, on top of everything (see the zoom block)
     if (held || s.heat > .02 || s.shine > 0) {   // extra glows only for moons that need them
       const halo = (img, k, a) => { cx.globalAlpha = a; cx.drawImage(img, s.x - rad * k, s.y - rad * k, rad * k * 2, rad * k * 2); };
@@ -1156,7 +1157,7 @@ function drawScanner(i, x, y) {
   if (blink) { cx.fillStyle = "rgba(255,90,78,.95)"; cx.beginPath(); cx.arc(sx, sy - 2, 1, 0, Math.PI * 2); cx.fill(); }
 }
 function drawSun(now) {
-  const beat = 1 + Math.sin(now / 900) * (still ? 0 : .04), R = 14 * beat * (1 + sunHeat * .25) * (.2 + .8 * ease(intro.t));
+  const beat = 1 + Math.sin(now / 900) * (still ? 0 : .04), R = 14 * SIZEK * beat * (1 + sunHeat * .25) * (.2 + .8 * ease(intro.t));
   // the corona leans gold on a good day, red on a bad one
   const g1 = Math.round(170 + 40 * mood), b1 = Math.round(70 + 20 * mood);
   const corona = cx.createRadialGradient(SX, SY, R * .6, SX, SY, R * 4.2);
@@ -1486,6 +1487,8 @@ function spaceEvent(kind, p = {}) {
     SPACE.grow[kind === "loss" ? "bh" : "nb"] = 1;
   } else if (kind === "blocked") {   // a meteor from the edge of the sky, burning up on the sun's shield
     const a = Math.random() * Math.PI * 2, R = Math.hypot(W, H) * .6;
+    if (SPACE.meteors.length >= 3 || clock - (SPACE.lastMeteor || -9) < 4) return;   // a calm sky
+    SPACE.lastMeteor = clock;
     SPACE.meteors.push({x: SX + Math.cos(a) * R, y: SY + Math.sin(a) * R * .7, a, t: 0, sym: p.symbol || p.sym || "", reason: p.reason || "", trail: []});
   }
 }
@@ -1759,7 +1762,7 @@ const K = {dt: 1 / 60, f: 1, heat: .965, sun: .94, drag: .985};
 let onScreen = true;
 new IntersectionObserver(e => { onScreen = e[0].isIntersecting; }).observe(cv);
 // Adaptive quality: if this phone can't keep up, lower the pixel density a step (never below 1.5×).
-let dprCap = 2, slowFrames = 0, ema = 16;
+let dprCap = 2.5, slowFrames = 0, ema = 16;
 function frame(now) {
   if (!onScreen || document.hidden) { last = now; requestAnimationFrame(frame); return; }
   if (!W) layout();
@@ -1983,9 +1986,17 @@ function frame(now) {
   }
   // planet names
   cx.textAlign = "center"; cx.lineJoin = "round"; cx.font = "600 12px -apple-system, system-ui, sans-serif";
-  if (ze < 1) for (const i of order) {
-    const [x, y] = toScreen(pp[i][0], pp[i][1] - ringR(i, RINGS - 1) * RT - 7 / cam.k);
-    cx.globalAlpha = (i === focus ? 1 - ze : 1 - ze * 1.5) * (1 - seG);   // names fade out when you fly to the sun
+  const taken = [];
+  { const [sx, sy] = toScreen(SX, SY), sr = 18 * SIZEK * cam.k; taken.push([sx - sr - 10, sy - sr, sx + sr + 10, sy + sr]); }   // keep clear of the sun
+  if (ze < 1) for (const i of [...order].reverse()) {   // nearest planets pick their spot first
+    const w = cx.measureText(LOBES[i]).width + 8, hit = b => taken.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
+    let [x, y] = toScreen(pp[i][0], pp[i][1] - ringR(i, RINGS - 1) * RT - 7 / cam.k), box = [x - w / 2, y - 12, x + w / 2, y + 3], dim = 1;
+    if (hit(box)) {
+      const [x2, y2] = toScreen(pp[i][0], pp[i][1] + ringR(i, RINGS - 1) * RT + 15 / cam.k), b2 = [x2 - w / 2, y2 - 12, x2 + w / 2, y2 + 3];
+      if (!hit(b2)) { x = x2; y = y2; box = b2; } else dim = .35;
+    }
+    taken.push(box);
+    cx.globalAlpha = (i === focus ? 1 - ze : 1 - ze * 1.5) * (1 - seG) * dim;   // names fade out when you fly to the sun
     if (cx.globalAlpha <= 0) continue;
     cx.strokeStyle = "rgba(5,7,11,.9)"; cx.lineWidth = 4; cx.strokeText(LOBES[i], x, y);
     cx.fillStyle = "rgba(232,240,252,.95)"; cx.fillText(LOBES[i], x, y);
@@ -2173,7 +2184,7 @@ function pickAt(mx, my) {
   for (const q of pulses) if (q.hx != null && Math.hypot(q.hx - mx, q.hy - my) < 14) return {type: "moon", s: q.s};
   if (bigComet && Math.hypot(bigComet.x - mx, bigComet.y - my) < 22) return {type: "comet", x: mx, y: my};
   const e = Math.hypot((mx - SX) / RX, (my - SY) / RY);
-  if (usedOf(4) && e > .585 && e < .645) return {type: "belt", x: mx, y: my};
+  if (usedOf(4) && e > .612 && e < .664) return {type: "belt", x: mx, y: my};
   for (const i of used) { const k = ringR(i, RINGS - 1); const [x, y] = planetPos(i); if (Math.hypot((mx - x) / k, (my - y) / (k * RT)) < 1.15) return {type: "planet", i}; }
   for (const i of used) if (Math.abs(e - PLANET[i].orbit) < .02) return {type: "planet", i};
   return {type: "space", x: mx, y: my};
