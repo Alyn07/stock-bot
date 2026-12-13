@@ -187,3 +187,23 @@ def test_hourly_pnl_report(tmp_path, monkeypatch):
     assert rep.tick(10_060, 9_900, pos, market_open=False)["kind"] == "close"
     rep.hour_start_time -= 3600
     assert rep.tick(10_060, 9_900, pos, market_open=False) is None
+
+
+def test_tap_a_stock_info(tmp_path):
+    """The bubble you get when you tap a stock: company facts, research, indicators, position."""
+    from bot.strategy import stock_stats
+    from bot.universe import load_profiles
+    profiles = load_profiles(ROOT / "tickers.csv")
+    assert profiles["AAPL"]["name"].startswith("Apple") and profiles["AAPL"]["etfs"][-1] == "XLK"
+    assert all(p["name"] and p["sector"] for p in profiles.values())
+    ex = _executor(tmp_path)
+    ex.shards, ex.profiles = [["AAPL"], ["MSFT"]], profiles
+    params = ex.cfg.strategy
+    st = stock_stats(_bars([100 + i * .5 for i in range(80)]), params)
+    assert st["score"] >= 0 and len(st["notes"]) == 6 and st["trend"] == "up" and len(st["closes"]) == 60
+    ex._process("stats", 0, {"AAPL": st})
+    ex.handle_signal(Signal("AAPL", "buy", 100, "t", bot_id=0))
+    info = ex.stock_info("aapl")
+    assert info["bot"] == 0 and info["profile"]["sector"] == "Information Technology"
+    assert info["stats"]["rsi"] == st["rsi"] and info["position"]["stop"] == 96.0 and info["trades"]
+    assert ex.stock_info("NOPE") is None
