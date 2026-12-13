@@ -546,7 +546,7 @@ function texel(look, x, y, z, lat, lon, o, tmp) {
   } else if (look === "venus") {
     const q = fbm(x * 1.8, y * 1.8, z * 1.8, 4);
     const v = fbm(x * 2 + q * 1.8, y * 6 + q, z * 2 + q * 1.8, 6) + Math.abs(lat) * .08;
-    mixc([206, 168, 108], [250, 236, 196], sstep(.32, .72, v), c);
+    mixc([224, 194, 140], [248, 234, 196], sstep(.3, .75, v), c);
   } else if (look === "jupiter" || look === "saturn") {
     const sat = look === "saturn";
     const q = fbm(x * 3, y * 3, z * 3, 4), w = fbm(x * 9 + q * 2, y * 9, z * 9 + q * 2, 5);
@@ -594,7 +594,7 @@ function stepMaps(m) {
       texel(m.look, px, sl, pz, lat, lon, o);
       m.rgb[t * 3] = o.c[0]; m.rgb[t * 3 + 1] = o.c[1]; m.rgb[t * 3 + 2] = o.c[2];
       if (m.h) m.h[t] = o.h;
-      if (m.sea) { m.sea[t] = o.sea; m.lights[t] = o.light; m.clouds[t] = o.cloud; }
+      if (m.sea) { m.sea[t] = o.sea * 255; m.lights[t] = o.light; m.clouds[t] = o.cloud; }
     }
   }
   if (genLeft !== Infinity) genLeft = Math.max(0, genLeft - (performance.now() - t0));
@@ -643,6 +643,47 @@ function sphereLUT(n, tilt, tw, th) {
   return L;
 }
 
+const LIN = new Float32Array(256), SRGB = new Uint8Array(4096);
+for (let i = 0; i < 256; i++) LIN[i] = Math.pow(i / 255, 2.2);
+for (let i = 0; i < 4096; i++) SRGB[i] = Math.round(255 * Math.pow(i / 4095, 1 / 2.2));
+// Real surface maps made from spacecraft pictures (NASA public domain; Earth via the three.js example maps).
+// The generated surfaces are shown until these arrive, and stay for Mercury, Venus and Uranus.
+const TEX = {
+  earth: {day: "earth_day.jpg", night: "earth_night.jpg", clouds: "earth_clouds.jpg", spec: "earth_spec.jpg", norm: "earth_norm.jpg"},
+  mars: {day: "mars.jpg"}, jupiter: {day: "jupiter.jpg"}, saturn: {day: "saturn.jpg"}, neptune: {day: "neptune.jpg"},
+};
+const TEX_BASE = "tex/";
+const loadImg = src => new Promise((ok, no) => { const im = new Image(); im.decoding = "async"; im.onload = () => ok(im); im.onerror = no; im.src = src; });
+function pixelsOf(im, w, h) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d", {willReadFrequently: true}); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, w, h);
+  return g.getImageData(0, 0, w, h).data;
+}
+async function loadReal(g) {
+  const T = TEX[g.look]; if (!T) return;
+  try {
+    const ims = {}; for (const k in T) ims[k] = await loadImg(TEX_BASE + T[k]);
+    const W0 = ims.day.naturalWidth, H0 = ims.day.naturalHeight;
+    for (const [tw, th, slot] of [[512, 256, "lo"], [W0, H0, "hi"]]) {
+      const m = makeMaps(g.look, tw, th), n = tw * th, d = pixelsOf(ims.day, tw, th);
+      for (let t = 0; t < n; t++) { m.rgb[t * 3] = d[t * 4]; m.rgb[t * 3 + 1] = d[t * 4 + 1]; m.rgb[t * 3 + 2] = d[t * 4 + 2]; }
+      m.h = null; m.sx = m.sy = null;
+      if (g.look === "earth") {
+        const ni = pixelsOf(ims.night, tw, th), cl = pixelsOf(ims.clouds, tw, th), sp = pixelsOf(ims.spec, tw, th), nm = pixelsOf(ims.norm, tw, th);
+        m.sx = new Float32Array(n); m.sy = new Float32Array(n);
+        for (let t = 0; t < n; t++) {
+          m.lights[t] = ni[t * 4] > 30 ? ni[t * 4] : 0; m.clouds[t] = cl[t * 4]; m.sea[t] = sp[t * 4];
+          const z = Math.max(.35, nm[t * 4 + 2] / 255);   // relief from the normal map: slopes east and north
+          m.sx[t] = -(nm[t * 4] - 128) / 127 / z * .35; m.sy[t] = -(nm[t * 4 + 1] - 128) / 127 / z * .35;
+        }
+        m.gain = 1.25;
+      }
+      m.row = th; m.done = true; m.real = true;
+      g[slot] = m;
+    }
+    g.real = true; g.last = null;
+  } catch (e) { /* keep the generated surface */ }
+}
 const globes = PLANET.map((p, i) => ({look: LOOKS[i] || "mercury", lo: null, hi: null, views: {}}));
 function globeView(g, n) {
   let v = g.views[n];
@@ -659,8 +700,10 @@ function renderGlobe(i, n, m, lonOff, cloudOff, Lx, Ly, Lz) {
   const {idx, f, cnt, A} = lut, buf = v.buf, {rgb, sx, sy, sea, lights, clouds, tw} = m;
   const TAU = Math.PI * 2, offT = ((Math.floor(lonOff / TAU * tw) % tw) + tw) % tw, offC = ((Math.floor(cloudOff / TAU * tw) % tw) + tw) % tw;
   let hx = Lx, hy = Ly, hz = Lz + 1; const hl = Math.hypot(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
-  const amb = S.amb, soft = S.soft, limb = S.limb, bump = S.bump, air = S.air, airK = S.airK, ring = g.look === "saturn";
-  const LA = Lx * A[0] + Ly * A[1] + Lz * A[2];
+  const amb = S.amb, soft = S.soft, limb = S.limb, bump = S.bump * (m.bs || 1), ring = g.look === "saturn";
+  const air = S.air, airK = S.airK, ar = air ? LIN[air[0]] * airK : 0, ag = air ? LIN[air[1]] * airK : 0, ab = air ? LIN[air[2]] * airK : 0;
+  const LA = Lx * A[0] + Ly * A[1] + Lz * A[2], gain = m.gain || 1;
+  // all lighting is done in linear light, then turned back into screen colours (that is what makes the shading look photographic)
   for (let k = 0, j = 0; k < cnt; k++, j += 12) {
     let u = f[j + 9] + offT; if (u >= tw) u -= tw;
     const t = f[j + 10] + u, nx0 = f[j], ny0 = f[j + 1], nz0 = f[j + 2];
@@ -678,17 +721,23 @@ function renderGlobe(i, n, m, lonOff, cloudOff, Lx, Ly, Lz) {
       const tt = -(nx0 * A[0] + ny0 * A[1] + nz0 * A[2]) / LA;
       if (tt > 0) { const qx = nx0 + tt * Lx, qy = ny0 + tt * Ly, qz = nz0 + tt * Lz; d *= 1 - ringOp(Math.sqrt(qx * qx + qy * qy + qz * qz)) * .85; }
     }
-    const e = 1 - nz0, lf = 1 - limb * e * e, lit = (amb + d * 1.12) * lf;
-    let r = rgb[t * 3] * lit, gg = rgb[t * 3 + 1] * lit, b = rgb[t * 3 + 2] * lit;
+    const e = 1 - nz0, lf = 1 - limb * e * e, lit = (amb + d * 1.1) * lf * gain;
+    let r = LIN[rgb[t * 3]] * lit, gg = LIN[rgb[t * 3 + 1]] * lit, b = LIN[rgb[t * 3 + 2]] * lit;
     if (sea) {
       let uc = f[j + 9] + offC; if (uc >= tw) uc -= tw;
-      const cl = clouds[f[j + 10] + uc] / 255;
-      if (sea[t] && d > 0) { let s = nx0 * hx + ny0 * hy + nz0 * hz; if (s > 0) { s *= s; s *= s; s *= s; s *= s; s *= s; s *= s; const sp = s * 300 * (1 - cl); r += sp; gg += sp * .95; b += sp * .85; } }
-      if (d0 < .12 && lights[t]) { const nl = lights[t] * Math.min(1, (.12 - d0) * 5) * (1 - cl); r += nl; gg += nl * .72; b += nl * .38; }
-      if (cl > 0) { const cw = 250 * (amb + d * 1.1) * lf; r += (cw - r) * cl; gg += (cw - gg) * cl; b += (cw * 1.02 - b) * cl; }
+      const cl = clouds[f[j + 10] + uc] / 255, open = 1 - cl;
+      if (sea[t] > 8 && d > 0) {   // sunlight glinting off the oceans
+        let s = nx0 * hx + ny0 * hy + nz0 * hz;
+        if (s > .9) { s *= s; s *= s; s *= s; s *= s; s *= s; s *= s; s *= s; const sp = (s * .35 + s * s * 1.2) * sea[t] / 255 * open; r += sp; gg += sp * .93; b += sp * .82; }
+      }
+      if (d0 < .15 && lights[t]) { const nl = LIN[lights[t]] * Math.min(1, (.15 - d0) * 4) * open * .9; r += nl; gg += nl * .62; b += nl * .28; }   // city lights at night
+      if (cl > 0) { const cw = (amb * .6 + d * 1.05) * lf * .95; r += (cw - r) * cl; gg += (cw - gg) * cl; b += (cw * 1.03 - b) * cl; }
     }
-    if (air) { const fr = e * e * e * airK * Math.max(0, d0 + .25); r += air[0] * fr; gg += air[1] * fr; b += air[2] * fr; }
-    buf[idx[k]] = (f[j + 11] << 24) | ((b > 255 ? 255 : b) << 16) | ((gg > 255 ? 255 : gg) << 8) | (r > 255 ? 255 : r);
+    if (air) {   // the air glows blue (or gold) toward the edge on the day side
+      const e2 = e * e, fr = e2 * e2 * Math.max(0, d0 + .2) * 1.6; r += ar * fr; gg += ag * fr; b += ab * fr;
+    }
+    const R8 = SRGB[r >= 1 ? 4095 : (r * 4095) | 0], G8 = SRGB[gg >= 1 ? 4095 : (gg * 4095) | 0], B8 = SRGB[b >= 1 ? 4095 : (b * 4095) | 0];
+    buf[idx[k]] = (f[j + 11] << 24) | (B8 << 16) | (G8 << 8) | R8;
   }
   v.x.putImageData(v.img, 0, 0);
   return v.c;
@@ -698,13 +747,18 @@ const planetR = i => PLANET[i].r * PS(i === focus ? zeG : 0);
 function sunDir(i, x, y) {
   const p = PLANET[i]; let ca = (x - SX) / (RX * p.orbit), sa = (y - SY) / (RY * p.orbit); const l = Math.hypot(ca, sa) || 1; ca /= l; sa /= l;
   let Lx = -ca, Ly = -sa * TILT, Lz = -sa * .78 + .32;
-  if (i === focus) Lz += (Math.max(Lz, .7) - Lz) * zeG;
-  const n = Math.hypot(Lx, Ly, Lz); return [Lx / n, Ly / n, Lz / n];
+  let n = Math.hypot(Lx, Ly, Lz); Lx /= n; Ly /= n; Lz /= n;
+  if (i === focus && zeG > 0) {   // zoomed in: sunlight from the side, like a spacecraft photo, so the day/night line shows
+    const sx = Lx < -.05 ? -1 : 1, tx = sx * .74, ty = -.22, tz = .63;
+    Lx += (tx - Lx) * zeG; Ly += (ty - Ly) * zeG; Lz += (tz - Lz) * zeG;
+    n = Math.hypot(Lx, Ly, Lz); Lx /= n; Ly /= n; Lz /= n;
+  }
+  return [Lx, Ly, Lz];
 }
 function drawPlanet(i, x, y) {
   const p = PLANET[i], g = globes[i], R = planetR(i), S = LOOKCFG[g.look];
   const [Lx, Ly, Lz] = sunDir(i, x, y);
-  if (!g.lo) g.lo = makeMaps(g.look, 256, 128);
+  if (!g.lo) { g.lo = makeMaps(g.look, 256, 128); loadReal(g); }
   const big = i === focus && zoomT > 0;
   if (big && !g.hi) g.hi = makeMaps(g.look, 1024, 512);
   if (big && !g.hi.done) stepMaps(g.hi);

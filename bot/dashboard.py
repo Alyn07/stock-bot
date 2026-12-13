@@ -23,6 +23,8 @@ from urllib.parse import unquote
 
 log = logging.getLogger("bot")
 STATIC = Path(__file__).parent / "static"
+# Planet surface maps (NASA public-domain images), served only by exact file name.
+TEXTURES = {f.name: f.read_bytes() for f in sorted((STATIC / "tex").glob("*.jpg"))}
 
 
 def _icon_png(size: int = 180) -> bytes:
@@ -82,15 +84,15 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
             self.end_headers()
             return False
 
-        def _send(self, body: bytes, ctype: str, code: int = 200):
+        def _send(self, body: bytes, ctype: str, code: int = 200, cache: str = "no-store"):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
-            if len(body) > 1024 and "gzip" in self.headers.get("Accept-Encoding", ""):
+            if len(body) > 1024 and ctype != "image/jpeg" and "gzip" in self.headers.get("Accept-Encoding", ""):
                 body = gzip.compress(body, compresslevel=5)   # ~5x smaller: faster on mobile data
                 self.send_header("Content-Encoding", "gzip")
                 self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(body)
 
@@ -103,6 +105,8 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
                 return
             if self.path == "/":
                 return self._send(page, "text/html; charset=utf-8")
+            if self.path.startswith("/tex/") and self.path[5:] in TEXTURES:   # planet surface maps
+                return self._send(TEXTURES[self.path[5:]], "image/jpeg", cache="private, max-age=604800")
             if self.path == "/manifest.json":
                 return self._send(MANIFEST, "application/manifest+json")
             if self.path == "/api/universe":  # which bot watches which stock (for the brain)
