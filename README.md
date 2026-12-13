@@ -45,6 +45,12 @@ rebuilt into this bot (it holds stocks for days, on daily bars):
 All the settings are in `config.yaml` under `playbook:`. Not financial advice: the replays use the past and
 can't see the future, and most people who trade often lose money.
 
+### Planets
+
+The planets travel their orbits and get bigger as they come toward you, smaller behind the sun.
+Surface maps: NASA (public domain); Earth via the three.js example maps; Mercury, Venus and Uranus by
+[Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0).
+
 ### Deep space on the phone
 
 Past the planets, each object shows something about your money:
