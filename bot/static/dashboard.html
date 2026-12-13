@@ -80,7 +80,30 @@ details.trade[open] .more{transform:rotate(90deg)}
 .pnlhead{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:2px}
 .pnlhead b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.pnlhead span{font-size:13px;color:var(--muted)}
 .hint{font-size:13px;color:var(--muted);padding:10px 0 0}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@keyframes slideIn{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes glow{0%{text-shadow:none}30%{text-shadow:0 0 14px currentColor}100%{text-shadow:none}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+@keyframes beat{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+.new{animation:slideIn .55s cubic-bezier(.2,.8,.2,1) both}
+.pop{display:inline-block;animation:pop .45s ease-out,glow .9s ease-out}
+.fade{animation:fadeUp .35s ease-out both}
+#spark{animation:reveal 1.8s cubic-bezier(.3,.7,.2,1) both}
+.banner{animation:drop .35s ease-out}
+button{transition:transform .12s ease,background .25s,color .25s}
+button:active{transform:scale(.94)}
+#capfill{transition:width .9s cubic-bezier(.2,.8,.2,1),background .4s}
+.card{animation:fadeUp .6s ease-out both}
+.legend i{animation:beat 2.2s ease-in-out infinite}
+.legend span:nth-child(2) i{animation-delay:.7s}.legend span:nth-child(3) i{animation-delay:1.4s}
+#foot::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:7px;vertical-align:1px;animation:beat 1.6s ease-in-out infinite}
+.dot{animation:beat 2s ease-in-out infinite}
+.score{background-image:linear-gradient(90deg,transparent 0,rgba(255,255,255,.25) 50%,transparent 100%);background-size:200% 100%;animation:shimmer 2.8s linear infinite}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
 </style>
 <body>
 <header><h1>Stock Bot</h1><span class="pill" id="mode">…</span></header>
@@ -195,7 +218,8 @@ let sunHeat = 0, lastThought = "", picked = null, pickedUntil = 0;
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 function fire(s, action, fromCore = false) {
   s.heat = 1; s.col = action;
-  if (!still) {
+  if (!still && (s.x || s.y)) {
+    burst(s.x, s.y, RGB[action], 9, 50, .8, 1.5);
     if (pulses.length < 90) pulses.push({s, action, fromCore, t: 0, bend: (Math.random() - .5) * .6, trail: []});
     if (waves.length < 40) waves.push({x: s.x, y: s.y, t: 0, action, small: true});
   }
@@ -205,7 +229,7 @@ function fire(s, action, fromCore = false) {
 const cv = $("brain"), cx = cv.getContext("2d");
 let W = 0, H = 0, dpr = 1, bg = null, sunTex = null, SX = 0, SY = 0, RX = 0, RY = 0, stars = [], textures = [];
 const TILT = .62;
-const RGB = {buy: "62,224,122", sell: "255,90,78"};
+const RGB = {buy: "62,224,122", sell: "255,90,78", gold: "255,205,90"};
 const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
 // A wide strip of surface for each planet; scrolling it makes the planet spin.
@@ -248,7 +272,8 @@ function layout() {
     g.fillStyle = n; g.fillRect(0, 0, W, H);
   }
   const r = rng(3);
-  stars = Array.from({length: 190}, () => ({x: r() * W, y: r() * H, s: r() < .92 ? .5 + r() * .5 : 1 + r() * .7, a: .2 + r() * .6, tw: r() * 6, sp: .5 + r() * 2}));
+  const reach = Math.hypot(W, H) / 2;
+  stars = Array.from({length: 240}, () => ({x: (r() * 2 - 1) * reach, y: (r() * 2 - 1) * reach, s: r() < .92 ? .5 + r() * .5 : 1 + r() * .7, a: .2 + r() * .6, tw: r() * 6, sp: .5 + r() * 2}));
   // sun surface texture (granules), rotated a little each frame
   const sr = 40; sunTex = document.createElement("canvas"); sunTex.width = sunTex.height = sr * 2 * dpr;
   const sg = sunTex.getContext("2d"); sg.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -265,9 +290,30 @@ function layout() {
 }
 
 let last = performance.now(), clock = 0, shooting = null;
+const parts = [];   // sparks, solar wind, fireworks
+function burst(x, y, col, n, speed, life = 1, size = 1.6) {
+  if (still) return;
+  for (let k = 0; k < n && parts.length < 650; k++) {
+    const a = Math.random() * Math.PI * 2, v = speed * (.3 + Math.random() * .7);
+    parts.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, c: col, s: size * (.6 + Math.random() * .8)});
+  }
+}
+let mood = 0, highFlash = 0, shownThought = null, nextComet = 5, bigComet = null;
+function setMood(pct) { mood = Math.max(-1, Math.min(1, (pct || 0) / 2)); }   // -2%..+2% today -> red..gold sun
+function celebrate() {   // golden fireworks when the account reaches a new high
+  if (still || !W) return;
+  highFlash = 1; waves.push({t: 0, action: "gold", small: false});
+  burst(SX, SY, RGB.gold, 80, 130, 1.8, 2.2);
+}
+const intro = {t: still ? 1 : 0};
+const ease = t => 1 - (1 - t) ** 3;
+const belt = [];   // asteroid belt between Mars and Jupiter
+{ const r = rng(21); for (let k = 0; k < 170; k++) belt.push({a: r() * Math.PI * 2, o: .87 + (r() - .5) * .075, s: .5 + r() * 1.1, sp: .025 + r() * .03, b: .25 + r() * .5}); }
+const flares = [0, 1, 2].map(k => ({a: k * 2.1, t: k * .33}));
+const taps = [];
 function planetPos(i) {
-  const p = PLANET[i], a = p.phase + clock * p.speed * .1;
-  return [SX + Math.cos(a) * RX * p.orbit, SY + Math.sin(a) * RY * p.orbit, a];
+  const p = PLANET[i], e = ease(intro.t), a = p.phase + clock * p.speed * .1 - (1 - e) * 2.5, k = 1 + (1 - e) * 1.4;
+  return [SX + Math.cos(a) * RX * p.orbit * k, SY + Math.sin(a) * RY * p.orbit * k, a];
 }
 const ringR = (i, k) => PLANET[i].r + 8 + k * 7;
 const RT = .45;   // ring tilt
@@ -301,7 +347,7 @@ function drawRings(i, x, y, back) {
 function drawMoons(i, back) {
   for (const s of stocks) {
     if (s.bot !== i || s.back !== back) continue;
-    const held = !!ex.pos[s.sym], depth = back ? .7 : 1;
+    const held = !!ex.pos[s.sym], depth = (back ? .7 : 1) * (s.tw || 1);
     if (held) { cx.fillStyle = `rgba(191,233,255,${.22 * depth})`; cx.beginPath(); cx.arc(s.x, s.y, 6.5 * s.sz, 0, Math.PI * 2); cx.fill(); }
     if (s.heat > .02) {
       cx.fillStyle = `rgba(${RGB[s.col]},${s.heat * .4})`;
@@ -314,12 +360,32 @@ function drawMoons(i, back) {
       cx.fillStyle = held ? `rgba(205,240,255,${depth})` : `rgba(240,245,255,${.97 * depth})`;
     }
     cx.beginPath(); cx.arc(s.x, s.y, (held ? 2.9 : 2.3) * s.sz, 0, Math.PI * 2); cx.fill();
+    if (s.shine > 0) {
+      cx.fillStyle = `rgba(120,255,215,${.45 * s.shine})`;
+      cx.beginPath(); cx.arc(s.x, s.y, 3 + 4 * s.shine, 0, Math.PI * 2); cx.fill();
+    }
   }
 }
+// Each scanner bot is a little satellite circling its planet, sweeping a beam across the moons.
+function drawScanner(i, x, y) {
+  if (still) return;
+  const outer = ringR(i, RINGS - 1) + 4, sweep = clock * 1.6 + i * 1.3;
+  const beam = cx.createRadialGradient(x, y, PLANET[i].r, x, y, outer);
+  beam.addColorStop(0, "rgba(120,255,215,.02)"); beam.addColorStop(1, "rgba(120,255,215,.16)");
+  cx.fillStyle = beam; cx.beginPath(); cx.moveTo(x, y);
+  for (let k = 0; k <= 8; k++) { const a = sweep - .45 + k / 8 * .45; cx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer * RT); }
+  cx.closePath(); cx.fill();
+  const sx = x + Math.cos(sweep) * outer, sy = y + Math.sin(sweep) * outer * RT, blink = Math.sin(clock * 9 + i) > .3;
+  cx.fillStyle = "rgba(220,255,245,.95)"; cx.fillRect(sx - 2, sy - 1, 4, 2);
+  cx.fillStyle = "rgba(160,200,255,.9)"; cx.fillRect(sx - 4.5, sy - .6, 2, 1.2); cx.fillRect(sx + 2.5, sy - .6, 2, 1.2);   // solar panels
+  if (blink) { cx.fillStyle = "rgba(255,90,78,.95)"; cx.beginPath(); cx.arc(sx, sy - 2, 1, 0, Math.PI * 2); cx.fill(); }
+}
 function drawSun(now) {
-  const beat = 1 + Math.sin(now / 900) * (still ? 0 : .04), R = 17 * beat * (1 + sunHeat * .25);
+  const beat = 1 + Math.sin(now / 900) * (still ? 0 : .04), R = 17 * beat * (1 + sunHeat * .25) * (.2 + .8 * ease(intro.t));
+  // the corona leans gold on a good day, red on a bad one
+  const g1 = Math.round(170 + 40 * mood), b1 = Math.round(70 + 20 * mood);
   const corona = cx.createRadialGradient(SX, SY, R * .6, SX, SY, R * 4.2);
-  corona.addColorStop(0, `rgba(255,190,80,${.55 + sunHeat * .3})`); corona.addColorStop(.35, "rgba(255,140,40,.16)"); corona.addColorStop(1, "rgba(255,120,30,0)");
+  corona.addColorStop(0, `rgba(255,${g1},${b1},${.55 + sunHeat * .3})`); corona.addColorStop(.35, `rgba(255,${g1 - 50},40,.16)`); corona.addColorStop(1, "rgba(255,120,30,0)");
   cx.fillStyle = corona; cx.beginPath(); cx.arc(SX, SY, R * 4.2, 0, Math.PI * 2); cx.fill();
   // slowly turning rays
   cx.save(); cx.translate(SX, SY); cx.rotate(clock * .05);
@@ -333,6 +399,22 @@ function drawSun(now) {
   cx.rotate(clock * .08);
   cx.drawImage(sunTex, -R, -R, R * 2, R * 2);
   cx.restore();
+  // solar flares: loops of plasma rising off the surface
+  if (!still) for (const f of flares) {
+    f.t += .004; if (f.t > 1) { f.t = 0; f.a = Math.random() * Math.PI * 2; }
+    const h = Math.sin(Math.PI * f.t), a0 = f.a - .3, a1 = f.a + .3;
+    for (const [w, al] of [[5, .18], [2, .75]]) {
+      cx.strokeStyle = `rgba(255,${150 + 60 * h | 0},60,${al * h})`; cx.lineWidth = w * h + .5;
+      cx.beginPath(); cx.moveTo(SX + Math.cos(a0) * R * .95, SY + Math.sin(a0) * R * .95);
+      cx.quadraticCurveTo(SX + Math.cos(f.a) * R * (1 + 1.7 * h), SY + Math.sin(f.a) * R * (1 + 1.7 * h), SX + Math.cos(a1) * R * .95, SY + Math.sin(a1) * R * .95);
+      cx.stroke();
+    }
+  }
+  // solar wind: gold dust drifting out from the sun
+  if (!still && Math.random() < .7) {
+    const a = Math.random() * Math.PI * 2, v = 18 + Math.random() * 26;
+    if (parts.length < 650) parts.push({x: SX + Math.cos(a) * R, y: SY + Math.sin(a) * R * .9, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .7, life: 2.6, max: 2.6, c: "255,205,120", s: .9 + Math.random() * .6});
+  }
   cx.fillStyle = ex.paused || ex.halted ? "#8a3b00" : "rgba(90,45,0,.85)";
   cx.font = "700 9px -apple-system, system-ui, sans-serif"; cx.textAlign = "center";
   cx.fillText(ex.paused || ex.halted ? "PAUSED" : "SUN", SX, SY + 3);
@@ -342,12 +424,39 @@ function drawSun(now) {
 function frame(now) {
   if (!W) layout();
   const dt = Math.min((now - last) / 1000, .05); last = now;
-  if (!still) clock += dt;
+  if (!still) { clock += dt; intro.t = Math.min(1, intro.t + dt / 2.4); }
   cx.drawImage(bg, 0, 0, W, H);
-  // twinkling stars
+  // drifting, breathing nebulae
+  if (!still) for (const [x, y, col, ph] of [[.2, .25, "50,140,170", 0], [.82, .8, "190,110,60", 2]]) {
+    const nx = x * W + Math.sin(clock * .07 + ph) * 25, ny = y * H + Math.cos(clock * .05 + ph) * 15, rad = W * (.4 + .05 * Math.sin(clock * .2 + ph));
+    const n = cx.createRadialGradient(nx, ny, 0, nx, ny, rad);
+    n.addColorStop(0, `rgba(${col},${.07 + .04 * Math.sin(clock * .3 + ph)})`); n.addColorStop(1, `rgba(${col},0)`);
+    cx.fillStyle = n; cx.fillRect(0, 0, W, H);
+  }
+  // twinkling stars, slowly turning around the sun
+  const rc = Math.cos(clock * .006), rs = Math.sin(clock * .006);
   for (const st of stars) {
+    const x = SX + st.x * rc - st.y * rs, y = SY + st.x * rs + st.y * rc;
+    if (x < 0 || y < 0 || x > W || y > H) continue;
     cx.fillStyle = `rgba(225,235,255,${st.a * (still ? 1 : .6 + .4 * Math.sin(clock * st.sp + st.tw))})`;
-    cx.fillRect(st.x, st.y, st.s, st.s);
+    cx.fillRect(x, y, st.s, st.s);
+  }
+  // a big comet crosses the sky now and then
+  if (!still && !bigComet && (nextComet -= dt) <= 0) {
+    const fromLeft = Math.random() < .5;
+    bigComet = {x: fromLeft ? -40 : W + 40, y: Math.random() * H * .5, vx: (fromLeft ? 1 : -1) * (70 + Math.random() * 40), vy: 18 + Math.random() * 25, t: 0};
+    nextComet = 9 + Math.random() * 10;
+  }
+  if (bigComet) {
+    const c = bigComet; c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt;
+    const len = 85, d = Math.hypot(c.vx, c.vy), tx = c.x - c.vx / d * len, ty = c.y - c.vy / d * len;
+    const tail = cx.createLinearGradient(c.x, c.y, tx, ty);
+    tail.addColorStop(0, "rgba(200,235,255,.75)"); tail.addColorStop(1, "rgba(200,235,255,0)");
+    cx.strokeStyle = tail; cx.lineWidth = 3; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(c.x, c.y); cx.lineTo(tx, ty); cx.stroke();
+    const hd = cx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 7); hd.addColorStop(0, "#fff"); hd.addColorStop(1, "rgba(200,235,255,0)");
+    cx.fillStyle = hd; cx.beginPath(); cx.arc(c.x, c.y, 7, 0, Math.PI * 2); cx.fill();
+    if (Math.random() < .5 && parts.length < 650) parts.push({x: c.x, y: c.y, vx: (Math.random() - .5) * 12, vy: (Math.random() - .5) * 12, life: 1.2, max: 1.2, c: "200,235,255", s: 1});
+    if (c.x < -120 || c.x > W + 120 || c.y > H + 60) bigComet = null;
   }
   // an occasional shooting star
   if (!still && !shooting && Math.random() < .004) shooting = {x: Math.random() * W, y: Math.random() * H * .4, t: 0};
@@ -369,16 +478,26 @@ function frame(now) {
       cx.beginPath(); cx.ellipse(SX, SY, RX * p.orbit, RY * p.orbit, 0, a - (k + 1) * .045, a - k * .045); cx.stroke();
     }
   });
+  // asteroid belt
+  if (usedOf(4)) for (const b of belt) {
+    const a = b.a + clock * b.sp, k = 1 + (1 - ease(intro.t)) * 1.4;
+    cx.fillStyle = `rgba(190,175,160,${b.b})`;
+    cx.fillRect(SX + Math.cos(a) * RX * b.o * k, SY + Math.sin(a) * RY * b.o * k, b.s, b.s);
+  }
   // moon positions: spinning on rings around each planet
   for (const s of stocks) {
-    const [px, py] = pp[s.bot], rr = ringR(s.bot, s.ring);
+    const [px, py] = pp[s.bot], rr = ringR(s.bot, s.ring) * (1 + (1 - ease(intro.t)) * 3);
     const a = s.ma + clock * (1.1 - s.ring * .25);
+    s.tw = still ? 1 : .8 + .2 * Math.sin(clock * 3 + s.ma * 7);   // twinkle
+    // the satellite's scanning beam lights up the moons it passes
+    const sweep = clock * 1.6 + s.bot * 1.3, diff = ((a - sweep) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    s.shine = still ? 0 : diff > Math.PI * 2 - .45 ? 1 - (Math.PI * 2 - diff) / .45 : 0;
     s.x = px + Math.cos(a) * rr; s.y = py + Math.sin(a) * rr * RT;
     s.back = Math.sin(a) < 0; s.sz = s.back ? .85 : 1.1;
   }
   // back-to-front: planets behind the sun first
   const order = PLANET.map((_, i) => i).filter(usedOf).sort((a, b) => pp[a][1] - pp[b][1]);
-  const drawSystem = i => { const [x, y] = pp[i]; drawRings(i, x, y, true); drawMoons(i, true); drawPlanet(i, x, y); drawRings(i, x, y, false); drawMoons(i, false); };
+  const drawSystem = i => { const [x, y] = pp[i]; drawRings(i, x, y, true); drawScanner(i, x, y); drawMoons(i, true); drawPlanet(i, x, y); drawRings(i, x, y, false); drawMoons(i, false); };
   for (const i of order) if (pp[i][1] < SY) drawSystem(i);
   drawSun(now);
   for (const i of order) if (pp[i][1] >= SY) drawSystem(i);
@@ -394,7 +513,7 @@ function frame(now) {
   for (let i = pulses.length - 1; i >= 0; i--) {
     const q = pulses[i]; q.t += dt * 1.1;
     if (q.t >= 1) {
-      if (!q.fromCore) { sunHeat = 1; waves.push({t: 0, action: q.action, small: false}); }
+      if (!q.fromCore) { sunHeat = 1; waves.push({t: 0, action: q.action, small: false}); burst(SX, SY, RGB[q.action], 12, 70, .9); }
       pulses.splice(i, 1); continue;
     }
     const t = q.fromCore ? 1 - q.t : q.t, k = t * t * (3 - 2 * t);
@@ -408,6 +527,35 @@ function frame(now) {
     const head = cx.createRadialGradient(hx, hy, 0, hx, hy, 6);
     head.addColorStop(0, "rgba(255,255,255,.95)"); head.addColorStop(.3, `rgba(${RGB[q.action]},.9)`); head.addColorStop(1, `rgba(${RGB[q.action]},0)`);
     cx.fillStyle = head; cx.beginPath(); cx.arc(hx, hy, 6, 0, Math.PI * 2); cx.fill();
+  }
+  // sparks and dust (additive glow)
+  cx.globalCompositeOperation = "lighter";
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const q = parts[i]; q.life -= dt;
+    if (q.life <= 0) { parts.splice(i, 1); continue; }
+    q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= .985; q.vy *= .985;
+    cx.fillStyle = `rgba(${q.c},${(q.life / q.max) * .9})`;
+    cx.fillRect(q.x - q.s / 2, q.y - q.s / 2, q.s, q.s);
+  }
+  // lens flare from the sun
+  if (!still) {
+    const fa = .65 + Math.sin(clock * .1) * .25, dx = Math.cos(fa), dy = Math.sin(fa);
+    for (const [d, r, col] of [[40, 5, "255,210,140"], [75, 11, "120,200,255"], [105, 7, "255,160,120"], [150, 16, "140,255,210"]]) {
+      cx.fillStyle = `rgba(${col},.06)`; cx.beginPath(); cx.arc(SX + dx * d, SY + dy * d * .8, r, 0, Math.PI * 2); cx.fill();
+    }
+  }
+  cx.globalCompositeOperation = "source-over";
+  // tap ripples
+  for (let i = taps.length - 1; i >= 0; i--) {
+    const t = taps[i]; t.t += dt * 1.8; if (t.t >= 1) { taps.splice(i, 1); continue; }
+    cx.strokeStyle = `rgba(255,255,255,${.7 * (1 - t.t)})`; cx.lineWidth = 1.5;
+    cx.beginPath(); cx.arc(t.x, t.y, 4 + t.t * 26, 0, Math.PI * 2); cx.stroke();
+  }
+  // "New high" when the account beats its best
+  if (highFlash > 0) {
+    cx.font = "800 15px -apple-system, system-ui, sans-serif"; cx.textAlign = "center";
+    cx.fillStyle = `rgba(255,215,110,${highFlash})`; cx.fillText("NEW HIGH", SX, SY - 44 - (1 - highFlash) * 22);
+    highFlash = Math.max(0, highFlash - dt * .45);
   }
   // planet names
   cx.textAlign = "center"; cx.lineJoin = "round"; cx.font = "600 12px -apple-system, system-ui, sans-serif";
@@ -423,7 +571,11 @@ function frame(now) {
     cx.font = "700 12px -apple-system, system-ui, sans-serif"; cx.strokeStyle = "rgba(5,7,11,.9)"; cx.lineWidth = 4;
     cx.strokeText(picked.sym, picked.x, picked.y - 10); cx.fillStyle = "#fff"; cx.fillText(picked.sym, picked.x, picked.y - 10);
   }
-  $("thought").innerHTML = lastThought || "Orbiting…";
+  const th = lastThought || "Orbiting…";
+  if (th !== shownThought) {
+    const el = $("thought"); el.innerHTML = th; shownThought = th;
+    el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade");
+  }
   requestAnimationFrame(frame);
 }
 const ro2 = new ResizeObserver(() => { W = 0; }); ro2.observe(cv);
@@ -431,6 +583,7 @@ const ro2 = new ResizeObserver(() => { W = 0; }); ro2.observe(cv);
 // Tap a moon to see which stock it is.
 cv.addEventListener("click", e => {
   const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+  if (!still) { taps.push({x: mx, y: my, t: 0}); burst(mx, my, "255,255,255", 10, 40, .6, 1.2); }
   let best = null, bd = 22;
   for (const s of stocks) { const d = Math.hypot(s.x - mx, s.y - my); if (d < bd) { bd = d; best = s; } }
   if (best) {
@@ -484,7 +637,8 @@ function tradeRow(t) {
   const summary = row(`<span class="${t.action === "buy" ? "up" : "down"}">${escT(String(t.action).toUpperCase())}</span> ${escT(t.symbol)}${score}<span class="more">›</span>`,
     `${escT(t.reason)} · ${escT(t.source)}`, `${shares(t.qty)} @ $${(+t.price).toFixed(2)}`, prof, "sub");
   const body = `<ul class="notes">${notes || `<li>${escT(t.reason)}</li>`}</ul>`;
-  return `<details class="trade" data-k="${escT(t.key)}"${openTrades.has(String(t.key)) ? " open" : ""}><summary>${summary}</summary>${body}</details>`;
+  const isNew = seenTrades.size > 0 && !seenTrades.has(String(t.key)); seenTrades.add(String(t.key));
+  return `<details class="trade${isNew ? " new" : ""}" data-k="${escT(t.key)}"${openTrades.has(String(t.key)) ? " open" : ""}><summary>${summary}</summary>${body}</details>`;
 }
 function pnlHead(day, realized, winRate, positions) {
   return `<div class="pnlhead"><div><b class="${day >= 0 ? "up" : "down"}">${signed(day)}</b><span>Today</span></div>
@@ -496,6 +650,24 @@ function pnlRow(label, hour, day, realized, trades, positions) {
   return row(escT(label), `${trades} trades · ${signed(realized)} locked in`,
     `<span class="${hour >= 0 ? "up" : "down"}">${signed(hour)}</span>`, `today ${signed(day)}`, "sub");
 }
+
+// ---- page animations ----
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const seenTrades = new Set();
+let shownEq = null, highWater = 0;
+function pop(el) { if (reduce) return; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }
+function setStat(id, v) { const el = $(id); if (el.textContent !== String(v)) { el.textContent = v; pop(el); } }
+function countTo(el, target, fmt) {   // the account value rolls up or down to its new number
+  if (reduce || shownEq === null) { shownEq = target; el.textContent = fmt(target); return; }
+  if (Math.abs(target - shownEq) < .005) return;
+  const from = shownEq, t0 = performance.now(); shownEq = target;
+  const step = now => { const k = Math.min((now - t0) / 800, 1), e = 1 - (1 - k) ** 3;
+    el.textContent = fmt(from + (target - from) * e); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step); pop($("chg"));
+}
+document.querySelectorAll("[data-tab]").forEach(x => x.addEventListener("click", () => {
+  const el = $("list"); el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade");
+}));
 // Re-rendering keeps open trades open.
 function setList(html) {
   const el = $("list");
@@ -512,12 +684,12 @@ $("list").addEventListener("toggle", e => {
     if (!data) return;
     $("mode").textContent = data.mode.toUpperCase();
     $("mode").style.cssText = data.mode === "live" ? "background:var(--red);color:#fff" : "";
-    $("equity").textContent = money(data.equity);
+    countTo($("equity"), data.equity, money);
     const c = data.day_change_pct;
     $("chg").textContent = `${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(2)}% today`;
     $("chg").className = "chg " + (c >= 0 ? "up" : "down");
-    $("npos").textContent = data.positions.length;
-    $("ntrades").textContent = data.trades;
+    setStat("npos", data.positions.length);
+    setStat("ntrades", data.trades);
     $("nbots").textContent = `${data.scanners.length}/${data.num_scanners}`;
     $("cap").hidden = !data.max_capital;
     if (data.max_capital) {
@@ -578,6 +750,9 @@ $("list").addEventListener("toggle", e => {
     try {
       data = await getJSON("/api/status"); lastOk = Date.now();
       ex.paused = data.paused; ex.halted = data.halted;
+      setMood(data.day_change_pct);
+      if (highWater && data.equity > highWater * 1.002) { celebrate(); highWater = data.equity; }
+      if (!highWater) highWater = data.equity;
       ex.pos = Object.fromEntries(data.positions.map(p => [p.symbol, p]));
       for (const [sym, px] of Object.entries(data.prices || {})) if (bySym[sym]) bySym[sym].price = px;
       takeSignals(data.signals || []);
