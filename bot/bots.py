@@ -97,6 +97,15 @@ class ExecutionBot:
         self.recent_trades: deque = deque(maxlen=50)
         self.equity_history: deque = deque(maxlen=500)
         self.started = time.time()
+        # For the brain view: which scanner bot watches each stock, live prices, recent signals.
+        self.shards: list[list[str]] = []
+        self.prices: dict[str, float] = {}
+        self.signals: deque = deque(maxlen=150)
+        self.signal_seq = 0
+
+    def _note_signal(self, sig: Signal) -> None:
+        self.signal_seq += 1
+        self.signals.append({"seq": self.signal_seq, "symbol": sig.symbol, "action": sig.action, "bot": sig.bot_id})
 
     def _market_open(self) -> bool:
         return self.broker.market_is_open() if hasattr(self.broker, "market_is_open") else True
@@ -126,6 +135,8 @@ class ExecutionBot:
             oid = self.broker.market_order(sig.symbol, qty, sig.action, sig.price)
             self.n_trades += 1
             self._record(sig, qty, oid, "submitted")
+            if sig.bot_id < 0:  # sells decided by the trading bot itself (stop-loss etc.)
+                self._note_signal(sig)
             self.recent_trades.appendleft({
                 "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "symbol": sig.symbol, "action": sig.action, "qty": qty,
@@ -177,6 +188,8 @@ class ExecutionBot:
                                      for p in pos.values()), key=lambda x: -x["value"]),
                 "recent_trades": list(self.recent_trades)[:25],
                 "equity_history": list(self.equity_history),
+                "signals": list(self.signals),
+                "prices": {k: round(v, 2) for k, v in self.prices.items()},
             }
 
     def run(self, in_q: mp.Queue, n_scanners: int, stop: mp.Event) -> None:
@@ -203,9 +216,11 @@ class ExecutionBot:
 
     def _process(self, kind: str, bot_id: int, payload) -> None:
         if kind == "prices":
+            self.prices.update(payload)
             for sym, px in payload.items():
                 self.broker.update_price(sym, px)
         elif kind == "signal":
+            self._note_signal(payload)
             self.handle_signal(payload)
         elif kind == "heartbeat":
             self.health[bot_id] = payload

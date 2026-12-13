@@ -40,6 +40,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
 
     executor = ExecutionBot(cfg)  # build before starting scanners so bad keys fail fast
+    executor.shards = shards
     if cfg.dashboard.get("enabled", True):
         start_dashboard(executor, int(cfg.dashboard.get("port", 8080)))
     procs = [ctx.Process(target=scanner_bot, args=(i, s, cfg, q, stop, args.cycles), daemon=True)

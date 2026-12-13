@@ -7,75 +7,85 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Stock Bot">
-<meta name="theme-color" content="#0b0e14">
+<meta name="theme-color" content="#06080c">
 <link rel="apple-touch-icon" href="/icon.png">
 <link rel="manifest" href="/manifest.json">
 <title>Stock Bot</title>
 <style>
-  :root {
-    --bg: #0b0e14; --card: #151a23; --line: #252c38; --text: #e8ecf2; --muted: #8b95a5;
-    --green: #34c759; --red: #ff453a; --amber: #ffb340; --blue: #4c8dff;
-  }
-  @media (prefers-color-scheme: light) {
-    :root { --bg: #f2f3f7; --card: #fff; --line: #e3e6ec; --text: #12161d; --muted: #6b7380;
-            --green: #1f9d48; --red: #d92d20; --amber: #b25e00; --blue: #2563eb; }
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
-  body { padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 14px)
-         calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 14px);
-         max-width: 640px; margin: 0 auto; }
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  h1 { font-size: 17px; margin: 0; font-weight: 600; }
-  .pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
-          background: var(--line); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .pill.live { background: var(--red); color: #fff; }
-  .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
-  .equity { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-  .chg { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .up { color: var(--green); } .down { color: var(--red); }
-  svg.spark { width: 100%; height: 70px; display: block; margin-top: 10px; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
-  .stat span { font-size: 12px; color: var(--muted); }
-  .banner { border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 600; font-size: 14px; display: none; }
-  .banner.warn { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); display: block; }
-  .banner.bad { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); display: block; }
-  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-  button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; min-height: 48px;
-           background: var(--card); color: var(--text); }
-  button:active { opacity: .6; }
-  button.danger { color: var(--red); }
-  .tabs { display: flex; background: var(--card); border-radius: 12px; padding: 3px; margin-bottom: 10px; }
-  .tabs button { flex: 1; min-height: 36px; border-radius: 9px; background: transparent; color: var(--muted); font-size: 14px; }
-  .tabs button.on { background: var(--line); color: var(--text); }
-  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px;
-         padding: 11px 0; border-bottom: 1px solid var(--line); }
-  .row:last-child { border-bottom: 0; }
-  .sym { font-weight: 600; }
-  .sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 62vw; }
-  .right { text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; }
-  .empty { color: var(--muted); text-align: center; padding: 18px 0; }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 6px; }
-  .dot.off { background: var(--red); }
-  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 8px; }
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;
+ --bg:#06080c;--card:#10141c;--line:#222937;--ink:#eef1f6;--muted:#8d97a8;
+ --green:#3ee07a;--red:#ff5a4e;--amber:#ffbf47;--glow:#bfe9ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--ink);overflow-x:clip;
+ font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+ padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 14px)}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+h1{font-size:20px;margin:0;font-weight:700}
+.demo{font-size:13px;color:var(--muted);margin:0 0 12px}
+.pill{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--line);color:var(--muted)}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
+.lbl{color:var(--muted);font-size:13px}
+.equity{font-size:36px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.1}
+.chg{font-weight:600;font-variant-numeric:tabular-nums}
+.up{color:var(--green)}.down{color:var(--red)}
+#spark{width:100%;height:84px;display:block;margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.stats b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.stats span{font-size:13px;color:var(--muted)}
+.banner{border-radius:12px;padding:10px 14px;margin-bottom:12px;font-weight:600;font-size:14px}
+.banner.warn{background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}
+.banner.bad{background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)}
+.buttons{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:48px;background:var(--card);color:var(--ink);cursor:pointer}
+button:active{opacity:.6}button:focus-visible,input:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.danger{color:var(--red)}
+.speed{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;color:var(--muted)}
+.speed button{min-height:44px;flex:1;font-size:14px}
+.speed button.on,.tabs button.on{background:var(--line);color:var(--ink)}
+.tabs{display:flex;background:var(--card);border-radius:12px;padding:3px;margin-bottom:10px}
+.tabs button{flex:1;min-height:44px;border-radius:9px;background:transparent;color:var(--muted);font-size:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.sym{font-weight:600}
+.sub{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.right{text-align:right;font-variant-numeric:tabular-nums;flex-shrink:0}
+.empty{color:var(--muted);text-align:center;padding:18px 0}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px}
+input{font:inherit;font-size:16px;width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;margin-bottom:4px}
+dialog{border:0;border-radius:16px;background:var(--card);color:var(--ink);padding:20px;max-width:340px;width:calc(100% - 40px)}
+dialog::backdrop{background:rgb(0 0 0/.5)}
+dialog p{margin:0 0 16px}
+dialog .buttons{margin:0}dialog button{background:var(--line)}
+footer{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
+#mind{position:relative;margin:0 -14px 12px;background:radial-gradient(ellipse 60% 55% at 52% 45%,#0f1a26 0%,var(--bg) 75%)}
+#brain{display:block;width:100%;touch-action:manipulation}
+#mindcap{display:flex;justify-content:space-between;gap:10px;padding:0 14px;font-size:13px;color:var(--muted)}
+#mindcap b{color:var(--ink);font-weight:600}
+.legend{display:flex;gap:12px;flex-wrap:wrap}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-</head>
 <body>
-<header><h1>Stock Bot</h1><span id="mode" class="pill">…</span></header>
+<header><h1>Stock Bot</h1><span class="pill" id="mode">…</span></header>
+<p class="demo">Live from your bot. Tap a neuron to see its stock.</p>
 
-<div id="banner" class="banner"></div>
+<div id="mind">
+  <canvas id="brain" aria-label="The bot as a brain: each lobe is a scanner bot, each dot is a stock it watches, and the bright core is the trading bot. Dots flash and send a pulse to the core when a stock gives a buy or sell signal."></canvas>
+  <div id="mindcap"><span id="thought">Connecting…</span>
+    <span class="legend"><span><i style="background:var(--green)"></i>buy</span><span><i style="background:var(--red)"></i>sell</span><span><i style="background:var(--glow)"></i>held</span></span></div>
+</div>
+
+<div id="banner" class="banner" hidden></div>
 
 <div class="card">
-  <div style="color:var(--muted);font-size:13px">Account value</div>
+  <div class="lbl">Account value</div>
   <div class="equity" id="equity">—</div>
   <div class="chg" id="chg"></div>
-  <svg class="spark" id="spark" viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
+  <svg id="spark" aria-label="Account value over time"></svg>
   <div class="stats">
-    <div class="stat"><b id="npos">—</b><span>Positions</span></div>
-    <div class="stat"><b id="ntrades">—</b><span>Trades</span></div>
-    <div class="stat"><b id="nbots">—</b><span>Bots up</span></div>
+    <div><b id="npos">—</b><span>Positions</span></div>
+    <div><b id="ntrades">—</b><span>Trades</span></div>
+    <div><b id="nbots">—</b><span>Bots up</span></div>
   </div>
 </div>
 
@@ -84,104 +94,296 @@
   <button id="sellBtn" class="danger">Sell everything</button>
 </div>
 
-<div class="tabs">
+<div class="tabs" role="tablist">
   <button data-tab="positions" class="on">Positions</button>
   <button data-tab="trades">Trades</button>
   <button data-tab="bots">Bots</button>
+  <button data-tab="stocks">Stocks</button>
 </div>
+<div id="search" hidden><input id="q" placeholder="Search stocks, e.g. AAPL" autocomplete="off" autocapitalize="characters"></div>
 <div class="card" id="list"><div class="empty">Loading…</div></div>
 
-<footer id="updated"></footer>
+<footer id="foot"></footer>
+
+<dialog id="confirm">
+  <p>Sell every position now at market price? Buying will also be paused.</p>
+  <div class="buttons"><button id="cancel">Cancel</button><button id="doSell" class="danger">Sell all</button></div>
+</dialog>
 
 <script>
+{
+const LOBES = ["Frontal", "Parietal", "Occipital", "Temporal", "Cerebellum"];
 const $ = id => document.getElementById(id);
-const money = n => n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let data = null, tab = "positions", lastOk = 0;
+const money = n => n.toLocaleString("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 0});
+const esc = v => String(v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-function spark(points) {
-  const svg = $("spark");
-  if (points.length < 2) { svg.innerHTML = ""; return; }
-  const ys = points.map(p => p[1]), min = Math.min(...ys), max = Math.max(...ys), span = max - min || 1;
-  const d = ys.map((y, i) => `${(i / (ys.length - 1)) * 300},${66 - ((y - min) / span) * 62}`).join(" ");
-  const color = ys[ys.length - 1] >= ys[0] ? "var(--green)" : "var(--red)";
-  svg.innerHTML = `<polyline points="${d}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+let stocks = [], bySym = {}, shards = [], data = null, lastOk = 0, lastSeq = null, tab = "positions";
+const ex = {pos: {}, paused: false, halted: false};   // what the brain reads
+const lobeOf = bot => bot % 5;                         // more than 5 bots share lobes
+const lobeUsed = i => i < shards.length;
+function lobeInfo(i) {
+  const ids = shards.map((_, b) => b).filter(b => lobeOf(b) === i);
+  const n = ids.reduce((t, b) => t + shards[b].length, 0);
+  return ids.length > 1 ? `${n} stocks · bots ${ids.map(b => b + 1).join(", ")}` : `${n} stocks`;
+}
+const lobeName = bot => `${LOBES[lobeOf(bot)]} lobe` + (shards.length > 5 ? ` (bot ${bot + 1})` : "");
+
+async function getJSON(url) {
+  const r = await fetch(url, {cache: "no-store"});
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
 }
 
-function render() {
-  if (!data) return;
-  $("mode").textContent = data.mode;
-  $("mode").className = "pill" + (data.mode === "live" ? " live" : "");
-  $("equity").textContent = money(data.equity);
-  const c = data.day_change_pct;
-  $("chg").textContent = `${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(2)}% today`;
-  $("chg").className = "chg " + (c >= 0 ? "up" : "down");
-  $("npos").textContent = data.positions.length;
-  $("ntrades").textContent = data.trades;
-  $("nbots").textContent = `${data.scanners.length}/${data.num_scanners}`;
-  spark(data.equity_history);
-
-  const b = $("banner");
-  if (data.halted) { b.className = "banner bad"; b.textContent = "Daily loss limit hit: buying stopped until tomorrow"; }
-  else if (data.paused) { b.className = "banner warn"; b.textContent = "Paused: no new buys. Stop-losses still run."; }
-  else b.className = "banner";
-  $("pauseBtn").textContent = data.paused ? "Resume buying" : "Pause buying";
-
-  let html = "";
-  if (tab === "positions") {
-    html = data.positions.map(p => `<div class="row"><div><div class="sym">${esc(p.symbol)}</div>
-      <div class="sub">${p.qty} shares @ $${p.entry}</div></div>
-      <div class="right"><div>${money(p.value)}</div>
-      <div class="${p.pl_pct >= 0 ? "up" : "down"}">${p.pl_pct >= 0 ? "+" : ""}${p.pl_pct.toFixed(1)}%</div></div></div>`).join("")
-      || `<div class="empty">No open positions</div>`;
-  } else if (tab === "trades") {
-    html = data.recent_trades.map(t => `<div class="row"><div><div class="sym">
-      <span class="${t.action === "buy" ? "up" : "down"}">${t.action.toUpperCase()}</span> ${esc(t.symbol)}</div>
-      <div class="sub">${esc(t.reason)}</div></div>
-      <div class="right"><div>${t.qty} @ $${t.price}</div>
-      <div class="sub">${new Date(t.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div></div></div>`).join("")
-      || `<div class="empty">No trades yet</div>`;
-  } else {
-    const up = new Map(data.scanners.map(s => [s.id, s]));
-    for (let i = 0; i < data.num_scanners; i++) {
-      const s = up.get(i);
-      html += `<div class="row"><div><div class="sym"><span class="dot${s ? "" : " off"}"></span>Scanner ${i + 1}</div>
-        <div class="sub">${s ? `${s.got_data}/${s.tracked} stocks with data · ${s.secs}s per scan` : "not reporting"}</div></div>
-        <div class="right">${s ? `${s.signals} signals` : ""}</div></div>`;
-    }
-    html += `<div class="row"><div><div class="sym"><span class="dot"></span>Trading bot</div>
-      <div class="sub">Places all orders and enforces risk limits · up ${data.uptime_min} min</div></div></div>`;
+(async () => {
+  while (!shards.length) {
+    try { shards = (await getJSON("/api/universe")).shards; } catch (e) {}
+    if (!shards.length) { $("foot").textContent = "Waiting for the bot…"; await new Promise(r => setTimeout(r, 3000)); }
   }
-  $("list").innerHTML = html;
+  shards.forEach((list, b) => list.forEach(sym => stocks.push({sym, bot: lobeOf(b), botId: b, price: 0, signal: ""})));
+  stocks.forEach(s => bySym[s.sym] = s);
+
+// ---------------- The mind ----------------
+// Normalised layout (x 0..1, y 0..1 of a 1.3:1 box): a side view of a brain, facing left.
+const CORE = {x: .5, y: .47};
+const CEREBRUM = {x: .47, y: .43, rx: .43, ry: .35};
+const LOBE = [
+  {x: .22, y: .40, rx: .19, ry: .25, lx: .14, ly: .16},   // frontal
+  {x: .55, y: .20, rx: .22, ry: .14, lx: .56, ly: .07},   // parietal
+  {x: .80, y: .42, rx: .11, ry: .20, lx: .87, ly: .19},   // occipital
+  {x: .45, y: .64, rx: .23, ry: .09, lx: .25, ly: .76},   // temporal
+  {x: .73, y: .80, rx: .15, ry: .09, lx: .90, ly: .93},   // cerebellum
+];
+const inEll = (x, y, e, k = 1) => ((x - e.x) / e.rx) ** 2 + ((y - e.y) / e.ry) ** 2 <= k;
+{
+  const r = rng(7);
+  for (const s of stocks) {
+    const L = LOBE[s.bot];
+    for (let n = 0; n < 500; n++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r());
+      const x = L.x + Math.cos(a) * d * L.rx, y = L.y + Math.sin(a) * d * L.ry;
+      const inside = s.bot === 4 || inEll(x, y, CEREBRUM, .97);
+      const clearCore = Math.hypot((x - CORE.x) * 1.3, y - CORE.y) > .09;
+      if (inside && clearCore) { s.x = x; s.y = y; break; }
+    }
+    s.x ??= L.x; s.y ??= L.y; s.heat = 0; s.col = "buy";
+  }
+  // Each neuron links to its 2 nearest neighbours in the same lobe.
+  for (const s of stocks) {
+    s.links = stocks.filter(o => o !== s && o.bot === s.bot)
+      .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y)).slice(0, 2);
+  }
+}
+const pulses = [];
+let coreHeat = 0, lastThought = "";
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function fire(s, action, fromCore = false) {
+  s.heat = 1; s.col = action;
+  if (!still && pulses.length < 120) pulses.push({s, action, fromCore, t: 0});
+  lastThought = fromCore ? `Core: selling <b>${esc(s.sym)}</b>` : `${LOBES[s.bot]} lobe: <b>${esc(s.sym)}</b> ${action} signal`;
 }
 
-async function refresh() {
-  try {
-    const r = await fetch("/api/status", { cache: "no-store" });
-    if (!r.ok) throw new Error(r.status);
-    data = await r.json(); lastOk = Date.now(); render();
-  } catch (e) { /* shown via footer below */ }
-  const age = Math.round((Date.now() - lastOk) / 1000);
-  $("updated").textContent = lastOk ? (age < 15 ? "Live · updates every 5 s" : `Can't reach the bot (last update ${age}s ago)`) : "Connecting…";
+const cv = $("brain"), cx = cv.getContext("2d");
+let W = 0, H = 0, bg = null;
+const P = s => [s.x * W, s.y * H];
+function layout() {
+  const dpr = devicePixelRatio || 1;
+  W = cv.clientWidth; H = Math.round(Math.min(W / 1.3, 460));
+  cv.style.height = H + "px"; cv.width = W * dpr; cv.height = H * dpr;
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Static layer: outline, folds, synapses, labels.
+  bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height;
+  const g = bg.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.strokeStyle = "rgba(170,200,230,.16)"; g.lineWidth = 1.5;
+  g.beginPath(); g.ellipse(CEREBRUM.x * W, CEREBRUM.y * H, CEREBRUM.rx * W, CEREBRUM.ry * H, 0, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.ellipse(LOBE[4].x * W, LOBE[4].y * H, LOBE[4].rx * W * 1.05, LOBE[4].ry * H * 1.15, -.15, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.moveTo(.52 * W, .74 * H); g.quadraticCurveTo(.56 * W, .86 * H, .55 * W, .99 * H);   // brainstem
+  g.moveTo(.60 * W, .72 * H); g.quadraticCurveTo(.61 * W, .86 * H, .62 * W, .99 * H); g.stroke();
+  g.setLineDash([4, 5]); g.strokeStyle = "rgba(170,200,230,.13)";
+  g.beginPath(); g.moveTo(.42 * W, .09 * H); g.quadraticCurveTo(.36 * W, .33 * H, .40 * W, .52 * H);    // central fold
+  g.moveTo(.18 * W, .55 * H); g.quadraticCurveTo(.45 * W, .50 * H, .70 * W, .58 * H);                  // lateral fold
+  g.moveTo(.70 * W, .14 * H); g.quadraticCurveTo(.69 * W, .35 * H, .72 * W, .60 * H); g.stroke();      // back fold
+  g.setLineDash([]);
+  g.strokeStyle = "rgba(170,200,230,.09)"; g.lineWidth = 1; g.beginPath();
+  for (const s of stocks) for (const o of s.links) { g.moveTo(...P(s)); g.lineTo(...P(o)); }
+  g.stroke();
+  g.font = "600 12px -apple-system, system-ui, sans-serif"; g.textAlign = "center";
+  g.strokeStyle = "#06080c"; g.lineWidth = 4; g.lineJoin = "round";
+  const label = (t, x, y) => { g.strokeText(t, x, y); g.fillText(t, x, y); };
+  LOBE.forEach((L, i) => { if (!lobeUsed(i)) return;
+    g.fillStyle = "rgba(225,235,248,.9)"; label(LOBES[i], L.lx * W, L.ly * H);
+    g.fillStyle = "rgba(160,175,195,.8)"; g.font = "11px -apple-system, system-ui, sans-serif";
+    label(`${lobeInfo(i)}`, L.lx * W, L.ly * H + 14);
+    g.font = "600 12px -apple-system, system-ui, sans-serif";
+  });
 }
-
-async function post(path) {
-  await fetch(path, { method: "POST", headers: { "X-Stock-Bot": "1" } });
-  refresh();
+const RGB = {buy: "62,224,122", sell: "255,90,78"};
+function frame() {
+  if (!W) layout();
+  cx.clearRect(0, 0, W, H);
+  cx.drawImage(bg, 0, 0, W, H);
+  const [kx, ky] = [CORE.x * W, CORE.y * H];
+  // pulses travel along the nerve to (or from) the core
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const q = pulses[i]; q.t += .035;
+    if (q.t >= 1) { if (!q.fromCore) coreHeat = 1; pulses.splice(i, 1); continue; }
+    const [sx, sy] = P(q.s), t = q.fromCore ? 1 - q.t : q.t;
+    cx.strokeStyle = `rgba(${RGB[q.action]},${.25 * (1 - q.t)})`; cx.lineWidth = 1;
+    cx.beginPath(); cx.moveTo(sx, sy); cx.lineTo(kx, ky); cx.stroke();
+    cx.fillStyle = `rgb(${RGB[q.action]})`;
+    cx.beginPath(); cx.arc(sx + (kx - sx) * t, sy + (ky - sy) * t, 2.6, 0, Math.PI * 2); cx.fill();
+  }
+  // neurons
+  for (const s of stocks) {
+    const [x, y] = P(s), held = !!ex.pos[s.sym];
+    if (held) {
+      cx.fillStyle = "rgba(191,233,255,.16)"; cx.beginPath(); cx.arc(x, y, 6, 0, Math.PI * 2); cx.fill();
+    }
+    if (s.heat > .02) {
+      cx.fillStyle = `rgba(${RGB[s.col]},${s.heat * .35})`;
+      cx.beginPath(); cx.arc(x, y, 4 + s.heat * 9, 0, Math.PI * 2); cx.fill();
+      cx.fillStyle = `rgb(${RGB[s.col]})`;
+      s.heat *= still ? .9 : .965;
+    } else cx.fillStyle = held ? "#bfe9ff" : "rgba(175,195,220,.45)";
+    cx.beginPath(); cx.arc(x, y, held ? 2.4 : 1.6, 0, Math.PI * 2); cx.fill();
+  }
+  // the core (trading bot) breathes, and flares when a signal arrives
+  const beat = 1 + Math.sin(performance.now() / 700) * (still ? 0 : .08);
+  const rad = (14 + coreHeat * 10) * beat;
+  const grad = cx.createRadialGradient(kx, ky, 0, kx, ky, rad * 2.2);
+  grad.addColorStop(0, `rgba(230,246,255,${.9})`); grad.addColorStop(.35, `rgba(150,215,255,${.35 + coreHeat * .3})`); grad.addColorStop(1, "rgba(150,215,255,0)");
+  cx.fillStyle = grad; cx.beginPath(); cx.arc(kx, ky, rad * 2.2, 0, Math.PI * 2); cx.fill();
+  cx.fillStyle = ex.paused || ex.halted ? "#ffbf47" : "#06080c"; cx.font = "700 10px -apple-system, system-ui, sans-serif"; cx.textAlign = "center";
+  cx.fillText(ex.paused || ex.halted ? "PAUSED" : "CORE", kx, ky + 3.5);
+  coreHeat *= .93;
+  $("thought").innerHTML = lastThought || "Thinking…";
+  requestAnimationFrame(frame);
 }
+const ro2 = new ResizeObserver(() => { W = 0; }); ro2.observe(cv);
 
-$("pauseBtn").onclick = () => post(data && data.paused ? "/api/resume" : "/api/pause");
-$("sellBtn").onclick = () => {
-  if (confirm("Sell every position now at market price? Buying will also be paused.")) post("/api/sell-all");
-};
-document.querySelectorAll(".tabs button").forEach(btn => btn.onclick = () => {
-  document.querySelectorAll(".tabs button").forEach(x => x.classList.remove("on"));
-  btn.classList.add("on"); tab = btn.dataset.tab; render();
+// Tap a neuron to see which stock it is.
+cv.addEventListener("click", e => {
+  const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+  let best = null, bd = 22;
+  for (const s of stocks) { const d = Math.hypot(s.x * W - mx, s.y * H - my); if (d < bd) { bd = d; best = s; } }
+  if (best) { best.heat = .6; best.col = ex.pos[best.sym] ? "buy" : best.col;
+    lastThought = `<b>${esc(best.sym)}</b> · ${best.price ? "$" + best.price.toFixed(2) : "no price yet"} · ${LOBES[best.bot]} lobe${ex.pos[best.sym] ? " · held" : ""}`; }
 });
+requestAnimationFrame(frame);
 
-refresh();
-setInterval(refresh, 5000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+  // Signals arrive every 5 s in a batch; release them over the next few seconds so the brain keeps firing.
+  const queue = [];
+  setInterval(() => {
+    const now = performance.now();
+    while (queue.length && queue[0].at <= now) {
+      const q = queue.shift(), s = bySym[q.symbol];
+      if (s) { s.signal = q.action; fire(s, q.action, q.bot < 0); }
+    }
+  }, 50);
+  function takeSignals(list) {
+    const fresh = lastSeq === null ? [] : list.filter(q => q.seq > lastSeq);   // don't replay history on first load
+    if (list.length) lastSeq = list[list.length - 1].seq;
+    const now = performance.now(), gap = fresh.length ? 4500 / fresh.length : 0;
+    fresh.slice(-60).forEach((q, i) => queue.push({...q, at: now + i * gap}));
+  }
+
+  function drawSpark() {
+    const svg = $("spark"), w = svg.clientWidth, h = 84, ys = (data?.equity_history || []).map(p => p[1]);
+    if (ys.length < 2 || !w) { svg.innerHTML = ""; return; }
+    const lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+    const pts = ys.map((y, i) => `${(i / (ys.length - 1) * (w - 4) + 2).toFixed(1)},${(h - 4 - (y - lo) / span * (h - 8)).toFixed(1)}`).join(" ");
+    const c = ys.at(-1) >= ys[0] ? "var(--green)" : "var(--red)";
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.innerHTML = `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/>`;
+  }
+  const ro = new ResizeObserver(drawSpark); ro.observe($("spark"));
+
+  function row(left, sub, r1, r2, cls = "") {
+    return `<div class="row"><div><div class="sym">${left}</div><div class="sub">${sub}</div></div><div class="right"><div>${r1}</div><div class="${cls}">${r2}</div></div></div>`;
+  }
+  function render() {
+    $("search").hidden = tab !== "stocks";
+    if (!data) return;
+    $("mode").textContent = data.mode.toUpperCase();
+    $("mode").style.cssText = data.mode === "live" ? "background:var(--red);color:#fff" : "";
+    $("equity").textContent = money(data.equity);
+    const c = data.day_change_pct;
+    $("chg").textContent = `${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(2)}% today`;
+    $("chg").className = "chg " + (c >= 0 ? "up" : "down");
+    $("npos").textContent = data.positions.length;
+    $("ntrades").textContent = data.trades;
+    $("nbots").textContent = `${data.scanners.length}/${data.num_scanners}`;
+    drawSpark();
+    const b = $("banner");
+    b.hidden = !(data.halted || data.paused);
+    b.className = "banner " + (data.halted ? "bad" : "warn");
+    b.textContent = data.halted ? "Daily loss limit hit: buying stopped until tomorrow" : "Paused: no new buys. Stop-losses still run.";
+    $("pauseBtn").textContent = data.paused ? "Resume buying" : "Pause buying";
+
+    let html = "";
+    if (tab === "positions") {
+      html = data.positions.map(p => row(esc(p.symbol), `${esc(p.qty)} shares @ $${esc(p.entry)}`, money(p.value),
+        `${p.pl_pct >= 0 ? "+" : ""}${Number(p.pl_pct).toFixed(1)}%`, p.pl_pct >= 0 ? "up" : "down")).join("")
+        || `<div class="empty">No open positions</div>`;
+    } else if (tab === "trades") {
+      html = data.recent_trades.map(t => row(`<span class="${t.action === "buy" ? "up" : "down"}">${esc(t.action.toUpperCase())}</span> ${esc(t.symbol)}`,
+        `${esc(t.reason)} · ${t.source === "risk manager" ? "Core" : esc(t.source)}`, `${esc(t.qty)} @ $${esc(t.price)}`,
+        new Date(t.time).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}), "sub")).join("")
+        || `<div class="empty">No trades yet</div>`;
+    } else if (tab === "bots") {
+      const up = new Map(data.scanners.map(s => [s.id, s]));
+      for (let i = 0; i < data.num_scanners; i++) {
+        const s = up.get(i);
+        html += row(`<span class="dot"${s ? "" : ' style="background:var(--red)"'}></span>${lobeName(i)}`,
+          s ? `Scanner bot ${i + 1} · ${esc(s.got_data)}/${esc(s.tracked)} stocks with data · ${esc(s.secs)}s per scan` : `Scanner bot ${i + 1} · not reporting`,
+          s ? `${esc(s.signals)} signals` : "", s ? "last scan" : "", "sub");
+      }
+      html += row(`<span class="dot"></span>Core`, `The trading bot: places every order · up ${esc(data.uptime_min)} min`, `${esc(data.trades)} trades`, "total", "sub");
+    } else {
+      const q = $("q").value.trim().toUpperCase();
+      const hits = stocks.filter(s => !q || s.sym.startsWith(q)).slice(0, 40);
+      html = hits.map(s => {
+        const tag = s.signal ? ` · <span class="${s.signal === "buy" ? "up" : "down"}">${s.signal} signal</span>` : "";
+        return row(esc(s.sym), `${lobeName(s.botId)}${ex.pos[s.sym] ? " · held" : ""}${tag}`, s.price ? `$${s.price.toFixed(2)}` : "—", "");
+      }).join("") || `<div class="empty">No stock starts with "${esc(q)}"</div>`;
+      if (!q) html += `<div class="empty">Showing 40 of ${stocks.length}. Search to find any stock.</div>`;
+    }
+    $("list").innerHTML = html;
+  }
+
+  async function refresh() {
+    try {
+      data = await getJSON("/api/status"); lastOk = Date.now();
+      ex.paused = data.paused; ex.halted = data.halted;
+      ex.pos = Object.fromEntries(data.positions.map(p => [p.symbol, p]));
+      for (const [sym, px] of Object.entries(data.prices || {})) if (bySym[sym]) bySym[sym].price = px;
+      takeSignals(data.signals || []);
+      if (lastThought === "" ) lastThought = "Watching " + stocks.length + " stocks";
+      render();
+    } catch (e) {}
+    const age = Math.round((Date.now() - lastOk) / 1000);
+    $("foot").textContent = lastOk ? (age < 15 ? "Live · updates every 5 s" : `Can't reach the bot (last update ${age}s ago)`) : "Connecting…";
+  }
+  async function post(path) {
+    try { await fetch(path, {method: "POST", headers: {"X-Stock-Bot": "1"}}); } catch (e) {}
+    refresh();
+  }
+
+  $("pauseBtn").onclick = () => post(data && data.paused ? "/api/resume" : "/api/pause");
+  $("sellBtn").onclick = () => $("confirm").showModal();
+  $("cancel").onclick = () => $("confirm").close();
+  $("doSell").onclick = () => { $("confirm").close(); post("/api/sell-all"); };
+  $("q").oninput = render;
+  document.querySelectorAll("[data-tab]").forEach(x => x.onclick = () => {
+    tab = x.dataset.tab; document.querySelectorAll("[data-tab]").forEach(y => y.classList.toggle("on", y === x)); render();
+  });
+  refresh();
+  setInterval(refresh, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+})();
+}
 </script>
 </body>
 </html>

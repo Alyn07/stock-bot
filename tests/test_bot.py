@@ -84,3 +84,16 @@ def test_sell_all_and_snapshot(tmp_path):
     ex.sell_all()
     snap = ex.snapshot()
     assert snap["positions"] == [] and snap["trades"] == 6 and snap["equity"] == 100_000
+
+
+def test_brain_data_in_snapshot(tmp_path):
+    ex = _executor(tmp_path)
+    ex.shards = [["AAA"], ["BBB"]]
+    ex._process("prices", 0, {"AAA": 40.0})
+    sig = Signal("AAA", "buy", 40, "t", bot_id=0)
+    ex._process("signal", 0, sig)
+    snap = ex.snapshot()
+    assert snap["prices"] == {"AAA": 40.0}
+    assert snap["signals"][-1] == {"seq": 1, "symbol": "AAA", "action": "buy", "bot": 0}
+    ex.sell_all()  # sells decided by the core also show up, marked bot -1
+    assert ex.snapshot()["signals"][-1]["bot"] == -1

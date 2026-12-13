@@ -57,7 +57,7 @@ a dashboard page where you can see what it's doing and control it.
    Log in with username `bot` and your password.
 5. Tap **Share → Add to Home Screen**. It now opens full-screen like an app.
 
-The dashboard shows account value with a chart, today's change, open positions with profit/loss,
+The dashboard is drawn as a brain: each scanner bot is a lobe, each stock is a neuron that flashes green (buy) or red (sell) and sends a pulse to the glowing core, which is the trading bot. Stocks you own glow blue, and you can tap any neuron to see which stock it is. Below the brain it shows account value with a chart, today's change, open positions with profit/loss,
 recent trades, and the health of each scanner bot. It refreshes every 5 seconds. Buttons:
 
 * **Pause buying**: no new buys. Stop-losses and take-profits keep running.

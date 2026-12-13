@@ -99,6 +99,8 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
                 return self._send(page, "text/html; charset=utf-8")
             if self.path == "/manifest.json":
                 return self._send(MANIFEST, "application/manifest+json")
+            if self.path == "/api/universe":  # which bot watches which stock (for the brain)
+                return self._send(json.dumps({"shards": executor.shards}).encode(), "application/json")
             if self.path == "/api/status":
                 return self._send(json.dumps(executor.snapshot()).encode(), "application/json")
             self._send(b"not found", "text/plain", 404)
