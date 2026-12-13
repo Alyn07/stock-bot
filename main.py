@@ -123,7 +123,14 @@ def main() -> None:
         cfg = load_config(args.config)
         for issue in cfg.issues:
             log.warning("setup: %s", issue)
-        broker = connect_broker(cfg, log)
+        try:
+            broker = connect_broker(cfg, log)
+        except SystemExit:
+            raise
+        except Exception as e:   # never take the website down: practice instead and say why on the phone
+            log.exception("broker connection failed")
+            cfg.issues.append(f"Couldn't connect to the broker ({type(e).__name__}: {str(e)[:160]}). Practicing until it's fixed.")
+            cfg.mode, broker = "sim", None
         symbols = load_universe(cfg.root / cfg.universe_file, cfg.extra_symbols, cfg.max_symbols)
         shards = shard(symbols, cfg.num_scanner_bots)
         log.info("mode=%s | broker=%s | %d stocks | %d scanner bots (~%d stocks each)",
@@ -143,7 +150,13 @@ def main() -> None:
         ccfg, cshards = None, []
         if cfg.crypto.get("enabled", True) and os.getenv("CRYPTO", "").strip().lower() not in ("off", "no", "0", "false"):
             from bot import crypto as cr
-            ccfg = cr.desk_config(cfg)
+            try:
+                ccfg = cr.desk_config(cfg)
+            except Exception as e:
+                log.exception("crypto desk setup failed")
+                cfg.issues.append(f"The crypto desk couldn't start ({type(e).__name__}: {str(e)[:120]}).")
+                ccfg = None
+        if ccfg is not None:
             for issue in ccfg.issues:
                 log.warning("crypto setup: %s", issue)
             same = ccfg.mode == cfg.mode and ccfg.mode != "sim" and cfg.broker == "alpaca"

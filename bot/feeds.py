@@ -67,7 +67,7 @@ class CongressFeed:
 
     UA = "stock-bot (personal trading dashboard)"
 
-    def __init__(self, universe: set[str], every_hours: float = 6, days: int = 45, max_new_per_run: int = 40):
+    def __init__(self, universe: set[str], every_hours: float = 6, days: int = 45, max_new_per_run: int = 12):
         self.universe, self.every, self.days, self.max_new = universe, every_hours * 3600, days, max_new_per_run
         self.trades: list[dict] = []
         self.seen: set[str] = set()
@@ -79,7 +79,7 @@ class CongressFeed:
         threading.Thread(target=self._loop, daemon=True, name="congress").start()
 
     def _loop(self) -> None:
-        time.sleep(30)   # let the bot start trading first
+        time.sleep(180)   # let the bot start trading first
         while True:
             try:
                 self.refresh()
