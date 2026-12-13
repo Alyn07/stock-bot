@@ -32,7 +32,7 @@ This runs the bot 24/7 on Render (about $7/month) and gives you a secure `https:
 2. Create an account at render.com and connect your GitHub.
 3. In Render, click **New → Blueprint** and pick the repository. Render reads `render.yaml`.
 4. When it asks for the settings, fill in:
-   * `DASHBOARD_PASSWORD`: a long password (at least 8 characters; the bot won't start without one)
+   * `DASHBOARD_PASSWORD`: a long password (at least 8 characters). Skip it and the bot makes one and shows it in Render → Logs as "YOUR PHONE PASSWORD" (username `bot`)
    * `ALPACA_API_KEY` / `ALPACA_SECRET_KEY`: your Alpaca **paper** keys (or leave blank for now)
    * The others (`MAX_CAPITAL`, `NTFY_TOPIC`, `CONFIRM_LIVE_TRADING`) can stay blank.
 5. Click **Deploy**. After a few minutes Render shows a link like `https://stock-bot-xxxx.onrender.com`.

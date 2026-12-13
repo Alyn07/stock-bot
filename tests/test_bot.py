@@ -301,3 +301,12 @@ def test_never_borrows_and_avoids_day_trades(tmp_path):
     ex.handle_signal(Signal("AAA", "sell", 95, "stop-loss -5%"))
     assert "AAA" not in ex.broker.positions
     assert ex.snapshot()["broker"]["broker"] == "Simulator"
+
+
+def test_made_password_is_stable_with_a_secret_key(monkeypatch):
+    from bot.dashboard import made_password
+    monkeypatch.setenv("ALPACA_SECRET_KEY", "secret-one")
+    a = made_password()
+    assert a == made_password() and len(a) == 14
+    monkeypatch.setenv("ALPACA_SECRET_KEY", "secret-two")
+    assert made_password() != a

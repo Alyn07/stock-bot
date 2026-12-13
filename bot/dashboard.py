@@ -60,11 +60,28 @@ MANIFEST = json.dumps({
 }).encode()
 
 
+def made_password() -> str:
+    """A password for when none was set. Derived from your Alpaca secret key when there is one, so it
+    stays the same across restarts; otherwise random each start. Easy to type on a phone."""
+    import hashlib
+    import secrets
+    abc = "abcdefghjkmnpqrstuvwxyz23456789"
+    seed = os.getenv("ALPACA_SECRET_KEY", "")
+    raw = hashlib.sha256(b"stock-bot dashboard|" + seed.encode()).digest() if seed else secrets.token_bytes(32)
+    chars = "".join(abc[b % len(abc)] for b in raw[:12])
+    return "-".join(chars[i:i + 4] for i in range(0, 12, 4))
+
+
 def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
     password = os.getenv("DASHBOARD_PASSWORD", "")
     if os.getenv("PORT") and len(password) < 8:
-        # Running on a cloud host (it sets PORT): never expose controls without a password.
-        raise SystemExit("Set DASHBOARD_PASSWORD (8+ characters) in your host's environment settings.")
+        # Running on a cloud host (it sets PORT): never expose controls without a password,
+        # so make one and show it in the host's private logs.
+        password = made_password()
+        log.warning("=" * 60)
+        log.warning("YOUR PHONE PASSWORD:  %s   (username: bot)", password)
+        log.warning("To choose your own, set DASHBOARD_PASSWORD in your host's environment settings.")
+        log.warning("=" * 60)
     host = "0.0.0.0" if password else "127.0.0.1"
     page = (STATIC / "dashboard.html").read_bytes()
     icon = _icon_png()
