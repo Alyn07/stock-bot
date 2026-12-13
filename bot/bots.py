@@ -22,7 +22,8 @@ from pathlib import Path
 
 from .config import Config
 from .risk import RiskManager
-from .strategy import Signal, evaluate
+from .pnl import PnLReporter
+from .strategy import Signal, evaluate, momentum
 
 log = logging.getLogger("bot")
 
@@ -55,17 +56,20 @@ def scanner_bot(bot_id: int, symbols: list[str], cfg: Config, out_q: mp.Queue,
     while not stop.is_set():
         t0 = time.time()
         try:
-            closes = data.get_closes(symbols)
-            prices = {sym: float(c.iloc[-1]) for sym, c in closes.items() if len(c)}
+            bars = data.get_bars(symbols)
+            prices = {sym: float(b["close"].iloc[-1]) for sym, b in bars.items() if len(b)}
             out_q.put(("prices", bot_id, prices))
+            # Research context: how the typical stock this bot watches has done lately.
+            moms = sorted(momentum(b["close"]) for b in bars.values() if len(b) > 21)
+            peer = moms[len(moms) // 2] if moms else 0.0
             n_sig = 0
-            for sym, close in closes.items():
-                sig = evaluate(sym, close, cfg.strategy)
+            for sym, b in bars.items():
+                sig = evaluate(sym, b, cfg.strategy, peer)
                 if sig:
                     sig.bot_id = bot_id
                     out_q.put(("signal", bot_id, sig))
                     n_sig += 1
-            out_q.put(("heartbeat", bot_id, {"tracked": len(symbols), "got_data": len(closes),
+            out_q.put(("heartbeat", bot_id, {"tracked": len(symbols), "got_data": len(bars),
                                              "signals": n_sig, "secs": round(time.time() - t0, 2)}))
         except Exception as e:  # keep the bot alive through API hiccups
             log.exception("scan failed: %s", e)
@@ -102,6 +106,10 @@ class ExecutionBot:
         self.prices: dict[str, float] = {}
         self.signals: deque = deque(maxlen=150)
         self.signal_seq = 0
+        rep = cfg.pnl_report
+        self.pnl = PnLReporter(float(rep.get("every_minutes", 60)),
+                               bool(rep.get("market_hours_only", True)) and cfg.mode != "sim",
+                               cfg.root / "logs" / "pnl.csv")
 
     def _note_signal(self, sig: Signal) -> None:
         self.signal_seq += 1
@@ -132,8 +140,11 @@ class ExecutionBot:
             log.info("market closed, not placing %s %s", sig.action, sig.symbol)
             return
         try:
+            entry = positions[sig.symbol].avg_entry if sig.symbol in positions else None
             oid = self.broker.market_order(sig.symbol, qty, sig.action, sig.price)
             self.n_trades += 1
+            self.pnl.on_trade(sig.action, qty, sig.price, entry)
+            profit = round((sig.price - entry) * qty, 2) if sig.action == "sell" and entry else None
             self._record(sig, qty, oid, "submitted")
             if sig.bot_id < 0:  # sells decided by the trading bot itself (stop-loss etc.)
                 self._note_signal(sig)
@@ -141,6 +152,7 @@ class ExecutionBot:
                 "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "symbol": sig.symbol, "action": sig.action, "qty": qty,
                 "price": round(sig.price, 2), "reason": sig.reason,
+                "score": sig.score, "notes": sig.notes, "profit": profit,
                 "source": "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"})
             src = "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"
             log.info("%s %s x%s @ ~%.2f  (%s, from %s)",
@@ -154,11 +166,13 @@ class ExecutionBot:
         if today != self.day:  # new trading day: reset the daily-loss halt
             self.day, self.risk.halted = today, False
             self.day_start_equity = self.broker.last_equity()
+            self.pnl.new_day()
         if self.risk.check_daily_loss(self.broker.equity(), self.day_start_equity):
             log.warning("daily loss limit reached; buying halted until tomorrow")
         for sig in self.risk.exits(self.broker.get_positions()):
             sig.bot_id = -1  # executor-generated
             self.handle_signal(sig)
+        self.pnl.tick(self.broker.equity(), self.day_start_equity, self.broker.get_positions(), self._market_open())
 
     def status(self) -> str:
         pos = self.broker.get_positions()
@@ -190,6 +204,13 @@ class ExecutionBot:
                 "recent_trades": list(self.recent_trades)[:25],
                 "equity_history": list(self.equity_history),
                 "signals": list(self.signals),
+                "pnl_reports": list(reversed(self.pnl.reports)),
+                "pnl_every_minutes": self.pnl.every / 60,
+                "realized_today": round(self.pnl.realized_day, 2),
+                "day_pnl": round(eq - self.day_start_equity, 2),
+                "win_rate": round(self.pnl.wins / (self.pnl.wins + self.pnl.losses) * 100)
+                if self.pnl.wins + self.pnl.losses else None,
+                "notifications": bool(self.pnl.topic),
                 "prices": {k: round(v, 2) for k, v in self.prices.items()},
             }
 

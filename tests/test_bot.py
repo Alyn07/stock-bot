@@ -7,7 +7,7 @@ from bot.universe import load_universe, shard
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PARAMS = dict(fast_sma=3, slow_sma=5, rsi_period=14, rsi_buy_max=101, rsi_sell_min=-1)
+PARAMS = dict(fast_sma=3, slow_sma=5, rsi_period=14, rsi_buy_max=101, rsi_sell_min=-1, min_research_score=0)
 LIMITS = dict(max_open_positions=2, position_size_pct=0.1, max_position_pct=0.15, stop_loss_pct=0.07,
               take_profit_pct=0.2, max_daily_loss_pct=0.03, min_price=5, allow_short=False)
 
@@ -131,3 +131,59 @@ def test_live_mode_needs_a_cap(tmp_path, monkeypatch):
     monkeypatch.setenv("MAX_CAPITAL", "lots")
     with pytest.raises(ValueError, match="MAX_CAPITAL"):
         load_config(ROOT / "config.yaml")
+
+
+RESEARCH = dict(fast_sma=10, slow_sma=30, rsi_period=14, rsi_buy_max=70, rsi_sell_min=30,
+                min_research_score=60, trend_sma=50, min_volume_ratio=1.1, max_daily_volatility=0.03)
+
+
+def _bars(closes, volumes=None):
+    import numpy as np
+    closes = list(closes)
+    return pd.DataFrame({"close": closes, "volume": volumes or [1e6] * len(closes)})
+
+
+def test_research_scores_a_healthy_uptrend_high_and_a_downtrend_low():
+    from bot.strategy import research
+    import numpy as np
+    rng = np.random.default_rng(1)
+    up = 100 * np.cumprod(1 + 0.004 + rng.normal(0, 0.006, 80))
+    vol = [1e6] * 77 + [1.6e6] * 3
+    score, notes = research(_bars(up, vol), RESEARCH, peer_momentum=0.0)
+    assert score >= 80 and len(notes) == 6 and all(n[0] in "✓✗" for n in notes)
+    down = 100 * np.cumprod(1 - 0.004 + rng.normal(0, 0.006, 80))
+    assert research(_bars(down), RESEARCH, peer_momentum=0.0)[0] < 60
+
+
+def test_buy_needs_research_score():
+    from bot.strategy import evaluate
+    # a sharp bounce after a long fall: the crossover fires, then research decides
+    closes = [200 - i for i in range(70)] + [130, 129, 128, 127, 126, 140, 150, 160, 170, 185]
+    sig = evaluate("X", _bars(closes), {**RESEARCH, "min_research_score": 0})
+    assert sig and sig.action == "buy" and len(sig.notes) == 6
+    assert any("Too jumpy" in n for n in sig.notes)             # research flags the wild swings
+    assert evaluate("X", _bars(closes), {**RESEARCH, "min_research_score": sig.score + 1}) is None
+
+
+def test_hourly_pnl_report(tmp_path, monkeypatch):
+    import time as t
+    from bot.pnl import PnLReporter
+    sent = []
+    monkeypatch.setenv("NTFY_TOPIC", "test-topic")
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout: sent.append(req) or type("R", (), {"close": lambda s: None})())
+    rep = PnLReporter(every_minutes=60, market_hours_only=True, path=tmp_path / "pnl.csv")
+    pos = {"A": Position("A", 10, 100, 103), "B": Position("B", 5, 50, 48)}
+    assert rep.tick(10_000, 10_000, pos, market_open=True) is None        # not due yet
+    rep.on_trade("sell", 2, 110, 100)                                      # +$20 locked in
+    rep.hour_start_time -= 3600
+    r = rep.tick(10_050, 9_900, pos, market_open=True)
+    assert r["hour_pnl"] == 50 and r["day_pnl"] == 150 and r["realized_hour"] == 20
+    assert r["unrealized"] == 20 and r["best"] == ["A", 30] and r["worst"] == ["B", -10] and r["win_rate"] == 100
+    assert (tmp_path / "pnl.csv").read_text().count("\n") == 2
+    t.sleep(0.2)
+    assert sent and sent[0].full_url.endswith("/test-topic") and b"Today: +$150.00" in sent[0].data
+    # market closed: no hourly reports, but one closing report when the market shuts
+    rep.hour_start_time -= 3600
+    assert rep.tick(10_060, 9_900, pos, market_open=False)["kind"] == "close"
+    rep.hour_start_time -= 3600
+    assert rep.tick(10_060, 9_900, pos, market_open=False) is None

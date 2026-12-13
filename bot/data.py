@@ -9,27 +9,33 @@ import pandas as pd
 
 
 class SimData:
-    """Deterministic random-walk prices per symbol; advances one bar per call."""
+    """Random-walk prices and volumes per symbol; advances one bar per call."""
 
-    def __init__(self, seed: int = 42, lookback: int = 60):
+    def __init__(self, seed: int = 42, lookback: int = 80):
         self.seed = seed
         self.lookback = lookback
-        self.series: dict[str, list[float]] = {}
+        self.state: dict[str, dict] = {}
 
-    def _init(self, sym: str) -> list[float]:
+    def _init(self, sym: str) -> dict:
         rng = np.random.default_rng(self.seed + zlib.crc32(sym.encode()))
         start = float(rng.uniform(20, 400))
-        rets = rng.normal(0.0003, 0.02, self.lookback)
-        return list(start * np.cumprod(1 + rets))
+        drift, vol = float(rng.normal(0.0004, 0.0008)), float(rng.uniform(0.01, 0.025))
+        closes = list(start * np.cumprod(1 + rng.normal(drift, vol, self.lookback)))
+        base_vol = float(rng.uniform(1e6, 2e7))
+        volumes = list(base_vol * rng.lognormal(0, 0.35, self.lookback))
+        return {"rng": rng, "drift": drift, "vol": vol, "base": base_vol, "close": closes, "volume": volumes}
 
-    def get_closes(self, symbols: list[str]) -> dict[str, pd.Series]:
+    def get_bars(self, symbols: list[str]) -> dict[str, pd.DataFrame]:
         out = {}
         for sym in symbols:
-            s = self.series.get(sym) or self._init(sym)
-            rng = np.random.default_rng(self.seed + zlib.crc32(sym.encode()) + len(s))
-            s.append(s[-1] * (1 + rng.normal(0.0003, 0.02)))
-            self.series[sym] = s[-self.lookback:]
-            out[sym] = pd.Series(self.series[sym])
+            st = self.state.get(sym) or self._init(sym)
+            r = st["rng"]
+            move = r.normal(st["drift"], st["vol"])
+            st["close"] = (st["close"] + [st["close"][-1] * (1 + move)])[-self.lookback:]
+            # bigger moves come with bigger volume, like real markets
+            st["volume"] = (st["volume"] + [st["base"] * r.lognormal(0, 0.35) * (1 + 25 * abs(move))])[-self.lookback:]
+            self.state[sym] = st
+            out[sym] = pd.DataFrame({"close": st["close"], "volume": st["volume"]})
         return out
 
 
@@ -68,10 +74,10 @@ class AlpacaData:
             delta = pd.Timedelta(minutes=self.lookback * mult * 4 + 3 * 24 * 60)
         return pd.Timestamp.now(tz="UTC") - delta
 
-    def get_closes(self, symbols: list[str]) -> dict[str, pd.Series]:
+    def get_bars(self, symbols: list[str]) -> dict[str, pd.DataFrame]:
         from alpaca.data.requests import StockBarsRequest
 
-        out: dict[str, pd.Series] = {}
+        out: dict[str, pd.DataFrame] = {}
         for i in range(0, len(symbols), self.BATCH):
             batch = symbols[i : i + self.BATCH]
             for attempt in range(4):
@@ -88,5 +94,5 @@ class AlpacaData:
             if df.empty:
                 continue
             for sym, g in df.groupby(level="symbol"):
-                out[sym] = g["close"].tail(self.lookback).reset_index(drop=True)
+                out[sym] = g[["close", "volume"]].tail(self.lookback).reset_index(drop=True)
         return out

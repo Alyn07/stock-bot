@@ -19,15 +19,22 @@ strategy:
   rsi_buy_max: 70            # don't buy when overbought
   rsi_sell_min: 30           # don't sell into an oversold bounce (unless stop hit)
   bar_timeframe: 1Day        # 1Min, 5Min, 15Min, 1Hour, 1Day
-  lookback_bars: 60
+  lookback_bars: 80
+  # Research: before buying, each bot scores the stock out of 100 on six checks
+  # (long-term trend, short-term trend, RSI, beating its peers, volume, calmness).
+  min_research_score: 60     # only buy at or above this score
+  trend_sma: 50
+  min_volume_ratio: 1.1      # recent volume vs normal
+  max_daily_volatility: 0.03 # skip stocks whose typical daily move is bigger than 3%
 
 # ---- Risk limits (enforced by the single execution bot) --------------------
+# Small trades: many small positions, take small profits quickly, cut losses early.
 risk:
-  max_open_positions: 20
-  position_size_pct: 0.04    # each new position = 4% of equity
-  max_position_pct: 0.08     # never let one stock exceed 8% of equity
-  stop_loss_pct: 0.07        # sell if down 7% from entry
-  take_profit_pct: 0.20      # sell if up 20% from entry
+  max_open_positions: 40
+  position_size_pct: 0.02    # each new position = 2% of the cap (or of equity if no cap)
+  max_position_pct: 0.04     # never let one stock exceed 4%
+  stop_loss_pct: 0.04        # sell if down 4% from entry
+  take_profit_pct: 0.06      # lock in profit once up 6%
   max_daily_loss_pct: 0.03   # halt new buys for the day after -3% (of the cap, if one is set)
   # Spending cap: the most money the bot may have in stocks at once, in dollars.
   # Position sizes are worked out from this instead of your whole account.
@@ -41,6 +48,13 @@ risk:
 sim:
   starting_cash: 100000
   seed: 42
+
+# ---- Hourly P&L report ---------------------------------------------------------
+# Shown on the phone dashboard, saved to logs/pnl.csv, and pushed to your iPhone
+# if NTFY_TOPIC is set (see README).
+pnl_report:
+  every_minutes: 60
+  market_hours_only: true    # paper/live: report while the market is open, plus a closing report
 
 # ---- iPhone / phone dashboard ------------------------------------------------
 # Open http://<computer-ip>:8080 on your phone. Needs DASHBOARD_PASSWORD in .env

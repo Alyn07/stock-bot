@@ -30,6 +30,7 @@ class Config:
     risk: dict
     sim: dict
     dashboard: dict = field(default_factory=dict)
+    pnl_report: dict = field(default_factory=dict)
     api_key: str | None = None
     secret_key: str | None = None
     root: Path = field(default_factory=Path.cwd)
@@ -54,6 +55,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         strategy=raw["strategy"],
         risk=raw["risk"],
         sim=raw.get("sim", {}),
+        pnl_report=raw.get("pnl_report") or {},
         dashboard={**(raw.get("dashboard") or {}), **({"port": int(os.environ["PORT"])} if os.getenv("PORT") else {})},
         api_key=os.getenv("ALPACA_API_KEY"),
         secret_key=os.getenv("ALPACA_SECRET_KEY"),

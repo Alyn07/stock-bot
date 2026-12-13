@@ -12,6 +12,8 @@ services:
         value: sim
       - key: MAX_CAPITAL       # spending cap in dollars, e.g. 1000 (required for live mode)
         sync: false
+      - key: NTFY_TOPIC        # optional: hourly P&L push notifications to your iPhone (ntfy app)
+        sync: false
       - key: DASHBOARD_PASSWORD
         sync: false
       - key: ALPACA_API_KEY

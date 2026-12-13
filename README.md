@@ -57,7 +57,7 @@ a dashboard page where you can see what it's doing and control it.
    Log in with username `bot` and your password.
 5. Tap **Share → Add to Home Screen**. It now opens full-screen like an app.
 
-The dashboard is drawn as a solar system: the sun is the trading bot, each planet is a scanner bot, and each stock is a moon circling the planet whose bot watches it. A moon flashes green (buy) or red (sell) and sends a comet to the sun when it signals. Stocks you own glow blue, and you can tap any moon to see which stock it is. Below the brain it shows account value with a chart, today's change, open positions with profit/loss,
+The dashboard is drawn as a solar system: the sun is the trading bot, each planet is a scanner bot, and each stock is a moon circling the planet whose bot watches it. A moon flashes green (buy) or red (sell) and sends a comet to the sun when it signals. Stocks you own glow blue, and you can tap any moon to see which stock it is. Below it shows account value with a chart, today's change, open positions with profit/loss,
 recent trades, and the health of each scanner bot. It refreshes every 5 seconds. Buttons:
 
 * **Pause buying**: no new buys. Stop-losses and take-profits keep running.
@@ -84,6 +84,38 @@ Default: buy when the 10-bar average crosses above the 30-bar average (unless RS
 sell when it crosses back below. Risk rules: 4% of equity per position, 8% max per stock,
 20 positions max, −7% stop-loss, +20% take-profit, buying stops for the day after a −3% day.
 All of these are in `config.yaml`. The strategy itself is in `bot/strategy.py`.
+
+## How the bots decide (research)
+
+Each scanner bot watches its stocks for a trigger: the 10-bar average crossing above the 30-bar
+average. Before buying, it researches the stock with six checks and adds up a score out of 100:
+
+| Check | Points |
+|---|---|
+| Above its 50-bar average (long-term uptrend) | 25 |
+| Beating the other stocks that bot watches over 20 bars | 20 |
+| Short-term trend clearly up | 15 |
+| RSI between 45 and 70 (rising, not overheated) | 15 |
+| Volume at least 1.1× normal (real buying interest) | 15 |
+| Calm enough (typical daily move under 3%) | 10 |
+
+It only buys at 60 or more (`min_research_score`). On your phone, tap any trade to read every check.
+
+**Small trades:** each position is 2% of the cap (at most 4% in one stock, up to 40 stocks). The bot
+locks in profit at +6% and cuts losses at −4%. All of this is in `config.yaml`. No setting can
+guarantee a profit: small, quick trades also mean more trades that lose a little.
+
+## Hourly P&L on your iPhone
+
+Every hour while the market is open (plus a closing report), the bot writes a profit-and-loss
+report: this hour, today, profit locked in by sells, open positions, best and worst stock.
+It appears in the **P&L** tab of the dashboard and in `logs/pnl.csv`.
+
+To get it as a notification on your iPhone:
+1. Install the free **ntfy** app from the App Store.
+2. In the app, tap **+** and subscribe to a topic with a long, random name, e.g. `stockbot-7f3k29xq8m`.
+   Anyone who knows the name can read your reports, so make it hard to guess.
+3. In Render → Environment, set `NTFY_TOPIC` to the same name.
 
 ## Spending cap
 
