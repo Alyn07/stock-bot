@@ -544,7 +544,16 @@ const LOOKCFG = {   // axial tilt (radians), night glow, soft terminator, edge d
   uranus:  {tilt: 1.71, amb: .03,  soft: .1,  limb: .55, air: [175, 238, 248], airK: .55, bump: 0},
   moon:    {tilt: .12,  amb: .015, soft: 0,   limb: .06, air: null,            airK: 0,   bump: .8},
   neptune: {tilt: -.49, amb: .03,  soft: .1,  limb: .5,  air: [115, 155, 255], airK: .6,  bump: 0},
+  // the crypto galaxy's own worlds: glow = light the surface gives off (brightest on the night side)
+  gold:    {tilt: .2,   amb: .03,  soft: .05, limb: .2,  air: [255, 190, 90],  airK: .55, bump: 1.1, glow: [1, .62, .18], glowK: 1.1},
+  aqua:    {tilt: -.3,  amb: .03,  soft: .08, limb: .1,  air: [90, 230, 255],  airK: 1.0, bump: 0,   ocean: true},
+  neon:    {tilt: .12,  amb: .035, soft: .07, limb: .45, air: [215, 120, 255], airK: .7,  bump: 0,   glow: [.3, .95, 1], glowK: .8},
+  crystal: {tilt: .5,   amb: .03,  soft: .05, limb: .15, air: [120, 255, 210], airK: .6,  bump: 1.3, glow: [.35, 1, .8], glowK: 1},
+  candy:   {tilt: -.25, amb: .035, soft: .1,  limb: .35, air: [255, 160, 210], airK: .6,  bump: 0,   glow: [1, .45, .75], glowK: .5},
 };
+// On the crypto page the planets are these worlds instead of the solar system's.
+const CRYPTO_LOOK = {2: "gold", 3: "aqua", 4: "neon", 5: "crystal", 7: "candy"};
+const lookOf = i => (typeof DESK !== "undefined" && DESK === "crypto" && CRYPTO_LOOK[i]) || LOOKS[i] || "mercury";
 
 // value noise in 3D
 const NP = new Uint8Array(512), NV = new Float32Array(256);
@@ -602,9 +611,42 @@ const C = {
   rock: [118, 102, 88], snow: [242, 244, 248],
 };
 function texel(look, x, y, z, lat, lon, o, tmp) {
-  o.h = 0; o.sea = 0; o.light = 0; o.cloud = 0;
+  o.h = 0; o.sea = 0; o.light = 0; o.cloud = 0; o.glow = 0;
   const al = Math.abs(lat), c = o.c;
-  if (look === "earth") {
+  if (look === "gold") {   // Layer 1: molten gold, with glowing circuit-like veins
+    const e = fbm(x * 2.4, y * 2.4, z * 2.4, 6), ridge = 1 - Math.abs(2 * fbm(x * 5 + 7, y * 5, z * 5, 4) - 1);
+    mixc([112, 66, 22], [238, 186, 72], sstep(.3, .72, e), c);
+    const sheen = .85 + .3 * fbm(x * 16, y * 16, z * 16, 3); c[0] *= sheen; c[1] *= sheen; c[2] *= sheen;
+    o.h = e * .02 - ridge * .006;
+    if (ridge > .9) { o.glow = Math.min(255, (ridge - .9) * 2400); mixc(c, [255, 214, 120], (ridge - .9) * 6, c); }
+  } else if (look === "aqua") {   // Payments: a water world with bright storms
+    const q = fbm(x * 2 + 5, y * 2, z * 2, 4), e = fbm(x * 1.8, y * 1.8, z * 1.8, 6);
+    mixc([10, 70, 110], [40, 170, 190], sstep(.35, .7, e), c); o.sea = 1;
+    if (e > .7) { mixc(c, [210, 220, 190], sstep(.7, .78, e), c); o.sea = 0; }   // a few small islands
+    const cl = fbm(x * 3.6 + q * 2.6, y * 5 + q * 2, z * 3.6 + q * 2.6, 6) + .08 * Math.cos(lat * 8);
+    o.cloud = sstep(.52, .72, cl) * 240;
+  } else if (look === "neon") {   // DeFi: violet gas giant with glowing cyan bands
+    const q = fbm(x * 3, y * 3, z * 3, 4), w = fbm(x * 8 + q * 2, y * 8, z * 8 + q * 2, 5);
+    const t = lat + (q - .5) * .09 + (w - .5) * .04, s = Math.sin(t * 13 + .4);
+    mixc([62, 26, 120], [214, 96, 226], sstep(-.6, .6, s), c);
+    const f = 1 + (w - .5) * .25; c[0] *= f; c[1] *= f; c[2] *= f;
+    const edge = 1 - Math.abs(s);
+    if (edge > .93) o.glow = Math.min(255, (edge - .93) * 3000 * (.6 + w));
+    const dl = wrapA(lon + 1.2), e2 = (dl / .22) ** 2 + ((lat - .3) / .1) ** 2;   // a glowing storm
+    if (e2 < 1) { mixc(c, [120, 240, 255], (1 - e2) ** .6, c); o.glow = Math.max(o.glow, (1 - e2) * 200); }
+  } else if (look === "crystal") {   // Web3: emerald crystal world, cracks glowing from inside
+    const e = fbm(x * 2.2, y * 2.2, z * 2.2, 6), cell = Math.abs(2 * fbm(x * 7 + 3, y * 7, z * 7, 3) - 1);
+    mixc([18, 82, 70], [130, 232, 200], sstep(.3, .75, e), c);
+    if (al > 1.15) mixc(c, [225, 255, 245], sstep(1.15, 1.35, al), c);
+    o.h = e * .022 + (cell < .06 ? -.008 : 0);
+    if (cell < .05) { o.glow = (1 - cell / .05) * 230; mixc(c, [150, 255, 225], (1 - cell / .05) * .7, c); }
+  } else if (look === "candy") {   // Meme: candy swirls in pink, orange and lemon
+    const q = fbm(x * 2, y * 2, z * 2, 4), sw = Math.sin(lat * 9 + Math.sin(lon * 2 + q * 4) * 1.6 + q * 3);
+    mixc([255, 120, 180], [255, 176, 84], sstep(-.7, .7, sw), c);
+    const w = fbm(x * 6 + 3, y * 6, z * 6, 4);
+    if (w > .62) mixc(c, [255, 240, 150], sstep(.62, .75, w), c);
+    if (Math.abs(sw) < .06) o.glow = 160;
+  } else if (look === "earth") {
     const e = fbm(x * 1.6 + 3, y * 1.6, z * 1.6, 7), SEA = .52;
     const ice = al + (fbm(x * 6, y * 6, z * 6, 3) - .5) * .35 > 1.22;
     if (e < SEA) {
@@ -678,9 +720,10 @@ function texel(look, x, y, z, lat, lon, o, tmp) {
 // Surface maps, built a few rows at a time so the page never stalls.
 let genLeft = 8;   // milliseconds of map-making allowed this frame
 function makeMaps(look, tw, th) {
-  const bump = LOOKCFG[look].bump > 0, earth = look === "earth";
+  const S = LOOKCFG[look], bump = S.bump > 0, earth = look === "earth" || !!S.ocean;
   return {look, tw, th, row: 0, done: false, rgb: new Uint8ClampedArray(tw * th * 3), h: bump ? new Float32Array(tw * th) : null,
-    sx: null, sy: null, sea: earth ? new Uint8Array(tw * th) : null, lights: earth ? new Uint8Array(tw * th) : null, clouds: earth ? new Uint8Array(tw * th) : null};
+    sx: null, sy: null, sea: earth ? new Uint8Array(tw * th) : null, lights: earth ? new Uint8Array(tw * th) : null, clouds: earth ? new Uint8Array(tw * th) : null,
+    glow: S.glow ? new Uint8Array(tw * th) : null};
 }
 function stepMaps(m) {
   if (m.done) return true;
@@ -693,6 +736,7 @@ function stepMaps(m) {
       m.rgb[t * 3] = o.c[0]; m.rgb[t * 3 + 1] = o.c[1]; m.rgb[t * 3 + 2] = o.c[2];
       if (m.h) m.h[t] = o.h;
       if (m.sea) { m.sea[t] = o.sea * 255; m.lights[t] = o.light; m.clouds[t] = o.cloud; }
+      if (m.glow) m.glow[t] = o.glow;
     }
   }
   if (genLeft !== Infinity) genLeft = Math.max(0, genLeft - (performance.now() - t0));
@@ -815,7 +859,7 @@ async function loadReal(g) {
     g.real = true; g.last = null;
   } catch (e) { /* keep the generated surface */ }
 }
-const globes = PLANET.map((p, i) => ({look: LOOKS[i] || "mercury", lo: null, hi: null, views: {}}));
+const globes = PLANET.map((p, i) => ({look: lookOf(i), lo: null, hi: null, views: {}}));
 function globeView(g, n) {
   let v = g.views[n];
   if (!v) {
@@ -828,7 +872,8 @@ function globeView(g, n) {
 }
 function renderGlobe(i, n, m, lonOff, cloudOff, Lx, Ly, Lz, tint) {
   const g = typeof i === "object" ? i : globes[i], S = LOOKCFG[g.look], lut = sphereLUT(n, S.tilt, m.tw, m.th), v = globeView(g, n);
-  const {idx, f, cnt, A} = lut, [A0, A1, A2] = A, buf = v.buf, {rgb, sx, sy, sea, lights, clouds, tw} = m;
+  const {idx, f, cnt, A} = lut, [A0, A1, A2] = A, buf = v.buf, {rgb, sx, sy, sea, lights, clouds, glow, tw} = m;
+  const gc = S.glow, gk = glow ? S.glowK * (.82 + .18 * Math.sin(clock * 2.2 + i)) : 0;   // the glow breathes slowly
   const TAU = Math.PI * 2, offT = ((Math.floor(lonOff / TAU * tw) % tw) + tw) % tw, offC = ((Math.floor(cloudOff / TAU * tw) % tw) + tw) % tw;
   let hx = Lx, hy = Ly, hz = Lz + 1; const hl = Math.hypot(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
   const amb = S.amb, soft = S.soft, limb = S.limb, bump = S.bump * (m.bs || 1), ring = g.look === "saturn";
@@ -866,6 +911,10 @@ function renderGlobe(i, n, m, lonOff, cloudOff, Lx, Ly, Lz, tint) {
       }
       if (d0 < .15 && lights[t]) { const nl = LIN[lights[t]] * Math.min(1, (.15 - d0) * 4) * open * .9; r += nl; gg += nl * .62; b += nl * .28; }   // city lights at night
       if (cl > 0) { const cw = (amb * .6 + d * 1.05) * lf * .95; r += (cw - r) * cl; gg += (cw - gg) * cl; b += (cw * 1.03 - b) * cl; }
+    }
+    if (glow && glow[t]) {   // light from the surface itself: faint by day, bright at night
+      const gl = LIN[glow[t]] * gk * (.3 + .7 * Math.min(1, Math.max(0, .25 - d0) * 2.5));
+      r += gl * gc[0]; gg += gl * gc[1]; b += gl * gc[2];
     }
     if (air) {   // the air glows blue (or gold) toward the edge on the day side
       const e2 = e * e, fr = e2 * e2 * Math.max(0, d0 + .2) * 1.6; r += ar * fr; gg += ag * fr; b += ab * fr;
