@@ -381,7 +381,7 @@ function layout() {
     gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(.5, `rgba(${col},.35)`); gr.addColorStop(1, `rgba(${col},0)`);
     g.fillStyle = gr; g.fillRect(0, 0, 96, 96); return c;
   });
-  spacePlace(); buildMilky();
+  spacePlace(); buildMilky(); placeMilkyLayer();
 }
 
 // ---- HD moons: each is a small sphere with craters, coloured by sector and lit by the sun ----
@@ -874,12 +874,12 @@ function drawPlanet(i, x, y) {
     gr.addColorStop(0, rgb(p.base)); gr.addColorStop(1, rgb(p.dark, 1));
     cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y, R, 0, Math.PI * 2); cx.fill(); return;
   }
-  const n = big ? readyN(R * cam.k * dpr * 2 + 2, S.tilt, m.tw, m.th) : Math.max(12, Math.ceil(R * dpr) * 2 + 2);
+  const n = big ? readyN(R * cam.k * dpr * 2 + 2, S.tilt, m.tw, m.th) : Math.max(16, Math.ceil((R * dpr * 2 + 2) / 6) * 6);
   if (!(n >= 8)) return;   // canvas not laid out yet
   const lonOff = (clock * p.spin * 4 + plOff[i]) / p.r;
   // small planets in the overview are re-shaded every other frame (half each frame); the zoomed one every frame
   g.tick = (g.tick || 0) + 1;
-  const fresh = big || !g.last || g.last.n !== n || g.last.m !== m || (g.tick + i) % 2 === 0 || still;
+  const fresh = big || !g.last || g.last.n !== n || g.last.m !== m || (g.tick + i) % 3 === 0 || still;
   const img = fresh ? renderGlobe(i, n, m, lonOff, lonOff * 1.15 + clock * .03, Lx, Ly, Lz) : g.last.img;
   if (fresh) g.last = {n, m, img};
   const s = R / (n / 2 - 1);
@@ -933,6 +933,7 @@ function moonCell(col, v, rad, step) {
   const key = col + "|" + v + "|" + rad + "|" + step;
   let c = moonCache.get(key);
   if (c) return c;
+  if (moonCache.size > 3000) moonCache.clear();   // never grows without limit
   const cell = Math.ceil(rad * 1.4 * 2 * dpr) + 2;
   if (!atlas || ax0 + cell > ATLAS && ay0 + arow + cell > ATLAS) {
     atlas = document.createElement("canvas"); atlas.width = atlas.height = ATLAS; ax0 = ay0 = arow = 0;
@@ -973,9 +974,9 @@ function drawMoons(i, back) {
       if (held) { cx.globalAlpha = .9 * depth; cx.strokeStyle = "rgba(150,225,255,.9)"; cx.lineWidth = 1 / cam.k * 1.5; cx.beginPath(); cx.arc(s.x, s.y, rad + 1.2, 0, TAU); cx.stroke(); }
       continue;
     }
-    const c = moonCell(s.colKey || (s.colKey = colOf(s.sym)), s.v % 2, rad, step);
+    const rq = Math.max(1, Math.round(rad * 4) / 4), c = moonCell(s.colKey || (s.colKey = colOf(s.sym)), s.v % 2, rq, step);   // a few fixed sizes
     cx.globalAlpha = depth;
-    cx.drawImage(c.img, c.x, c.y, c.w, c.w, Math.round(s.x * dpr - c.w / 2) / dpr, Math.round(s.y * dpr - c.w / 2) / dpr, c.w / dpr, c.w / dpr);   // pixel-aligned: fastest path
+    cx.drawImage(c.img, c.x, c.y, c.w, c.w, Math.round(s.x * dpr - c.w / 2) / dpr, Math.round(s.y * dpr - c.w / 2) / dpr, c.w / dpr, c.w / dpr);   // pixel-aligned, unscaled: fastest path
     if (held) { cx.globalAlpha = .9 * depth; cx.strokeStyle = "rgba(150,225,255,.9)"; cx.lineWidth = 1; cx.beginPath(); cx.arc(s.x, s.y, rad + 1.6, 0, TAU); cx.stroke(); }
   }
   cx.globalAlpha = 1;
@@ -1134,29 +1135,30 @@ function drawMotionFx(dt) {
   FX.speed += (sclampA(v, -6, 6) - FX.speed) * Math.min(1, dt * 10);
   const sp = Math.abs(FX.speed), [tx, ty, tr] = fxTarget();
   if (sp > .15) {
-    if (FX.streaks.length < 70) for (let i = 0; i < 4; i++) FX.streaks.push({a: Math.random() * Math.PI * 2, d: .08 + Math.random() * .9, len: .04 + Math.random() * .08, w: .5 + Math.random()});
-    const R = Math.hypot(W, H) * .65, dir = Math.sign(FX.speed), alpha = Math.min(.55, sp * .14);
+    if (FX.streaks.length < 110) for (let i = 0; i < 6; i++) FX.streaks.push({a: Math.random() * Math.PI * 2, d: .08 + Math.random() * .9, len: .04 + Math.random() * .08, w: .5 + Math.random()});
+    const R = Math.hypot(W, H) * .65, dir = Math.sign(FX.speed), alpha = Math.min(.8, sp * .25);
     cx.save(); cx.globalCompositeOperation = "lighter"; cx.lineCap = "round";
     for (let i = FX.streaks.length - 1; i >= 0; i--) {
       const s = FX.streaks[i]; s.d += dir * dt * sp * .22 * (.4 + s.d);
       if (s.d > 1.05 || s.d < .04) { FX.streaks.splice(i, 1); continue; }
       const c = Math.cos(s.a), n = Math.sin(s.a), r0 = s.d * R, r1 = r0 + s.len * R * Math.min(1.6, sp * .5);
-      cx.strokeStyle = `rgba(190,215,255,${(alpha * Math.min(1, s.d * 3)).toFixed(3)})`; cx.lineWidth = s.w;
+      cx.strokeStyle = `rgba(190,215,255,${(alpha * Math.min(1, s.d * 3)).toFixed(3)})`; cx.lineWidth = s.w * 1.3;
       cx.beginPath(); cx.moveTo(tx + c * r0, ty + n * r0); cx.lineTo(tx + c * r1, ty + n * r1); cx.stroke();
     }
     cx.restore();
   } else if (FX.streaks.length) FX.streaks.length = 0;
   // lock-on brackets closing in on the target
   if (FX.lock) {
-    const L = FX.lock; L.t += dt / .55;
+    const L = FX.lock; L.t += dt / .75;
     if (L.t >= 1) FX.lock = null;
     else {
       const e = 1 - (1 - Math.min(1, L.t * 1.6)) ** 3, size = Math.max(14, tr * 1.25) * (2.2 - 1.2 * e), arm = size * .38;
       const a = L.t < .7 ? 1 : 1 - (L.t - .7) / .3;
-      cx.save(); cx.strokeStyle = `rgba(160,220,255,${(.9 * a).toFixed(3)})`; cx.lineWidth = 1.6; cx.lineCap = "round";
+      cx.save(); cx.strokeStyle = `rgba(170,225,255,${a.toFixed(3)})`; cx.lineWidth = 2.4; cx.lineCap = "round";
       for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         const x = tx + sx * size, y = ty + sy * size;
-        cx.beginPath(); cx.moveTo(x, y - sy * arm); cx.lineTo(x, y); cx.lineTo(x - sx * arm, y); cx.stroke();
+        cx.beginPath(); cx.moveTo(x, y - sy * arm); cx.lineTo(x, y); cx.lineTo(x - sx * arm, y);
+        cx.lineWidth = 6; cx.globalAlpha = .25; cx.stroke(); cx.lineWidth = 2.4; cx.globalAlpha = 1; cx.stroke();
       }
       cx.restore();
     }
@@ -1166,7 +1168,7 @@ function drawMotionFx(dt) {
     const B = FX.bloom; B.t += dt / .7;
     if (B.t >= 1) FX.bloom = null;
     else {
-      const rr = Math.max(30, tr * 2.4) * (1 + B.t * .6), g = cx.createRadialGradient(tx, ty, 0, tx, ty, rr), a = .32 * (1 - B.t) ** 2;
+      const rr = Math.max(30, tr * 2.4) * (1 + B.t * .6), g = cx.createRadialGradient(tx, ty, 0, tx, ty, rr), a = .5 * (1 - B.t) ** 2;
       g.addColorStop(0, `rgba(255,250,235,${a})`); g.addColorStop(.4, `rgba(180,215,255,${a * .45})`); g.addColorStop(1, "rgba(180,215,255,0)");
       cx.save(); cx.globalCompositeOperation = "lighter"; cx.fillStyle = g; cx.fillRect(tx - rr, ty - rr, rr * 2, rr * 2); cx.restore();
     }
@@ -1276,17 +1278,35 @@ function buildMilky() {
   bright = Array.from({length: 9}, () => ({x: (r() * 2 - 1) * reach * .9, y: (r() * 2 - 1) * reach * .9, s: 2.2 + r() * 2.6,
     col: r() < .4 ? "255,226,190" : r() < .7 ? "200,220,255" : "255,255,255", ph: r() * 6}));
 }
+// The Milky Way sits on its own layer behind the stars and is only redrawn when it has visibly turned
+// (or the market mood or zoom changed): moving a big picture every frame is what slows phones down.
+const mw = document.createElement("canvas"), mx = mw.getContext("2d"), mwLast = {rot: 99, br: -1, q: 0, w: 0};
+mw.setAttribute("aria-hidden", "true"); mw.style.cssText = "position:absolute;left:0;pointer-events:none;display:block";
+sky.parentNode.insertBefore(mw, sky);
+function placeMilkyLayer() {
+  const sd = Math.min(dpr, 2);
+  mw.width = W * sd; mw.height = H * sd; mw.style.width = W + "px"; mw.style.height = H + "px";
+  mw.style.top = sky.style.top; mw.style.left = sky.style.left;
+  if (sky.style.background && sky.style.background !== "transparent") { mw.style.background = sky.style.background; sky.style.background = "transparent"; }
+  mwLast.rot = 99;
+}
 function drawMilky(rot) {
   if (!milky) return;
-  const d = sdata(), br = d.breadth == null ? .5 : d.breadth;   // share of stocks rising
-  const a = .42 + .5 * br;
-  kx.save(); kx.translate(SX, SY); kx.rotate(rot);
-  kx.globalAlpha = a; kx.drawImage(milky, -milkyR, -milkyR, milkyR * 2, milkyR * 2);
-  if (br < .4) {   // a falling market: the band takes on a faint red tint
-    kx.globalCompositeOperation = "source-atop"; kx.globalAlpha = (.4 - br) * .35; kx.fillStyle = "rgb(255,80,70)"; kx.fillRect(-milkyR, -milkyR, milkyR * 2, milkyR * 2);
-    kx.globalCompositeOperation = "source-over";
+  const d = sdata(), br = d.breadth == null ? .5 : Math.round(d.breadth * 50) / 50, q = skyScale;   // share of stocks rising
+  if (Math.abs(rot - mwLast.rot) > .0035 || br !== mwLast.br || q !== mwLast.q || mwLast.w !== W) {
+    mwLast.rot = rot; mwLast.br = br; mwLast.q = q; mwLast.w = W;
+    const sd = Math.min(dpr, 2);
+    mx.setTransform(sd, 0, 0, sd, 0, 0); mx.clearRect(0, 0, W, H);
+    mx.setTransform(sd * q, 0, 0, sd * q, sd * W / 2 * (1 - q), sd * H / 2 * (1 - q));
+    mx.translate(SX, SY); mx.rotate(rot);
+    mx.globalAlpha = .42 + .5 * br; mx.drawImage(milky, -milkyR, -milkyR, milkyR * 2, milkyR * 2);
+    if (br < .4) {   // a falling market: the band takes on a faint red tint
+      mx.globalCompositeOperation = "source-atop"; mx.globalAlpha = (.4 - br) * .35; mx.fillStyle = "rgb(255,80,70)"; mx.fillRect(-milkyR, -milkyR, milkyR * 2, milkyR * 2);
+      mx.globalCompositeOperation = "source-over";
+    }
+    mx.globalAlpha = 1;
   }
-  kx.globalAlpha = 1;
+  kx.save(); kx.translate(SX, SY); kx.rotate(rot);
   for (const b of bright) {   // bright stars twinkle with four-point spikes
     const tw = still ? 1 : .65 + .35 * Math.sin(clock * 1.3 + b.ph), s = b.s * tw * 3.4;
     kx.globalAlpha = .9 * tw;
@@ -1312,20 +1332,27 @@ function spaceEvent(kind, p = {}) {
 }
 
 // ---- drawing (in world space, behind the planets; hidden while zoomed in)
-function drawSpace(fade) {
+let sc = null;   // the canvas the deep-space objects are drawn on (the sky layer)
+let spaceFade = 1;
+function drawSpace(fade) {   // main layer, every frame: only the moving sparks and meteors
+  spaceFade = fade;
+  SPACE.grow.bh *= Math.pow(.2, K.dt); SPACE.grow.nb *= Math.pow(.2, K.dt);
+  const tk = (sdata().tickets || []);
+  SPACE.open += ((tk.length ? 1 : 0) - SPACE.open) * Math.min(1, K.dt * 3);
+  if (fade <= .01 || (!SPACE.streams.length && !SPACE.meteors.length && !SPACE.ripples.length)) return;
+  cx.save(); cx.globalAlpha = fade; drawStreams(); drawMeteors(); cx.restore(); cx.globalAlpha = 1;
+}
+function drawSpaceSky() {   // sky layer: black hole, nebula, station, wormhole
+  const fade = spaceFade * (1 - seG);
   if (fade <= .01) return;
   const d = sdata(), eq = Math.max(1, d.equity || 1);
   const lossPct = (d.loss || 0) / eq * 100, gainPct = (d.gain || 0) / eq * 100;
-  SPACE.grow.bh *= Math.pow(.2, K.dt); SPACE.grow.nb *= Math.pow(.2, K.dt);
-  cx.save(); cx.globalAlpha = fade;
+  sc = kx; sc.save(); sc.globalAlpha = fade;
   drawNebula(SPACE.nb, 9 + sclamp(gainPct * 7, 0, 11) + SPACE.grow.nb * 4, gainPct);
   drawBlackHole(SPACE.bh, 6 + sclamp(lossPct * 7, 0, 10) + SPACE.grow.bh * 3, lossPct);
   drawStation(SPACE.st, (d.congress || []).length, d.congressNew);
-  const tk = d.tickets || [];
-  SPACE.open += ((tk.length ? 1 : 0) - SPACE.open) * Math.min(1, K.dt * 3);
-  if (SPACE.open > .02) drawWormhole(SPACE.wh, SPACE.open, tk);
-  drawStreams(); drawMeteors();
-  cx.restore(); cx.globalAlpha = 1;
+  if (SPACE.open > .02) drawWormhole(SPACE.wh, SPACE.open, d.tickets || []);
+  sc.restore(); sc.globalAlpha = 1;
 }
 let bhHalo = null, bhCols = null;
 function drawBlackHole([x, y], r, lossPct) {
@@ -1339,30 +1366,30 @@ function drawBlackHole([x, y], r, lossPct) {
     for (let ring = 0; ring < 7; ring++) { const hot = 1 - ring / 8; bhCols.push([0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => { const dop = k / 8;
       return `rgba(255,${(150 + 90 * hot) | 0},${(70 + 90 * dop) | 0},${((.25 + .55 * dop) * hot).toFixed(3)})`; })); }
   }
-  cx.drawImage(bhHalo, x - r * 4, y - r * 4, r * 8, r * 8);   // lensed glow around it
+  sc.drawImage(bhHalo, x - r * 4, y - r * 4, r * 8, r * 8);   // lensed glow around it
   // accretion disk: hot gas racing round, brighter on the side coming toward us
   const tilt = .32;
-  cx.globalCompositeOperation = "lighter";
+  sc.globalCompositeOperation = "lighter";
   for (let k = 0; k < 2; k++) {   // back half first, then the black ball, then the front half
     if (k === 1) {
-      cx.globalCompositeOperation = "source-over";
-      cx.fillStyle = "#000"; cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
-      cx.strokeStyle = "rgba(255,200,140,.85)"; cx.lineWidth = .9; cx.beginPath(); cx.arc(x, y, r * 1.08, 0, Math.PI * 2); cx.stroke();   // photon ring
-      cx.globalCompositeOperation = "lighter";
+      sc.globalCompositeOperation = "source-over";
+      sc.fillStyle = "#000"; sc.beginPath(); sc.arc(x, y, r, 0, Math.PI * 2); sc.fill();
+      sc.strokeStyle = "rgba(255,200,140,.85)"; sc.lineWidth = .9; sc.beginPath(); sc.arc(x, y, r * 1.08, 0, Math.PI * 2); sc.stroke();   // photon ring
+      sc.globalCompositeOperation = "lighter";
     }
     for (let i = 0; i < 56; i++) {
       const ring = i % 7, rr = r * (1.35 + ring * .22), sp = 2.2 / Math.sqrt(rr / r), a = i * 2.39996 + t * sp;
       const sy = Math.sin(a); if ((k === 0) !== (sy < 0)) continue;
       const px = x + Math.cos(a) * rr, py = y + sy * rr * tilt;
       const dop = .55 + .45 * Math.cos(a + Math.PI / 2);
-      cx.fillStyle = bhCols[ring][Math.round(dop * 8)];
-      cx.fillRect(px - .8, py - .8, 1.6 + dop, 1.6 + dop);
+      sc.fillStyle = bhCols[ring][Math.round(dop * 8)];
+      sc.fillRect(px - .8, py - .8, 1.6 + dop, 1.6 + dop);
     }
   }
-  cx.globalCompositeOperation = "source-over";
+  sc.globalCompositeOperation = "source-over";
   if (lossPct > .5 && !still) {   // a big loss day: it flickers
-    cx.strokeStyle = `rgba(255,90,78,${.3 + .25 * Math.sin(t * 6)})`; cx.lineWidth = 1.2;
-    cx.beginPath(); cx.arc(x, y, r * 2.2 + Math.sin(t * 3) * 1.5, 0, Math.PI * 2); cx.stroke();
+    sc.strokeStyle = `rgba(255,90,78,${.3 + .25 * Math.sin(t * 6)})`; sc.lineWidth = 1.2;
+    sc.beginPath(); sc.arc(x, y, r * 2.2 + Math.sin(t * 3) * 1.5, 0, Math.PI * 2); sc.stroke();
   }
 }
 let nebImg = null, pulsarImg = null;
@@ -1379,10 +1406,10 @@ function drawNebula([x, y], r, gainPct) {
     for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(255,255,255,${.3 + rr() * .6})`; g.fillRect(20 + rr() * 88, 20 + rr() * 88, .9, .9); }
   }
   const t = still ? 0 : clock, breathe = 1 + .06 * Math.sin(t * .8);
-  cx.save(); cx.translate(x, y); cx.rotate(t * .05);
-  cx.globalAlpha *= .55 + sclamp(gainPct, 0, 1) * .45;
-  cx.drawImage(nebImg, -r * 2.2 * breathe, -r * 2.2 * breathe, r * 4.4 * breathe, r * 4.4 * breathe);
-  cx.restore();
+  sc.save(); sc.translate(x, y); sc.rotate(t * .05);
+  sc.globalAlpha *= .55 + sclamp(gainPct, 0, 1) * .45;
+  sc.drawImage(nebImg, -r * 2.2 * breathe, -r * 2.2 * breathe, r * 4.4 * breathe, r * 4.4 * breathe);
+  sc.restore();
   // the pulsar in the middle: a spinning neutron star sweeping two beams
   if (!pulsarImg) {
     pulsarImg = document.createElement("canvas"); pulsarImg.width = 128; pulsarImg.height = 16; const q = pulsarImg.getContext("2d");
@@ -1393,59 +1420,59 @@ function drawNebula([x, y], r, gainPct) {
     q.fillStyle = c; q.fillRect(56, 0, 16, 16);
   }
   const a = t * 2.4;
-  cx.globalCompositeOperation = "lighter";
-  cx.save(); cx.translate(x, y); cx.scale(1, .45); cx.rotate(a);
-  cx.globalAlpha *= .75 + .25 * Math.abs(Math.sin(a * 2));
-  cx.drawImage(pulsarImg, -r * 2.8, -4, r * 5.6, 8);
-  cx.restore();
-  cx.globalCompositeOperation = "source-over";
+  sc.globalCompositeOperation = "lighter";
+  sc.save(); sc.translate(x, y); sc.scale(1, .45); sc.rotate(a);
+  sc.globalAlpha *= .75 + .25 * Math.abs(Math.sin(a * 2));
+  sc.drawImage(pulsarImg, -r * 2.8, -4, r * 5.6, 8);
+  sc.restore();
+  sc.globalCompositeOperation = "source-over";
 }
 function drawWormhole([x, y], open, tickets) {
   const t = still ? 0 : clock, r = 13 * (.4 + .6 * open);
-  cx.save(); cx.globalAlpha *= open;
-  const glow = cx.createRadialGradient(x, y, 0, x, y, r * 2.2);
+  sc.save(); sc.globalAlpha *= open;
+  const glow = sc.createRadialGradient(x, y, 0, x, y, r * 2.2);
   glow.addColorStop(0, "rgba(20,0,40,1)"); glow.addColorStop(.45, "rgba(120,80,255,.45)"); glow.addColorStop(1, "rgba(80,160,255,0)");
-  cx.fillStyle = glow; cx.beginPath(); cx.arc(x, y, r * 2.2, 0, Math.PI * 2); cx.fill();
-  cx.lineCap = "round";
+  sc.fillStyle = glow; sc.beginPath(); sc.arc(x, y, r * 2.2, 0, Math.PI * 2); sc.fill();
+  sc.lineCap = "round";
   for (let k = 0; k < 5; k++) {   // spiral arms swirling inward
-    cx.strokeStyle = `rgba(${k % 2 ? "170,140,255" : "120,210,255"},.7)`; cx.lineWidth = 1.1;
-    cx.beginPath();
+    sc.strokeStyle = `rgba(${k % 2 ? "170,140,255" : "120,210,255"},.7)`; sc.lineWidth = 1.1;
+    sc.beginPath();
     for (let j = 0; j <= 24; j++) {
       const u = j / 24, rr = r * (1.9 - 1.6 * u), a = k * Math.PI * 2 / 5 + u * 3.4 - t * 1.6;
       const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * .8;
-      j ? cx.lineTo(px, py) : cx.moveTo(px, py);
+      j ? sc.lineTo(px, py) : sc.moveTo(px, py);
     }
-    cx.stroke();
+    sc.stroke();
   }
-  cx.fillStyle = "#05030c"; cx.beginPath(); cx.ellipse(x, y, r * .45, r * .36, 0, 0, Math.PI * 2); cx.fill();
+  sc.fillStyle = "#05030c"; sc.beginPath(); sc.ellipse(x, y, r * .45, r * .36, 0, 0, Math.PI * 2); sc.fill();
   // time left on the oldest ticket
   const tk = tickets[0];
   if (tk && tk.expires_in != null) {
     const left = sclamp(tk.expires_in / ((tk.ttl || 900)), 0, 1);
-    cx.strokeStyle = "rgba(255,210,110,.9)"; cx.lineWidth = 1.8;
-    cx.beginPath(); cx.arc(x, y, r * 2.1, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); cx.stroke();
-    cx.font = "700 9px -apple-system, system-ui, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(255,225,150,.95)";
-    cx.fillText(tickets.length > 1 ? `${tickets.length} waiting` : `${tk.symbol}?`, x, y + r * 2.1 + 11);
+    sc.strokeStyle = "rgba(255,210,110,.9)"; sc.lineWidth = 1.8;
+    sc.beginPath(); sc.arc(x, y, r * 2.1, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); sc.stroke();
+    sc.font = "700 9px -apple-system, system-ui, sans-serif"; sc.textAlign = "center"; sc.fillStyle = "rgba(255,225,150,.95)";
+    sc.fillText(tickets.length > 1 ? `${tickets.length} waiting` : `${tk.symbol}?`, x, y + r * 2.1 + 11);
   }
-  cx.restore();
+  sc.restore();
 }
 function drawStation([x0, y0], n, fresh) {
   const t = still ? 0 : clock, a = t * .35, x = x0 + Math.cos(a) * 6, y = y0 + Math.sin(a) * 3;
-  cx.save(); cx.translate(x, y); cx.rotate(Math.sin(t * .4) * .3);
-  cx.fillStyle = "rgba(70,110,190,.9)";   // solar panels
-  for (const s of [-1, 1]) { cx.fillRect(s * 6 - (s < 0 ? 8 : 0), -3.2, 8, 6.4); }
-  cx.strokeStyle = "rgba(160,190,240,.6)"; cx.lineWidth = .5;
-  for (const s of [-1, 1]) for (let k = 1; k < 4; k++) { const px = s * 6 + (s < 0 ? -8 : 0) + k * 2; cx.beginPath(); cx.moveTo(px, -3.2); cx.lineTo(px, 3.2); cx.stroke(); }
-  cx.fillStyle = "rgb(205,210,220)"; cx.fillRect(-6, -1, 12, 2);   // truss
-  cx.fillStyle = "rgb(235,235,240)"; cx.beginPath(); cx.arc(0, 0, 3, 0, Math.PI * 2); cx.fill();   // the module
-  cx.fillStyle = "rgb(150,155,170)"; cx.fillRect(-1, -6, 2, 4);   // antenna
+  sc.save(); sc.translate(x, y); sc.rotate(Math.sin(t * .4) * .3);
+  sc.fillStyle = "rgba(70,110,190,.9)";   // solar panels
+  for (const s of [-1, 1]) { sc.fillRect(s * 6 - (s < 0 ? 8 : 0), -3.2, 8, 6.4); }
+  sc.strokeStyle = "rgba(160,190,240,.6)"; sc.lineWidth = .5;
+  for (const s of [-1, 1]) for (let k = 1; k < 4; k++) { const px = s * 6 + (s < 0 ? -8 : 0) + k * 2; sc.beginPath(); sc.moveTo(px, -3.2); sc.lineTo(px, 3.2); sc.stroke(); }
+  sc.fillStyle = "rgb(205,210,220)"; sc.fillRect(-6, -1, 12, 2);   // truss
+  sc.fillStyle = "rgb(235,235,240)"; sc.beginPath(); sc.arc(0, 0, 3, 0, Math.PI * 2); sc.fill();   // the module
+  sc.fillStyle = "rgb(150,155,170)"; sc.fillRect(-1, -6, 2, 4);   // antenna
   const on = (Math.sin(t * (fresh ? 9 : 3)) > 0);
-  cx.fillStyle = on ? "rgba(255,70,70,1)" : "rgba(80,255,140,1)";
-  cx.beginPath(); cx.arc(0, -6.5, 1.1, 0, Math.PI * 2); cx.fill();
-  cx.restore();
+  sc.fillStyle = on ? "rgba(255,70,70,1)" : "rgba(80,255,140,1)";
+  sc.beginPath(); sc.arc(0, -6.5, 1.1, 0, Math.PI * 2); sc.fill();
+  sc.restore();
   if (n) {
-    cx.font = "700 8.5px -apple-system, system-ui, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(200,215,240,.75)";
-    cx.fillText(`🏛 ${n}`, x0, y0 + 16);
+    sc.font = "700 8.5px -apple-system, system-ui, sans-serif"; sc.textAlign = "center"; sc.fillStyle = "rgba(200,215,240,.75)";
+    sc.fillText(`🏛 ${n}`, x0, y0 + 16);
   }
 }
 function drawStreams() {
@@ -1565,6 +1592,7 @@ function drawSky() {
     kx.fillRect(x, y, st.s, st.s);
   }
   kx.globalAlpha = 1;
+  drawSpaceSky();
 }
 // Per-frame decay factors scaled to the real frame time, so 120 Hz screens animate at the same speed.
 const K = {dt: 1 / 60, f: 1, heat: .965, sun: .94, drag: .985};
@@ -1572,7 +1600,7 @@ const K = {dt: 1 / 60, f: 1, heat: .965, sun: .94, drag: .985};
 let onScreen = true;
 new IntersectionObserver(e => { onScreen = e[0].isIntersecting; }).observe(cv);
 // Adaptive quality: if this phone can't keep up, lower the pixel density a step (never below 1.5×).
-let dprCap = 3, slowFrames = 0, ema = 16;
+let dprCap = 2, slowFrames = 0, ema = 16;
 function frame(now) {
   if (!onScreen || document.hidden) { last = now; requestAnimationFrame(frame); return; }
   if (!W) layout();
@@ -1581,7 +1609,7 @@ function frame(now) {
   if (raw < 200 && intro.t >= 1) {
     ema = ema * .95 + raw * .05;
     slowFrames = ema > 19.5 ? slowFrames + 1 : 0;
-    if (slowFrames > 60 && dprCap > 1.5) { dprCap -= .5; slowFrames = 0; ema = 16; W = 0; }
+    if (slowFrames > 40 && dprCap > 1.5) { dprCap -= .5; slowFrames = 0; ema = 16; W = 0; }
   }
   if (!still) { clock += dt; intro.t = Math.min(1, intro.t + dt / 2.4); }
   if (W && !still) RY = RX * (TILT + .045 * Math.sin(clock * .09));
