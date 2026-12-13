@@ -6,7 +6,7 @@
 mode: auto
 
 # ---- Bots ------------------------------------------------------------------
-num_scanner_bots: 5          # parallel bots; universe is split evenly between them
+num_scanner_bots: 8          # parallel bots; universe is split evenly between them
 scan_interval_seconds: 60    # how often each scanner re-checks its stocks
 universe_file: tickers.csv   # S&P 500 list (503 symbols)
 extra_symbols: []            # add more, e.g. [SHOP, PLTR]

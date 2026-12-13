@@ -3,16 +3,16 @@
 Tracks **503 S&P 500 stocks** using several bots working in parallel, and trades them through Alpaca.
 
 ```
-                 ┌─ scanner-0  (~100 stocks) ─┐
-                 ├─ scanner-1  (~100 stocks) ─┤
- tickers.csv ───►├─ scanner-2  (~100 stocks) ─┼──► signals ──► EXECUTION BOT ──► broker
-                 ├─ scanner-3  (~100 stocks) ─┤                (risk limits,
-                 └─ scanner-4  (~100 stocks) ─┘                 stop-loss/take-profit,
+                 ┌─ scanner-0  (~63 stocks) ─┐
+                 ├─ scanner-1  (~63 stocks) ─┤
+ tickers.csv ───►├─ 8 bots in all           ─┼──► signals ──► EXECUTION BOT ──► broker
+                 ├─ scanner-6  (~63 stocks) ─┤                (risk limits,
+                 └─ scanner-7  (~63 stocks) ─┘                 stop-loss/take-profit,
                                                                 trade log)
 ```
 
-* **Scanner bots** (`num_scanner_bots`, default 5): each runs in its own process, fetches prices for its share of the stocks, and sends buy/sell signals.
-* **Execution bot** (1): the only bot that places orders. It checks every signal against the risk limits, so the scanners together can never go past them.
+* **Scanner bots** (`num_scanner_bots`, default 8, one per planet): each runs in its own process, fetches prices for its share of the stocks, and sends buy/sell signals.
+* **Execution bot** (1): the only bot that places orders, on purpose: one place checks every order against the cash, the spending cap and the day-trade limit, so two bots can never spend the same money. It checks every signal against the risk limits, so the scanners together can never go past them.
 
 ## Quick start
 
@@ -61,7 +61,7 @@ a dashboard page where you can see what it's doing and control it.
    Log in with username `bot` and your password.
 5. Tap **Share → Add to Home Screen**. It now opens full-screen like an app.
 
-The dashboard is drawn as a solar system: the sun is the trading bot, each planet is a scanner bot, and each stock is a moon circling the planet whose bot watches it. A moon flashes green (buy) or red (sell) and sends a comet to the sun when it signals. Stocks you own glow blue, and you can tap any moon to see which stock it is. Below it shows account value with a chart, today's change, open positions with profit/loss,
+The dashboard is drawn as a solar system: the sun is the trading bot, each planet is a scanner bot, and each stock is a moon circling the planet whose bot watches it. A moon flashes green (buy) or red (sell) and sends a comet to the sun when it signals. Stocks you own glow blue, and you can tap any moon to see which stock it is. Double-tap a planet to zoom in on just that bot and its stocks; double-tap again or tap ‹ All planets to zoom out. Below it shows account value with a chart, today's change, open positions with profit/loss,
 recent trades, and the health of each scanner bot. It refreshes every 5 seconds. Buttons:
 
 * **Pause buying**: no new buys. Stop-losses and take-profits keep running.
