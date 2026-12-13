@@ -2638,7 +2638,7 @@ $("list").addEventListener("toggle", e => {
           + row("Just holding SPY", "same days", pc(r.spy_return_pct), r.spy_max_drawdown_pct != null ? `worst drop ${(+r.spy_max_drawdown_pct).toFixed(1)}%` : "", "")
           + `<div class="hint">${esc(r.symbols)} symbols · ${esc(r.days)} trading days · ${esc(r.source)} · ${esc(when(r.finished))}. Past results don't predict the future.</div>`;
       } else h += `<div class="empty">No backtest yet.</div>`;
-      h += `<button class="sbtn" id="btRun" style="width:100%;margin:10px 0 0;border:0"${bt.running ? " disabled" : ""}>${bt.running ? "Backtest running… (a few minutes)" : "Run a backtest (about 5 minutes)"}</button>`;
+      h += `<button class="sbtn" id="btRun" style="width:100%;margin:10px 0 0;border:0"${bt.running ? " disabled" : ""}>${bt.running ? "Backtest running… (a few minutes)" : "Run a backtest (about 10 minutes)"}</button>`;
     }
     h += `<div class="sect">What the bot checks before every buy</div><ul class="notes">
       <li class="ok">✓ <b>Chart scanner:</b> a named setup (20-day high breakout, bull flag, oversold bounce) or a trend turn, plus a research score</li>

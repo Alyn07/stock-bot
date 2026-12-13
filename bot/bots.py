@@ -296,7 +296,7 @@ class ExecutionBot:
                                          cwd=str(self.cfg.root), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                          preexec_fn=lambda: os.nice(15))
         log.info("backtest started from phone")
-        return "Backtest started: 120 stocks, about 2 years. It takes a few minutes; results appear here."
+        return "Backtest started: 120 stocks, about 2 years. It takes about 10 minutes; results appear here."
 
     def notice(self, text: str) -> None:
         log.info(text)
