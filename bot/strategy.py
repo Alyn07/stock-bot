@@ -9,6 +9,7 @@ Pure functions: easy to test, and no network calls.
 """
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -23,6 +24,9 @@ class Signal:
     bot_id: int = -1
     score: int | None = None                         # research score out of 100 (buys)
     notes: list[str] = field(default_factory=list)   # one line per research check
+    setup: str | None = None                         # named chart setup that fired (buys)
+    plan: dict | None = None                         # stop, target, time limit (buys)
+    odds: dict | None = None                         # Time Machine results (buys)
 
 
 def rsi(close: pd.Series, period: int = 14) -> pd.Series:
@@ -107,6 +111,11 @@ def stock_stats(bars: pd.DataFrame, params: dict, peer_momentum: float = 0.0) ->
                    sma_fast=round(f, 2), sma_slow=round(s, 2), trend="up" if f > s else "down",
                    momentum_pct=round(momentum(close) * 100, 2), peer_momentum_pct=round(peer_momentum * 100, 2),
                    volatility_pct=round(float(close.pct_change().tail(20).std()) * 100, 2))
+        try:
+            from .playbook import setups
+            out["setups"] = [f"{x['name']}: {x['detail']}" for x in setups(bars)]
+        except Exception:
+            out["setups"] = []
         n = params.get("trend_sma", 50)
         if len(close) >= n:
             out["sma_long"] = round(float(close.tail(n).mean()), 2)
@@ -116,7 +125,8 @@ def stock_stats(bars: pd.DataFrame, params: dict, peer_momentum: float = 0.0) ->
     return out
 
 
-def evaluate(symbol: str, bars: pd.DataFrame | pd.Series, params: dict, peer_momentum: float = 0.0) -> Signal | None:
+def evaluate(symbol: str, bars: pd.DataFrame | pd.Series, params: dict, peer_momentum: float = 0.0,
+             playbook: dict | None = None) -> Signal | None:
     """Return a buy (if research passes) or sell signal when the averages cross."""
     if isinstance(bars, pd.Series):
         bars = pd.DataFrame({"close": bars})
@@ -132,11 +142,25 @@ def evaluate(symbol: str, bars: pd.DataFrame | pd.Series, params: dict, peer_mom
     crossed_up = f.iloc[-2] <= s.iloc[-2] and f.iloc[-1] > s.iloc[-1]
     crossed_down = f.iloc[-2] >= s.iloc[-2] and f.iloc[-1] < s.iloc[-1]
 
-    if crossed_up:
+    found = []
+    if playbook and playbook.get("use_setups", True):
+        from .playbook import setups
+        found = setups(bars)
+    if crossed_up or found:
         score, notes = research(bars, params, peer_momentum)
-        if score >= params.get("min_research_score", 60):
-            return Signal(symbol, "buy", price, f"Research score {score}/100", score=score, notes=notes)
-        return None
+        if score < params.get("min_research_score", 60):
+            return None
+        setup = found[0] if found else None
+        why = setup["name"] if setup else f"SMA{fast} crossed above SMA{slow}"
+        notes = ([f"✓ Setup: {s['name']}: {s['detail']}" for s in found] or [f"✓ Trigger: SMA{fast} crossed above SMA{slow}"]) + notes
+        sig = Signal(symbol, "buy", price, f"{why} · research {score}/100", score=score, notes=notes,
+                     setup=setup["name"] if setup else None)
+        if playbook is not None:
+            from .playbook import exit_plan, time_machine
+            sig.plan = exit_plan(bars, price, setup["key"] if setup else None, playbook)
+            sig.odds = time_machine(bars, sig.plan, n=int(playbook.get("replays", 10_000)),
+                                    seed=zlib.crc32(symbol.encode()) & 0xFFFF, setup_key=setup["key"] if setup else None)
+        return sig
     if crossed_down and r > params["rsi_sell_min"]:
         return Signal(symbol, "sell", price, f"SMA{fast} crossed below SMA{slow}, RSI {r:.0f}",
                       notes=[f"✗ Short-term trend turned down (SMA{fast} under SMA{slow})"])

@@ -133,6 +133,21 @@ class PnLReporter:
             lines.append(f"Best: {rep['best'][0]} {_money(rep['best'][1])}  ·  Worst: {rep['worst'][0]} {_money(rep['worst'][1])}")
         return title, "\n".join(lines)
 
+    def push(self, title: str, body: str, tags: str = "bell") -> None:
+        """A phone alert (fills, stops, targets, tickets waiting for your yes). Needs NTFY_TOPIC."""
+        if not self.topic:
+            return
+
+        def send():
+            try:
+                req = urllib.request.Request(f"{self.server}/{self.topic}", data=body.encode(), method="POST",
+                                             headers={"Title": title.encode("ascii", "ignore").decode(), "Tags": tags})
+                urllib.request.urlopen(req, timeout=10).close()
+            except Exception as e:
+                log.warning("could not send alert: %s", e)
+
+        threading.Thread(target=send, daemon=True).start()
+
     def _notify(self, rep: dict) -> None:
         if not self.topic:
             return

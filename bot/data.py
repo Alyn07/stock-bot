@@ -36,7 +36,12 @@ class SimData:
             # bigger moves come with bigger volume, like real markets
             st["volume"] = (st["volume"] + [st["base"] * r.lognormal(0, 0.35) * (1 + 25 * abs(move))])[-self.lookback:]
             self.state[sym] = st
-            out[sym] = pd.DataFrame({"close": st["close"], "volume": st["volume"]})
+            cl = np.array(st["close"])
+            prev = np.concatenate([[cl[0]], cl[:-1]])
+            # each day's high and low: a little beyond the open (yesterday's close) and the close
+            wig = st["vol"] * 0.6 * np.abs(np.random.default_rng(len(cl) + zlib.crc32(sym.encode())).normal(1, .3, len(cl)))
+            out[sym] = pd.DataFrame({"close": cl, "high": np.maximum(cl, prev) * (1 + wig),
+                                     "low": np.minimum(cl, prev) * (1 - wig), "volume": st["volume"]})
         return out
 
 
@@ -99,5 +104,5 @@ class AlpacaData:
             if df.empty:
                 continue
             for sym, g in df.groupby(level="symbol"):
-                out[sym] = g[["close", "volume"]].tail(self.lookback).reset_index(drop=True)
+                out[sym] = g[["close", "high", "low", "volume"]].tail(self.lookback).reset_index(drop=True)
         return out

@@ -114,6 +114,30 @@ button:active{transform:scale(.94)}
 .score{background-image:linear-gradient(90deg,transparent 0,rgba(255,255,255,.25) 50%,transparent 100%);background-size:200% 100%;animation:shimmer 2.8s linear infinite}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
+
+/* playbook: tickets that need your yes, plans, blocked orders, Time Machine bars */
+.tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:1 0 auto;padding:0 8px}
+#tickets{display:grid;gap:10px;margin-bottom:10px}
+.ticket{background:linear-gradient(180deg,rgba(255,196,80,.13),rgba(255,196,80,.05));border:1px solid rgba(255,196,80,.45);border-radius:14px;padding:12px 14px;animation:tkIn .35s ease-out}
+@keyframes tkIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.ticket .th{display:flex;align-items:center;gap:8px;font-weight:700}
+.ticket .th em{margin-left:auto;font-style:normal;font-size:12px;color:var(--amber);font-weight:600}
+.ticket .tb{font-size:13.5px;color:var(--muted);margin:6px 0 10px;line-height:1.45}
+.ticket .tb b{color:var(--ink)}
+.ticket .row2{display:flex;gap:8px}.ticket .row2 button{flex:1;min-height:44px;border-radius:10px;font-weight:700}
+.ticket .yes{background:var(--green);color:#04130a}.ticket .no{background:var(--line);color:var(--ink)}
+.odds{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:6px 0 4px;background:var(--line)}
+.odds i{display:block}.odds .t{background:var(--green)}.odds .s{background:var(--red)}.odds .n{background:#5b6b86}
+.oddkey{display:flex;gap:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.oddkey b{font-weight:700}.oddkey .t{color:var(--green)}.oddkey .s{color:var(--red)}
+.toggle{display:flex;align-items:center;gap:12px;padding:12px 2px}
+.toggle span{flex:1}.toggle span small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.switch{width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;flex:none;transition:background .2s}
+.switch::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}
+.switch.on{background:var(--green)}.switch.on::after{transform:translateX(20px)}
+.news a{color:var(--ink);text-decoration:none}.news li{margin:0 0 8px}.news small{color:var(--muted)}
+.tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:6px;background:var(--line);color:var(--muted);margin-left:4px;vertical-align:1px}
 </style>
 <body>
 <header><h1>Stock Bot</h1><span class="pill" id="mode">…</span></header>
@@ -148,10 +172,12 @@ button:active{transform:scale(.94)}
   <button id="sellBtn" class="danger">Sell everything</button>
 </div>
 
+<div id="tickets"></div>
 <div class="tabs" role="tablist">
   <button data-tab="positions" class="on">Positions</button>
   <button data-tab="trades">Trades</button>
   <button data-tab="pnl">P&amp;L</button>
+  <button data-tab="plan">Plan</button>
   <button data-tab="bots">Bots</button>
   <button data-tab="stocks">Stocks</button>
   <button data-tab="broker" id="brokerTab">Broker</button>
@@ -1628,6 +1654,7 @@ function stockCard(i) {
   if (i.last_signal) h += `<h4>Latest signal</h4><p style="margin:0"><span class="${i.last_signal.action === "buy" ? "up" : "down"}">${xe(String(i.last_signal.action).toUpperCase())}</span> · ${xe(i.last_signal.reason || "")} <span class="mut">${xe(i.last_signal.when || "")}</span></p>`;
   if (i.trades && i.trades.length) h += `<h4>Recent trades</h4>` + kv(i.trades.map(t => [`<span class="${t.action === "buy" ? "up" : "down"}">${xe(t.action.toUpperCase())}</span> ${xe(t.when || "")}`,
     `${(+t.qty).toLocaleString("en-US", {maximumFractionDigits: 4})} @ ${fmt$(t.price)}${t.profit != null ? ` <span class="${cls(t.profit)}">${t.profit >= 0 ? "+" : "−"}${fmt$(Math.abs(t.profit))}</span>` : ""}`]));
+  h += i.extra || "";
   h += `<div class="bfoot">🪐 Moon of ${xe(LOBES[i.planet] || "")} · watched by scanner bot ${i.botNum}. Not financial advice.</div>`;
   return h;
 }
@@ -1651,6 +1678,29 @@ const legendCard = () => `<div class="bh"><span class="bsym" style="font-size:18
   <h4>Moon colour = sector</h4><div class="chips">${Object.entries(SECTOR_COL).map(([k, c]) => `<span class="chip">${sdot(c, "display:inline-block;width:8px;height:8px;margin-right:5px;vertical-align:0")}${xe(k)}</span>`).join("")}</div>
   <h4>Controls</h4><p style="margin:0">Tap anything for details. Double-tap a planet to zoom in on it. Swipe sideways in space to spin the solar system. Swipe across a planet to spin it and its moons. A blue ring means you own that stock.</p>`;
 
+// ---- Playbook parts of a stock's bubble ----
+function oddsBar(o) {
+  if (!o || !o.replays) return "";
+  const h = o.history;
+  return `<div class="odds"><i class="t" style="width:${o.target_first}%"></i><i class="s" style="width:${o.stop_first}%"></i><i class="n" style="width:${o.neither}%"></i></div>
+    <div class="oddkey"><span class="t"><b>${(+o.target_first).toFixed(0)}%</b> target first</span><span class="s"><b>${(+o.stop_first).toFixed(0)}%</b> stop first</span><span><b>${(+o.neither).toFixed(0)}%</b> neither in ${o.days} days</span></div>
+    <p class="mut" style="margin:4px 0 0;font-size:12.5px">Time Machine: ${(+o.replays).toLocaleString()} replays · ${xe(o.verdict || "")}${h && h.fired ? ` · on its real past, the setup fired ${h.fired}× (${h.target} target, ${h.stop} stop, ${h.neither} neither)` : ""}</p>`;
+}
+function playbookCard(r) {
+  const st = r.stats || {}, f$ = n => n == null ? "—" : "$" + (+n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  let h = "";
+  if ((st.setups || []).length) h += `<h4>Chart setups today</h4><ul class="checks">${st.setups.map(x => `<li class="ok">✓ ${xe(x)}</li>`).join("")}</ul>`;
+  if (r.ticket) h += `<h4>Waiting for your yes</h4><p class="mut" style="margin:0">A buy ticket for ${xe(r.symbol)} is at the top of the page.</p>`;
+  if (r.plan) {
+    const p = r.plan;
+    h += `<h4>Exit plan</h4>` + kv([["Bought near", f$(p.entry)], ["Stop", `${f$(p.stop)}${p.at_breakeven ? " <span class=\"up\">(moved to break-even)</span>" : ""}`],
+      ["Target", f$(p.target)], ["Sell by", `${xe(p.max_days)} trading days after ${xe(p.opened || "")}`], ["Setup", p.setup ? xe(p.setup) : "trend turn"]]) + oddsBar(p.odds);
+  }
+  if (r.blocked) h += `<h4>Last buy idea: blocked</h4><p class="down" style="margin:0 0 4px">${xe(r.blocked.reason)}</p>` + oddsBar(r.blocked.odds);
+  if (r.news) h += `<h4>News · last 48 hours</h4>` + (r.news.length ? `<ul class="news" style="padding-left:18px;margin:0">${r.news.map(n => `<li><a href="${xe(n.url || "#")}" target="_blank" rel="noopener">${xe(n.headline)}</a>${(n.tags || []).map(g => `<span class="tag">${xe(g)}</span>`).join("")}<br><small>${xe(n.source || "")} · ${xe(when(n.time))}</small></li>`).join("")}</ul>` : `<p class="mut" style="margin:0">No headlines.</p>`);
+  if ((r.congress || []).length) h += `<h4>Congress trades (public filings)</h4>` + kv(r.congress.map(c => [`${xe(c.member)}`, `<span class="${c.type === "purchase" ? "up" : "down"}">${xe(c.type)}</span> ${xe(c.amount || "")} · ${xe(c.date || "")}`]));
+  return h;
+}
 // ---- What each bubble says (real bot) ----
 const when = iso => iso ? new Date(iso).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
 const perWord = () => ({"1Day": "today", "1Hour": "this hour", "15Min": "in 15 min", "5Min": "in 5 min", "1Min": "this minute"})[data && data.bar_timeframe] || "last bar";
@@ -1663,7 +1713,7 @@ function describe(t) {
       min_score: r.min_score, fast: r.fast, slow: r.slow, long: r.long, position: r.position,
       last_signal: r.last_signal && {...r.last_signal, when: when(r.last_signal.time)},
       trades: (r.trades || []).map(x => ({...x, when: when(x.time)})),
-      planet: t.s.bot, botNum: (r.bot ?? t.s.botId) + 1});
+      planet: t.s.bot, botNum: (r.bot ?? t.s.botId) + 1, extra: playbookCard(r)});
   });
   if (t.type === "planet" || t.type === "sat") {
     const i = t.i, ids = shards.map((_, b) => b).filter(b => lobeOf(b) === i), syms = ids.flatMap(b => shards[b]);
@@ -1681,6 +1731,7 @@ function describe(t) {
       + `<div class="bfoot">Swipe across ${LOBES[i]} to spin it and its moons.</div>`;
   }
   if (t.type === "sun") {
+    const fm$ = n => n == null ? "—" : "$" + (+n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const rk = d.risk || {}, pct = x => x != null ? (x * 100).toFixed(0) + "%" : "—";
     return `<div class="bh">${sdot([255, 200, 90])}<span class="bsym">Sun</span><span class="bname">the trading bot</span></div>
       <p class="mut">The only bot that places orders. It checks every signal against your risk limits first.</p>`
@@ -1689,7 +1740,9 @@ function describe(t) {
         ["Open positions", `${(d.positions || []).length} of ${rk.max_open_positions ?? "—"} max`], ["Trades so far", d.trades ?? "—"],
         ["Spending cap", d.max_capital ? `${fmt$(d.invested)} of ${fmt$(d.max_capital)}` : "none"], ["Running for", d.uptime_min != null ? `${d.uptime_min} min` : "—"]])
       + `<h4>Risk rules</h4>` + kv([["Each trade", `${pct(rk.position_size_pct)} of the account`], ["Stop-loss", `sell at −${pct(rk.stop_loss_pct)}`],
-        ["Take-profit", `sell at +${pct(rk.take_profit_pct)}`], ["Daily loss limit", `stop buying at −${pct(rk.max_daily_loss_pct)}`], ["Research needed to buy", `${d.min_score ?? 60}/100`]]);
+        ["Take-profit", `sell at +${pct(rk.take_profit_pct)}`], ["Daily loss limit", `stop buying at −${pct(rk.max_daily_loss_pct)}`], ["Research needed to buy", `${d.min_score ?? 60}/100`],
+        ["Most lost on one trade", d.playbook ? fm$(d.playbook.max_loss_per_trade) : "—"], ["Buys today", d.playbook ? `${d.playbook.buys_today} of ${d.playbook.max_trades_per_day}` : "—"],
+        ["Every buy", d.playbook && d.playbook.approve_mode ? "waits for your yes" : "automatic, after the risk check"]]);
   }
   if (t.type === "belt") {
     const all = stocks.map(s => [s.sym, ch[s.sym]]).filter(x => x[1] != null), up = all.filter(x => x[1] > 0).length, down = all.filter(x => x[1] < 0).length;
@@ -1826,6 +1879,7 @@ $("list").addEventListener("toggle", e => {
       : "Practice mode with fake money: " + bk.issues[0] + " Tap for help.";
     $("brokerTab").classList.toggle("alert", setup || !bk.connected);
     $("pauseBtn").textContent = data.paused ? "Resume buying" : "Pause buying";
+    renderTickets(data);
 
     let html = "";
     if (tab === "positions") {
@@ -1849,6 +1903,8 @@ $("list").addEventListener("toggle", e => {
             "To get these on your iPhone every hour, set NTFY_TOPIC (see the README)."}</div>`;
     } else if (tab === "broker") {
       html = brokerTab(data);
+    } else if (tab === "plan") {
+      html = planTab(data);
     } else if (tab === "bots") {
       const up = new Map(data.scanners.map(s => [s.id, s]));
       for (let i = 0; i < data.num_scanners; i++) {
@@ -1870,6 +1926,71 @@ $("list").addEventListener("toggle", e => {
     setList(html);
   }
 
+  // ---- Playbook: tickets waiting for your yes, exit plans, blocked orders, Congress trades ----
+  const fm = n => n == null ? "—" : "$" + (+n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  function renderTickets(d) {
+    const pb = d.playbook || {}, ts = pb.tickets || [];
+    const html = ts.map(t => `<div class="ticket"><div class="th">🧾 Buy ${esc(t.symbol)}<em>needs your yes · ${Math.ceil((t.expires_in || 0) / 60)} min left</em></div>
+      <div class="tb"><b>${shares(t.qty)} shares</b> @ ~${fm(t.price)} = <b>${fm(t.cost)}</b>${t.setup ? ` · ${esc(t.setup)}` : ""}<br>
+      ${t.plan ? `Stop ${fm(t.plan.stop)} · target ${fm(t.plan.target)} · out within ${esc(t.plan.max_days)} days<br>` : ""}
+      ${t.plan ? `Most you could lose at the stop: <b>${fm(t.qty * t.plan.risk_per_share)}</b>` : ""}</div>
+      ${oddsBar(t.odds)}
+      <div class="row2"><button class="no" data-tk="${esc(t.id)}" data-yes="0">Skip</button><button class="yes" data-tk="${esc(t.id)}" data-yes="1">Approve buy</button></div></div>`).join("");
+    const el = $("tickets"); if (el.dataset.last !== html) { el.innerHTML = html; el.dataset.last = html; }
+  }
+  $("tickets").addEventListener("click", async e => {
+    const b = e.target.closest("[data-tk]"); if (!b) return;
+    b.disabled = true; b.textContent = "…";
+    const r = await sendJSON("/api/ticket", {id: b.dataset.tk, approve: b.dataset.yes === "1"});
+    toast(r && r.message || "Done"); refresh();
+  });
+  async function sendJSON(path, body) {
+    try { const r = await fetch(path, {method: "POST", headers: {"X-Stock-Bot": "1", "Content-Type": "application/json"}, body: JSON.stringify(body)}); return await r.json(); }
+    catch (e) { return {message: "Couldn't reach the bot. Try again."}; }
+  }
+  function toast(msg) {
+    let el = $("toast"); if (!el) { el = document.createElement("div"); el.id = "toast"; document.body.appendChild(el);
+      el.style.cssText = "position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(20,26,40,.95);color:#e8eef8;padding:12px 16px;border-radius:12px;font-size:14px;z-index:99;max-width:90vw;box-shadow:0 8px 30px rgba(0,0,0,.4);transition:opacity .3s"; }
+    el.textContent = msg; el.style.opacity = 1; clearTimeout(el._t); el._t = setTimeout(() => el.style.opacity = 0, 3200);
+  }
+  function planTab(d) {
+    const pb = d.playbook || {}, plans = Object.entries(pb.plans || {}), cg = d.congress;
+    let h = `<div class="toggle"><span><b>Approve every buy</b><small>${pb.approve_mode ? "Each buy waits here for your tap (and pings your phone if alerts are on)." : "The bot buys on its own, but every buy must still pass every check below."}</small></span>
+      <button class="switch${pb.approve_mode ? " on" : ""}" id="apSw" aria-label="Approve every buy" aria-pressed="${!!pb.approve_mode}"></button></div>`;
+    h += row("Buys today", "", `${esc(pb.buys_today ?? 0)} of ${esc(pb.max_trades_per_day ?? "—")}`, "", "")
+      + row("Most it can lose on one trade", "if the stop is hit", fm(pb.max_loss_per_trade), "", "")
+      + row("Target", "", `${esc(pb.reward_risk ?? 1.5)}× the risk`, "", "");
+    h += `<div class="sect">Open trades and their exit plans</div>`;
+    h += plans.length ? plans.map(([sym, p]) => { const pos = (ex.pos || {})[sym];
+      return row(esc(sym), `stop ${fm(p.stop)}${p.at_breakeven ? " (break-even)" : ""} · target ${fm(p.target)} · since ${esc(p.opened || "")}${p.setup ? " · " + esc(p.setup) : ""}`,
+        pos ? fm(pos.price) : "", pos ? `${pos.pl_pct >= 0 ? "+" : ""}${(+pos.pl_pct).toFixed(1)}%` : "", pos && pos.pl_pct >= 0 ? "up" : "down", sym); }).join("")
+      : `<div class="empty">No open trades with a plan yet.</div>`;
+    const bl = pb.blocked || [];
+    h += `<div class="sect">Blocked by the risk check</div>`;
+    h += bl.length ? bl.map(b => row(esc(b.symbol), esc(b.reason), b.price ? fm(b.price) : "", when(b.time), "sub", b.symbol)).join("")
+      : `<div class="empty">Nothing blocked yet.</div>`;
+    h += `<div class="sect">Congress's stock trades</div>`;
+    if (!cg) h += `<div class="empty">Turned off.</div>`;
+    else if (!cg.trades.length) h += `<div class="empty">${cg.status === "ok" ? "No House stock trades in S&P 500 companies in the last 45 days." : esc(cg.status === "starting" ? "Reading the House's public filings…" : cg.status)}</div>`;
+    else h += cg.trades.slice(0, 25).map(t => row(esc(t.ticker), `${esc(t.member)}${t.owner ? " (" + esc(t.owner) + ")" : ""} · traded ${esc(t.date || "?")} · filed ${esc(t.filed || "")}`,
+        `<span class="${t.type === "purchase" ? "up" : "down"}">${esc(t.type)}</span>`, esc(t.amount || ""), "sub", t.ticker)).join("")
+      + `<div class="hint">Public STOCK Act filings, posted days or weeks after the trade. Not inside information, not advice.</div>`;
+    h += `<div class="sect">What the bot checks before every buy</div><ul class="notes">
+      <li class="ok">✓ <b>Chart scanner:</b> a named setup (20-day high breakout, bull flag, oversold bounce) or a trend turn, plus a research score</li>
+      <li class="ok">✓ <b>Exit plan first:</b> stop under the pattern, target ${esc(pb.reward_risk ?? 1.5)}× the risk, out within a set number of days; the stop moves to the buy price once the trade is up 1× its risk</li>
+      <li class="ok">✓ <b>Time Machine:</b> replays the next days 10,000 times from the stock's own past days, plus every past time the setup fired; poor odds are blocked</li>
+      <li class="ok">✓ <b>Budget:</b> shares = most you're willing to lose ÷ risk per share</li>
+      <li class="ok">✓ <b>Risk check:</b> max loss per trade, daily loss limit, trades per day, reward to risk, entry window (not the first or last 15 minutes)</li>
+      <li class="ok">✓ <b>News and Congress trades</b> on every stock you tap</li></ul>
+      <div class="hint">Simulations use the past and can't see the future. Not financial advice: most people who trade often lose money.</div>`;
+    return h;
+  }
+  $("list").addEventListener("click", async e => {
+    if (!e.target.closest("#apSw")) return;
+    const on = !(data.playbook || {}).approve_mode;
+    const r = await sendJSON("/api/approve-mode", {on}); toast(r && r.message || ""); refresh();
+  });
+
   // ---- Broker tab: connection status and how to connect your brokerage ----
   function brokerTab(d) {
     const bk = d.broker || {}, live = bk.mode === "live", t = iso => iso ? new Date(iso).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"}) : "";
@@ -1889,7 +2010,8 @@ $("list").addEventListener("toggle", e => {
     h += `<div class="sect">Safety rails (always on)</div><ul class="notes">
       <li class="ok">✓ Spending cap: the bot never invests more than you allow</li>
       <li class="ok">✓ Never borrows: buys only with cash in the account, no margin</li>
-      <li class="ok">✓ Stop-loss −${((d.risk || {}).stop_loss_pct ?? .04) * 100}% and take-profit +${((d.risk || {}).take_profit_pct ?? .06) * 100}% on every position</li>
+      <li class="ok">✓ An exit plan (stop and target) set before every buy, and a risk check that blocks anything over your limits</li>
+      <li class="ok">✓ Optional: every buy waits for your yes (Plan tab)</li>
       <li class="ok">✓ Stops buying for the day after a ${((d.risk || {}).max_daily_loss_pct ?? .03) * 100}% loss</li>
       <li class="ok">✓ Day-trade protection for accounts under $25,000</li>
       <li class="ok">✓ Pause and Sell everything buttons on this page</li></ul>`;

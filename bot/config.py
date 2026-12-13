@@ -31,6 +31,7 @@ class Config:
     sim: dict
     dashboard: dict = field(default_factory=dict)
     pnl_report: dict = field(default_factory=dict)
+    playbook: dict = field(default_factory=dict)
     issues: list[str] = field(default_factory=list)   # setup problems to show on the phone
     requested_mode: str = ""
     api_key: str | None = None
@@ -58,6 +59,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         risk=raw["risk"],
         sim=raw.get("sim", {}),
         pnl_report=raw.get("pnl_report") or {},
+        playbook={"stop_loss_pct": raw["risk"].get("stop_loss_pct", 0.04), **(raw.get("playbook") or {})},
         dashboard={**(raw.get("dashboard") or {}), **({"port": int(os.environ["PORT"])} if os.getenv("PORT") else {})},
         api_key=(os.getenv("ALPACA_API_KEY") or "").strip() or None,
         secret_key=(os.getenv("ALPACA_SECRET_KEY") or "").strip() or None,
@@ -67,6 +69,8 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     if cfg.mode not in ("auto", "sim", "paper", "live"):
         raise ValueError(f"BOT_MODE must be auto, sim, paper or live (got {cfg.mode!r})")
     cfg.requested_mode = cfg.mode
+    if os.getenv("APPROVE_TRADES", "").strip().lower() in ("yes", "true", "1", "on"):
+        cfg.playbook["approve_trades"] = True
     has_keys = bool(cfg.api_key and cfg.secret_key)
     if cfg.mode == "auto":  # connected to a broker? practice with paper money; otherwise simulate
         cfg.mode = "paper" if has_keys else "sim"

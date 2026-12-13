@@ -24,6 +24,27 @@ python main.py               # no keys yet: SIM mode (fake prices, fake money); 
 
 Every trade is written to `logs/trades.csv`. Press Ctrl+C to stop.
 
+
+## The playbook (what the bot checks before every buy)
+
+Inspired by the free, MIT-licensed [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill),
+rebuilt into this bot (it holds stocks for days, on daily bars):
+
+| Part | What it does |
+| --- | --- |
+| Chart scanner | Looks for named setups: 20-day high breakout, bull flag, oversold bounce (plus the trend turn) |
+| Exit planner | Sets the stop (under the pattern) and the target (1.5x the risk) before buying; out within 10 days; stop moves to break-even once up 1x the risk |
+| Time Machine | Replays the next 10 days 10,000 times from the stock's own past days, plus every past time the setup fired; poor odds are blocked |
+| Budget | Shares = most you're willing to lose on one trade (0.5% of your budget) / risk per share |
+| Risk check | Max loss per trade, daily loss limit, trades per day, reward to risk, entry window. PASS or BLOCK, with the reason on your phone |
+| Approve every buy | Optional: each buy waits on the phone for your tap (Plan tab, or `APPROVE_TRADES=yes`) |
+| Alerts | With `NTFY_TOPIC` set: a push for every buy, sale and ticket waiting for you |
+| News | Headlines for any stock you tap, tagged earnings / deal / analyst / guidance / legal (paper or live) |
+| Congress trades | Stock trades disclosed by members of the House (public STOCK Act filings), on the Plan tab and in each stock |
+
+All the settings are in `config.yaml` under `playbook:`. Not financial advice: the replays use the past and
+can't see the future, and most people who trade often lose money.
+
 ## Run it in the cloud and open it on your iPhone (recommended)
 
 This runs the bot 24/7 on Render (about $7/month) and gives you a secure `https://` link.

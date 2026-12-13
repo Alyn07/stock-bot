@@ -11,6 +11,7 @@ limits (e.g. 5 bots each opening 20 positions).
 from __future__ import annotations
 
 import csv
+import json
 import math
 import logging
 import multiprocessing as mp
@@ -24,6 +25,7 @@ from pathlib import Path
 from .config import Config
 from .risk import RiskManager
 from .pnl import PnLReporter
+from .playbook import pre_trade_checks, size_by_risk
 from .strategy import Signal, evaluate, momentum, stock_stats
 
 log = logging.getLogger("bot")
@@ -52,6 +54,7 @@ def scanner_bot(bot_id: int, symbols: list[str], cfg: Config, out_q: mp.Queue,
     logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [scanner-{bot_id}] %(message)s")
     data = make_data(cfg, bot_id)
     cycles = 0
+    quiet: dict[str, float] = {}
     log.info("tracking %d stocks: %s ...", len(symbols), ", ".join(symbols[:5]))
 
     while not stop.is_set():
@@ -66,8 +69,12 @@ def scanner_bot(bot_id: int, symbols: list[str], cfg: Config, out_q: mp.Queue,
             out_q.put(("stats", bot_id, {sym: stock_stats(b, cfg.strategy, peer) for sym, b in bars.items()}))
             n_sig = 0
             for sym, b in bars.items():
-                sig = evaluate(sym, b, cfg.strategy, peer)
+                if time.time() - quiet.get(sym, 0) < 1800:
+                    continue   # gave a buy idea for this stock in the last 30 minutes
+                sig = evaluate(sym, b, cfg.strategy, peer, cfg.playbook)
                 if sig:
+                    if sig.action == "buy":
+                        quiet[sym] = time.time()
                     sig.bot_id = bot_id
                     out_q.put(("signal", bot_id, sig))
                     n_sig += 1
@@ -115,6 +122,17 @@ class ExecutionBot:
         self.day_trade_holds: set[str] = set()
         self.notices: deque = deque(maxlen=20)      # things you should know, shown on the phone
         self.broker_status: dict = {}               # set by main.py's connection check
+        # Playbook: each position's exit plan, today's buys, blocked orders, tickets waiting for your yes
+        self.pb = cfg.playbook
+        self.plans_path = cfg.root / "state" / "plans.json"
+        self.plans: dict[str, dict] = self._load_plans()
+        self.buys_today = 0
+        self.blocked: deque = deque(maxlen=30)
+        self.approve_mode = bool(self.pb.get("approve_trades"))
+        self.tickets: dict[str, dict] = {}
+        self.ticket_seq = 0
+        self.news = None      # set by main.py (paper/live)
+        self.congress = None  # set by main.py
         rep = cfg.pnl_report
         self.pnl = PnLReporter(float(rep.get("every_minutes", 60)),
                                bool(rep.get("market_hours_only", True)) and cfg.mode != "sim",
@@ -125,6 +143,69 @@ class ExecutionBot:
         self.signals.append({"seq": self.signal_seq, "symbol": sig.symbol, "action": sig.action, "bot": sig.bot_id})
         self.last_signal[sig.symbol] = {"action": sig.action, "reason": sig.reason,
                                         "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+    def _load_plans(self) -> dict:
+        try:
+            return json.loads(self.plans_path.read_text())
+        except Exception:
+            return {}
+
+    def _save_plans(self) -> None:
+        try:
+            self.plans_path.parent.mkdir(exist_ok=True)
+            self.plans_path.write_text(json.dumps(self.plans))
+        except Exception as e:
+            log.warning("could not save exit plans: %s", e)
+
+    def _block(self, sig: Signal, checks: list[dict]) -> None:
+        bad = [c for c in checks if not c["ok"]]
+        self.blocked.appendleft({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                 "symbol": sig.symbol, "setup": sig.setup, "price": round(sig.price, 2),
+                                 "reason": "; ".join(f"{c['name']}: {c['detail']}" for c in bad),
+                                 "checks": checks, "plan": sig.plan, "odds": sig.odds})
+        log.info("BLOCKED buy %s: %s", sig.symbol, self.blocked[0]["reason"])
+
+    def _ticket(self, sig: Signal, qty: float, checks: list[dict]) -> None:
+        """Approve mode: the buy waits on your phone until you tap Approve (or it expires)."""
+        if any(t["symbol"] == sig.symbol for t in self.tickets.values()):
+            return
+        if len(self.tickets) >= int(self.pb.get("max_open_tickets", 3)):
+            log.debug("ticket for %s skipped: %d already waiting for you", sig.symbol, len(self.tickets))
+            return
+        self.ticket_seq += 1
+        tid = f"t{self.ticket_seq}"
+        self.tickets[tid] = {"id": tid, "symbol": sig.symbol, "qty": qty, "price": round(sig.price, 2),
+                             "cost": round(qty * sig.price, 2), "setup": sig.setup, "reason": sig.reason,
+                             "plan": sig.plan, "odds": sig.odds, "checks": checks, "notes": sig.notes,
+                             "created": time.time(), "sig": sig}
+        mins = self.pb.get("ticket_minutes", 15)
+        self.pnl.push(f"Approve? Buy {sig.symbol}",
+                      f"{qty:g} shares @ ~${sig.price:,.2f} (${qty * sig.price:,.0f})"
+                      + (f"\nStop ${sig.plan['stop']:,.2f} · target ${sig.plan['target']:,.2f}" if sig.plan else "")
+                      + (f"\nTime Machine: target first {sig.odds['target_first']:.0f}%, stop first {sig.odds['stop_first']:.0f}%"
+                         if sig.odds and sig.odds.get("replays") else "")
+                      + f"\nOpen the bot to approve. Expires in {mins} min.", "question")
+
+    def expire_tickets(self) -> None:
+        ttl = float(self.pb.get("ticket_minutes", 15)) * 60
+        for tid in [k for k, t in self.tickets.items() if time.time() - t["created"] > ttl]:
+            log.info("ticket %s for %s expired", tid, self.tickets[tid]["symbol"])
+            del self.tickets[tid]
+
+    def decide_ticket(self, tid: str, approve: bool) -> str:
+        """Your answer from the phone. Approving re-checks everything at today's price first."""
+        self.expire_tickets()
+        t = self.tickets.pop(tid, None)
+        if not t:
+            return "That ticket expired or was already handled."
+        if not approve:
+            log.info("ticket %s: you skipped %s", tid, t["symbol"])
+            return f"Skipped {t['symbol']}."
+        sig: Signal = t["sig"]
+        now = self.prices.get(sig.symbol, sig.price)
+        if abs(now / sig.price - 1) > 0.015:
+            return f"{sig.symbol} moved {now / sig.price - 1:+.1%} since the ticket; not buying at a different price."
+        return self.handle_signal(sig, approved=True) or f"Buy {sig.symbol} sent."
 
     def notice(self, text: str) -> None:
         log.info(text)
@@ -142,18 +223,36 @@ class ExecutionBot:
             w.writerow([datetime.now(timezone.utc).isoformat(timespec="seconds"), sig.bot_id, sig.symbol,
                         sig.action, qty, round(sig.price, 2), sig.reason, status, order_id])
 
-    def handle_signal(self, sig: Signal) -> None:
+    def handle_signal(self, sig: Signal, approved: bool = False) -> str | None:
         positions = self.broker.get_positions()
         equity = self.broker.equity()
         if sig.action == "buy" and self.paused:
-            return
+            return "Buying is paused."
+        if sig.action == "buy" and sig.symbol in positions:
+            return f"Already own {sig.symbol}."
         qty, why = self.risk.size(sig, equity, positions)
         if qty <= 0:
             log.debug("skip %s %s: %s", sig.action, sig.symbol, why)
-            return
+            return f"Not buying: {why}."
         if not self._market_open():
             log.debug("market closed, not placing %s %s", sig.action, sig.symbol)
-            return
+            return "The market is closed."
+        if sig.action == "buy" and sig.plan:
+            # Budget manager: never risk more than max_loss_per_trade_pct of the budget at the stop.
+            budget = self.risk.budget(equity)
+            q_risk, _ = size_by_risk(budget, sig.plan, self.pb)
+            qty = min(qty, math.floor(q_risk * 10_000) / 10_000 if self.cfg.risk.get("fractional_shares", True)
+                      else math.floor(q_risk))
+            checks = pre_trade_checks(qty=qty, plan=sig.plan, odds=sig.odds, limits=self.pb, budget=budget,
+                                      buys_today=self.buys_today + (0 if approved else len(self.tickets)), halted=self.risk.halted,
+                                      check_window=self.cfg.mode != "sim" and self.pb.get("entry_window", True))
+            sig.notes = sig.notes + [("✓ " if c["ok"] else "✗ ") + f"{c['name']}: {c['detail']}" for c in checks]
+            if qty <= 0 or not all(c["ok"] for c in checks):
+                self._block(sig, checks)
+                return "Blocked by the risk check: " + (self.blocked[0]["reason"] or "too small")
+            if self.approve_mode and not approved:
+                self._ticket(sig, qty, checks)
+                return None
         try:
             if sig.action == "buy":
                 # Never borrow: shrink the buy to the cash actually in the account.
@@ -163,28 +262,45 @@ class ExecutionBot:
                 qty = self.broker.tradable_qty(sig.symbol, qty)
                 if qty <= 0 or qty * sig.price < 1:
                     log.debug("skip buy %s: not enough cash or whole shares only", sig.symbol)
-                    return
+                    return "Not enough cash."
             elif self.opened_today.get(sig.symbol) == datetime.now(timezone.utc).date():
                 # Selling a stock bought today is a "day trade". Small margin accounts get 3 per 5 days.
                 left = self.broker.day_trades_left()
-                urgent = sig.reason.lower().startswith(("stop-loss", "sell-all"))
+                urgent = sig.reason.lower().startswith(("stop-loss", "sell-all", "breakeven stop"))
                 if left is not None and (left <= 0 or not urgent):
                     if sig.symbol not in self.day_trade_holds:
                         self.day_trade_holds.add(sig.symbol)
                         self.notice(f"Holding {sig.symbol} until tomorrow to avoid a day trade "
                                     f"({left} day trades left this week)")
-                    return
+                    return "Held to avoid a day trade."
         except Exception as e:
             log.warning("pre-trade check failed for %s: %s", sig.symbol, e)
-            return
+            return "Could not check with the broker."
         try:
             entry = positions[sig.symbol].avg_entry if sig.symbol in positions else None
             oid = self.broker.market_order(sig.symbol, qty, sig.action, sig.price)
             self.n_trades += 1
             if sig.action == "buy":
                 self.opened_today[sig.symbol] = datetime.now(timezone.utc).date()
+                self.buys_today += 1
+                if sig.plan:
+                    self.plans[sig.symbol] = {**sig.plan, "opened": datetime.now(timezone.utc).date().isoformat(),
+                                              "breakeven_after_r": self.pb.get("breakeven_after_r", 1.0),
+                                              "setup": sig.setup, "odds": sig.odds}
+                    self._save_plans()
+                p = sig.plan
+                self.pnl.push(f"Bought {sig.symbol}", f"{qty:g} shares @ ~${sig.price:,.2f}"
+                              + (f"\nStop ${p['stop']:,.2f} · target ${p['target']:,.2f} · out within {p['max_days']} days" if p else "")
+                              + (f"\n{sig.setup}" if sig.setup else ""), "shopping_cart")
             else:
                 self.opened_today.pop(sig.symbol, None)
+                if self.plans.pop(sig.symbol, None) is not None:
+                    self._save_plans()
+                if entry:
+                    gain = (sig.price - entry) * qty
+                    self.pnl.push(f"Sold {sig.symbol}: {'+' if gain >= 0 else '-'}${abs(gain):,.2f}",
+                                  f"{qty:g} shares @ ~${sig.price:,.2f} · {sig.reason}",
+                                  "moneybag" if gain >= 0 else "small_red_triangle_down")
             self.pnl.on_trade(sig.action, qty, sig.price, entry)
             profit = round((sig.price - entry) * qty, 2) if sig.action == "sell" and entry else None
             self._record(sig, qty, oid, "submitted")
@@ -195,25 +311,34 @@ class ExecutionBot:
                 "symbol": sig.symbol, "action": sig.action, "qty": qty,
                 "price": round(sig.price, 2), "reason": sig.reason,
                 "score": sig.score, "notes": sig.notes, "profit": profit,
+                "setup": sig.setup, "plan": sig.plan, "odds": sig.odds,
                 "source": "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"})
             src = "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"
             log.info("%s %s x%s @ ~%.2f  (%s, from %s)",
                      sig.action.upper(), sig.symbol, qty, sig.price, sig.reason, src)
+            return f"{sig.action.title()} {sig.symbol} sent."
         except Exception as e:
             self._record(sig, qty, "", f"failed: {e}")
             log.warning("order failed %s %s: %s", sig.action, sig.symbol, e)
             self.notice(f"Order failed: {sig.action} {sig.symbol}: {str(e)[:140]}")
+            return f"Order failed: {str(e)[:140]}"
 
     def risk_sweep(self) -> None:
         today = datetime.now(timezone.utc).date()
         if today != self.day:  # new trading day: reset the daily-loss halt
             self.day, self.risk.halted = today, False
+            self.buys_today = 0
             self.day_trade_holds.clear()
             self.day_start_equity = self.broker.last_equity()
             self.pnl.new_day()
         if self.risk.check_daily_loss(self.broker.equity(), self.day_start_equity):
             log.warning("daily loss limit reached; buying halted until tomorrow")
-        for sig in self.risk.exits(self.broker.get_positions()):
+        self.expire_tickets()
+        held = self.broker.get_positions()
+        if any(k not in held for k in self.plans):   # sold some other way (e.g. by hand)
+            self.plans = {k: v for k, v in self.plans.items() if k in held}
+            self._save_plans()
+        for sig in self.risk.exits(held, self.plans, today):
             sig.bot_id = -1  # executor-generated
             self.handle_signal(sig)
         self.pnl.tick(self.broker.equity(), self.day_start_equity, self.broker.get_positions(), self._market_open())
@@ -263,6 +388,16 @@ class ExecutionBot:
                                                            "max_daily_loss_pct", "position_size_pct")},
                 "min_score": self.cfg.strategy.get("min_research_score", 60),
                 "bar_timeframe": self.cfg.strategy.get("bar_timeframe", "1Day"),
+                "playbook": {"approve_mode": self.approve_mode, "buys_today": self.buys_today,
+                             "max_trades_per_day": self.pb.get("max_trades_per_day", 20),
+                             "max_loss_per_trade": round(self.risk.budget(eq) * float(self.pb.get("max_loss_per_trade_pct", 0.005)), 2),
+                             "reward_risk": self.pb.get("reward_risk", 1.5),
+                             "tickets": [{k: v for k, v in t.items() if k != "sig"} |
+                                         {"expires_in": max(0, int(float(self.pb.get("ticket_minutes", 15)) * 60 - (time.time() - t["created"])))}
+                                         for t in self.tickets.values()],
+                             "blocked": list(self.blocked)[:12],
+                             "plans": self.plans},
+                "congress": self.congress.snapshot() if self.congress else None,
             }
 
     def broker_info(self) -> dict:
@@ -304,13 +439,21 @@ class ExecutionBot:
                         "pl_pct": round((pos.current_price / pos.avg_entry - 1) * 100, 2) if pos.avg_entry else 0,
                         "stop": round(pos.avg_entry * (1 - r["stop_loss_pct"]), 2),
                         "target": round(pos.avg_entry * (1 + r["take_profit_pct"]), 2)}
+                if sym in self.plans:   # bought with an exit plan: its own stop and target
+                    held.update(stop=self.plans[sym]["stop"], target=self.plans[sym]["target"])
             return {"symbol": sym, "bot": bot, "profile": self.profiles.get(sym, {}),
                     "stats": self.stats.get(sym, {}), "price": self.prices.get(sym),
                     "position": held, "last_signal": self.last_signal.get(sym),
                     "min_score": self.cfg.strategy.get("min_research_score", 60),
                     "fast": self.cfg.strategy["fast_sma"], "slow": self.cfg.strategy["slow_sma"],
                     "long": self.cfg.strategy.get("trend_sma", 50),
-                    "trades": [t for t in self.recent_trades if t["symbol"] == sym][:5]}
+                    "trades": [t for t in self.recent_trades if t["symbol"] == sym][:5],
+                    "plan": self.plans.get(sym),
+                    "setups": self.stats.get(sym, {}).get("setups", []),
+                    "blocked": next((b for b in self.blocked if b["symbol"] == sym), None),
+                    "ticket": next(({k: v for k, v in t.items() if k != "sig"} for t in self.tickets.values()
+                                    if t["symbol"] == sym), None),
+                    "congress": self.congress.for_symbol(sym) if self.congress else []}
 
     def run(self, in_q: mp.Queue, n_scanners: int, stop: mp.Event) -> None:
         done, last_status = 0, 0.0

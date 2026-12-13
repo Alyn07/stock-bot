@@ -6,6 +6,10 @@
   ("YOUR PHONE PASSWORD"). The password changes if your Alpaca secret key changes.
 - Badge says PRACTICE: the bot trades fake money until Alpaca keys work.
 
+**New (Dec 13):** the bot now has a playbook. Each buy gets a chart setup, an exit plan, 10,000 Time Machine
+replays, risk-based sizing and a PASS/BLOCK risk check. There's also an optional "approve every buy"
+switch (Plan tab), news, Congress trades and buy/sell alerts.
+
 **Next**
 1. Alpaca: open the live (real money) account at app.alpaca.markets ("Open Live Account").
    Approval takes about 1–3 business days. Then link your bank and deposit.

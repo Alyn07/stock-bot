@@ -104,7 +104,7 @@ def main() -> None:
     # bots share that memory (fits a 512 MB cloud plan). Falls back to "spawn" where fork is unavailable.
     try:
         ctx = mp.get_context("forkserver")
-        ctx.set_forkserver_preload(["numpy", "pandas", "bot.strategy", "bot.data", "bot.bots",
+        ctx.set_forkserver_preload(["numpy", "pandas", "bot.strategy", "bot.playbook", "bot.data", "bot.bots",
                                     "alpaca.data.historical", "alpaca.data.requests"])
     except ValueError:
         ctx = mp.get_context("spawn")
@@ -115,6 +115,15 @@ def main() -> None:
     executor = ExecutionBot(cfg, broker=broker)
     executor.shards = shards
     executor.profiles = load_profiles(cfg.root / cfg.universe_file)
+    from bot.feeds import CongressFeed, NewsFeed
+    if cfg.mode in ("paper", "live"):
+        try:
+            executor.news = NewsFeed(cfg.api_key, cfg.secret_key)
+        except Exception as e:
+            log.warning("news unavailable: %s", e)
+    if cfg.playbook.get("congress", True):
+        executor.congress = CongressFeed(set(symbols))
+        executor.congress.start()
     if cfg.dashboard.get("enabled", True):
         start_dashboard(executor, int(cfg.dashboard.get("port", 8080)))
     procs = [ctx.Process(target=scanner_bot, args=(i, s, cfg, q, stop, args.cycles), daemon=True)

@@ -180,7 +180,7 @@ def test_buy_needs_research_score():
     # a sharp bounce after a long fall: the crossover fires, then research decides
     closes = [200 - i for i in range(70)] + [130, 129, 128, 127, 126, 140, 150, 160, 170, 185]
     sig = evaluate("X", _bars(closes), {**RESEARCH, "min_research_score": 0})
-    assert sig and sig.action == "buy" and len(sig.notes) == 6
+    assert sig and sig.action == "buy" and len(sig.notes) == 7   # the trigger + six checks
     assert any("Too jumpy" in n for n in sig.notes)             # research flags the wild swings
     assert evaluate("X", _bars(closes), {**RESEARCH, "min_research_score": sig.score + 1}) is None
 

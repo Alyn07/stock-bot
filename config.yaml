@@ -20,13 +20,37 @@ strategy:
   rsi_buy_max: 70            # don't buy when overbought
   rsi_sell_min: 30           # don't sell into an oversold bounce (unless stop hit)
   bar_timeframe: 1Day        # 1Min, 5Min, 15Min, 1Hour, 1Day
-  lookback_bars: 80
+  lookback_bars: 150         # enough history for the Time Machine to replay
   # Research: before buying, each bot scores the stock out of 100 on six checks
   # (long-term trend, short-term trend, RSI, beating its peers, volume, calmness).
   min_research_score: 60     # only buy at or above this score
   trend_sma: 50
   min_volume_ratio: 1.1      # recent volume vs normal
   max_daily_volatility: 0.03 # skip stocks whose typical daily move is bigger than 3%
+
+# ---- Playbook: what the bot checks before every buy ---------------------------
+# Scanner: buys when a named setup fires (20-day high breakout, bull flag, oversold bounce)
+# or the averages cross up, AND the research score passes.
+# Exit planner: stop under the pattern, target = reward_risk x the risk, out after max_hold_days.
+# Time Machine: replays the next days 10,000 times from the stock's own past days.
+# Budget: shares = (max_loss_per_trade_pct of your budget) / (risk per share).
+# Risk check: every rule below must PASS, or the order is blocked (the reason is on your phone).
+playbook:
+  use_setups: true
+  reward_risk: 1.5           # target = 1.5x what you risk
+  min_reward_risk: 1.5
+  max_hold_days: 10          # sell after this many days if neither stop nor target hit
+  min_stop_pct: 0.015        # stops never closer than 1.5%
+  max_loss_per_trade_pct: 0.005   # lose at most 0.5% of your budget if a stop hits
+  max_trades_per_day: 20
+  replays: 10000             # Time Machine simulations per trade
+  min_odds_edge: 0.75        # block if target-first odds < 0.75 x stop-first odds
+  breakeven_after_r: 1.0     # once up 1x the risk, move the stop to the buy price
+  entry_window: true         # no buys in the first/last 15 minutes of the day
+  approve_trades: false      # true = every buy waits for your tap on the phone (or APPROVE_TRADES=yes)
+  ticket_minutes: 15         # an unapproved ticket expires after this long
+  max_open_tickets: 3        # at most this many buys waiting for you at once
+  congress: true             # show stock trades disclosed by members of Congress (public filings)
 
 # ---- Risk limits (enforced by the single execution bot) --------------------
 # Small trades: many small positions, take small profits quickly, cut losses early.

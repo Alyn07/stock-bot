@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from datetime import date
 
 from .broker import Position
 from .strategy import Signal
@@ -33,11 +34,29 @@ class RiskManager:
                 self.halted = True
         return self.halted
 
-    def exits(self, positions: dict[str, Position]) -> list[Signal]:
-        """Stop-loss / take-profit checks across all open positions."""
+    def exits(self, positions: dict[str, Position], plans: dict | None = None, today=None) -> list[Signal]:
+        """Stop-loss / take-profit checks across all open positions. A position bought with an exit
+        plan follows its plan: its own stop and target, the stop raised to the buy price once the
+        trade is up 1x its risk, and a sale after max_days."""
         out = []
+        plans = plans or {}
         for p in positions.values():
             if p.avg_entry <= 0 or p.qty <= 0:
+                continue
+            plan = plans.get(p.symbol)
+            if plan:
+                px = p.current_price
+                be = plan.get("breakeven_after_r")
+                if be and not plan.get("at_breakeven") and px >= plan["entry"] + be * plan["risk_per_share"]:
+                    plan["stop"], plan["at_breakeven"] = max(plan["stop"], plan["entry"]), True
+                if px <= plan["stop"]:
+                    kind = "breakeven stop" if plan.get("at_breakeven") else "stop-loss (plan)"
+                    out.append(Signal(p.symbol, "sell", px, f"{kind} {px / p.avg_entry - 1:+.1%}"))
+                elif px >= plan["target"]:
+                    out.append(Signal(p.symbol, "sell", px, f"target hit {px / p.avg_entry - 1:+.1%}"))
+                elif today and plan.get("opened") and plan.get("max_days") and \
+                        (today - date.fromisoformat(plan["opened"])).days >= plan["max_days"] * 7 / 5:
+                    out.append(Signal(p.symbol, "sell", px, f"time limit ({plan['max_days']} trading days) {px / p.avg_entry - 1:+.1%}"))
                 continue
             chg = p.current_price / p.avg_entry - 1
             if chg <= -self.r["stop_loss_pct"]:

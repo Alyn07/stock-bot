@@ -133,6 +133,7 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
                 info = executor.stock_info(unquote(self.path[len("/api/stock/"):])[:12])
                 if info is None:
                     return self._send(b'{"error":"unknown stock"}', "application/json", 404)
+                info["news"] = executor.news.get(info["symbol"]) if executor.news else None   # outside the lock
                 return self._send(json.dumps(info).encode(), "application/json")
             if self.path == "/api/status":
                 return self._send(json.dumps(executor.snapshot()).encode(), "application/json")
@@ -144,6 +145,21 @@ def start_dashboard(executor, port: int = 8080) -> ThreadingHTTPServer:
             # Custom header blocks other websites from pressing the buttons (CSRF).
             if self.headers.get("X-Stock-Bot") != "1":
                 return self._send(b"forbidden", "text/plain", 403)
+            if self.path in ("/api/ticket", "/api/approve-mode"):
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    body = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
+                except Exception:
+                    return self._send(b'{"error":"bad request"}', "application/json", 400)
+                with executor.lock:
+                    if self.path == "/api/ticket":
+                        msg = executor.decide_ticket(str(body.get("id", "")), bool(body.get("approve")))
+                    else:
+                        executor.approve_mode = bool(body.get("on"))
+                        msg = ("Every buy now waits for your yes." if executor.approve_mode
+                               else "The bot buys on its own again (every risk check still applies).")
+                        log.info("approve mode %s from phone", "ON" if executor.approve_mode else "OFF")
+                return self._send(json.dumps({"ok": True, "message": msg}).encode(), "application/json")
             with executor.lock:
                 if self.path == "/api/pause":
                     executor.paused = True
