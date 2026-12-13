@@ -1,5 +1,7 @@
 # Where we left off (Dec 13)
 
+**Your bot:** https://stock-bot-24bl.onrender.com (username bot; password in Render → Logs)
+
 **Done**
 - Bot is on GitHub (alyn07/stock-bot) and running on Render. Status: Live.
 - You can sign in at your `.onrender.com` link: username `bot`, password from Render → Logs
