@@ -387,6 +387,20 @@ dialog.calsheet.closing{animation:sheetDown .26s ease-in forwards}dialog.calshee
  font-family:ui-monospace,"SF Mono",Menlo,monospace!important;animation:toastIn .45s cubic-bezier(.2,.9,.3,1.3)}
 @keyframes toastIn{from{transform:translate(-50%,24px) scale(.9);opacity:0}}
 @media (prefers-reduced-motion:reduce){#toast{animation:none}}
+.pred-head b{display:block;font-size:17px}.pred-head small{color:var(--muted);font-size:12.5px}
+.pred{margin:12px 0;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid color-mix(in srgb,var(--neon) 14%,transparent);animation:rise .4s both}
+.pred-top{display:flex;justify-content:space-between;align-items:baseline}.pred-top b{font-size:16px}.pred-top span{font:700 13px var(--mono)}
+.pred-bar{position:relative;height:8px;border-radius:8px;margin:10px 0 6px;background:linear-gradient(90deg,rgba(255,90,78,.55),rgba(255,90,78,.15) var(--w,50%),rgba(62,224,122,.15) var(--w,50%),rgba(62,224,122,.6));overflow:visible}
+.pred-bar em{position:absolute;top:-4px;left:var(--x);width:3px;height:16px;margin-left:-1.5px;border-radius:2px;background:#fff;box-shadow:0 0 8px #fff}
+.pred-bar i{display:none}
+.pred-ends{display:flex;justify-content:space-between;gap:6px;font:600 11.5px var(--mono);color:var(--muted)}
+.pred-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.pred-grid div{background:rgba(0,0,0,.2);border-radius:10px;padding:8px}.pred-grid small{display:block;font-size:10.5px;color:var(--muted);line-height:1.3}
+.pred-grid b{display:block;font:700 15px var(--mono);margin:2px 0}
+.pred-note{margin-top:8px;font-size:12px;color:var(--muted)}
+.pred-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.pred-sum div{padding:10px;border-radius:12px;background:rgba(255,255,255,.04);text-align:center}
+.pred-sum small{display:block;font-size:11px;color:var(--muted)}.pred-sum b{font:800 16px var(--mono)}
+.pred-how p{margin:8px 0;font-size:13.5px;line-height:1.5;color:var(--ink)}.pred-how{padding:2px 2px 6px}
 /* ---- crypto desk extras ---- */
 #cpulse{padding:14px}
 .cpgrid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:12px;align-items:center}
@@ -555,6 +569,7 @@ button{position:relative;overflow:hidden}
   <button data-tab="trades">Trades</button>
   <button data-tab="pnl">P&amp;L</button>
   <button data-tab="cal">Calendar</button>
+  <button data-tab="predict">🔮 Predictions</button>
   <button data-tab="plan">Plan</button>
   <button data-tab="bots">Bots</button>
   <button data-tab="stocks" id="tabStocks">Stocks</button>
@@ -3482,6 +3497,8 @@ $("list").addEventListener("toggle", e => {
         + (data.pnl_reports.length ? "" : `<div class="empty">The first report arrives ${data.pnl_every_minutes} minutes after the bot starts (while the market is open).</div>`)
         + `<div class="hint">${data.notifications ? "Hourly reports are also sent to your iPhone." :
             "To get these on your iPhone every hour, set NTFY_TOPIC (see the README)."}</div>`;
+    } else if (tab === "predict") {
+      html = predictTab(data);
     } else if (tab === "cal") {
       html = calTab();
     } else if (tab === "broker") {
@@ -3537,6 +3554,56 @@ $("list").addEventListener("toggle", e => {
     let el = $("toast"); if (!el) { el = document.createElement("div"); el.id = "toast"; document.body.appendChild(el);
       el.style.cssText = "position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(20,26,40,.95);color:#e8eef8;padding:12px 16px;border-radius:12px;font-size:14px;z-index:99;max-width:90vw;box-shadow:0 8px 30px rgba(0,0,0,.4);transition:opacity .3s"; }
     el.textContent = msg; el.style.opacity = 1; clearTimeout(el._t); el._t = setTimeout(() => el.style.opacity = 0, 3200);
+  }
+  // ---- Predictions: where each holding sells, the odds, the expected result, and what the hunter buys next ----
+  function predictTab(d) {
+    const crypto = DESK === "crypto", fee = crypto ? 0.008 : 0, plans = (d.playbook || {}).plans || {}, R = d.risk || {};
+    const pc = v => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`;
+    const usd = v => `${v >= 0 ? "+" : "−"}$${Math.abs(v).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+    const price = v => "$" + (v >= 1 ? (+v).toLocaleString("en-US", {maximumFractionDigits: 2}) : (+v).toPrecision(3));
+    let h = `<div class="pred-head"><b>🔮 What the bot expects</b><small>From each trade's own sell rules and past prices. Not a promise: prices can do anything.</small></div>`;
+    let best = 0, worst = 0, ev = 0;
+    const rows = (d.positions || []).map(p => {
+      const pl = plans[p.symbol], px = +p.price, entry = +p.entry, qty = +p.qty;
+      const target = pl ? +pl.target : entry * (1 + (R.take_profit_pct || .12));
+      const stop = pl ? +pl.stop : entry * (1 - (R.stop_loss_pct || .08));
+      const up = Math.max(target / px - 1, 0), down = Math.max(1 - stop / px, 0);
+      let odds, src;
+      if (pl && pl.odds && pl.odds.target_first != null) { odds = pl.odds.target_first / Math.max(pl.odds.target_first + pl.odds.stop_first, 1e-9); src = "Time Machine (past prices)"; }
+      else { odds = up + down > 0 ? down / (up + down) : .5; src = "rule of thumb (how far each side is)"; }
+      const win = qty * (target - px) - qty * target * fee, loss = -qty * (px - stop) - qty * stop * fee;
+      const e = odds * win + (1 - odds) * loss;
+      best += win; worst += loss; ev += e;
+      let by = "";
+      if (pl && pl.opened && pl.max_days) { const t = new Date(pl.opened + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + Math.ceil(pl.max_days * 7 / 5));
+        by = t.toLocaleDateString([], {month: "short", day: "numeric"}); }
+      const trail = pl && pl.ran ? "past its target: riding with a tight trailing stop" : pl && pl.at_breakeven ? "stop raised to the buy price or above (trailing)" : "";
+      return `<div class="pred">
+        <div class="pred-top"><b>${esc(p.symbol)}</b><span class="${p.pl_pct >= 0 ? "up" : "down"}">${p.pl_pct >= 0 ? "+" : ""}${(+p.pl_pct).toFixed(2)}% now</span></div>
+        <div class="pred-bar"><i class="dn" style="--w:${(down / (up + down || 1) * 100).toFixed(1)}%"></i><em style="--x:${(down / (up + down || 1) * 100).toFixed(1)}%"></em><i class="upb"></i></div>
+        <div class="pred-ends"><span class="down">sell ${price(stop)} (${pc(stop / px - 1)})</span><span>now ${price(px)}</span><span class="up">sell ${price(target)} (${pc(target / px - 1)})</span></div>
+        <div class="pred-grid">
+          <div><small>Odds of the win first</small><b>${Math.round(odds * 100)}%</b><small>${esc(src)}</small></div>
+          <div><small>Expected result</small><b class="${e >= 0 ? "up" : "down"}">${usd(e)}</b><small>win ${usd(win)} · loss ${usd(loss)}${fee ? " · after fees" : ""}</small></div>
+          <div><small>Sells by</small><b>${by || "—"}</b><small>${by ? "if neither price hits" : "no time limit saved"}</small></div>
+        </div>${trail ? `<div class="pred-note">↗ ${esc(trail)}</div>` : ""}${!pl ? `<div class="pred-note">No saved exit plan (lost in a restart without a disk): the default ${pc(-(R.stop_loss_pct || .08))} / ${pc(R.take_profit_pct || .12)} rules apply.</div>` : ""}
+      </div>`;
+    });
+    if (rows.length) h += `<div class="pred-sum"><div><small>If every target hits</small><b class="up">${usd(best)}</b></div><div><small>If every stop hits</small><b class="down">${usd(worst)}</b></div><div><small>Expected overall</small><b class="${ev >= 0 ? "up" : "down"}">${usd(ev)}</b></div></div>` + rows.join("");
+    else h += `<div class="empty">Nothing held right now, so nothing to predict.</div>`;
+    const H = d.hunter;
+    if (crypto && H && (H.next || []).length) {
+      h += `<div class="sect">🎯 Next up for the hunter (every ${Math.round((H.every_s || 120) / 60)} min, biggest move today first)</div>`;
+      h += H.next.map(n => row(esc(n.symbol), n.min_order ? `minimum order ${fm(n.min_order)}` : "", price(n.price), `${n.change_pct >= 0 ? "+" : ""}${(+n.change_pct).toFixed(1)}% today`, n.change_pct >= 0 ? "up" : "down", n.symbol)).join("");
+    }
+    h += `<div class="sect">When does the bot sell?</div><div class="pred-how">
+      <p><b>1. Win:</b> when the price reaches the target. Scanner buys aim for 1.5× their risk; hunter buys for <b>+25%</b>. At the target it doesn't sell at once: it keeps riding with a tight trailing stop and sells on the first real dip, so a big run isn't cut short.</p>
+      <p><b>2. Protect:</b> once a trade is up by its risk (hunter: <b>+12%</b>), the stop moves up to the buy price, so that trade can no longer lose, and then follows the price up.</p>
+      <p><b>3. Cut:</b> when the price falls to the stop. Hunter buys: <b>−12%</b>. Scanner buys: under the chart pattern, usually 3–8%.</p>
+      <p><b>4. Time:</b> if neither happens, it sells after the time limit (hunter: about 10 days).</p>
+      <p><b>5. Whales and you:</b> in Meme mode with whale tracking it also sells when the whales sell, and <b>Sell everything</b> on the Broker tab sells all at once.</p>
+      <p>These checks run every few seconds, all day and night.</p></div>`;
+    return h;
   }
   function planTab(d) {
     const pb = d.playbook || {}, plans = Object.entries(pb.plans || {}), cg = d.congress;
@@ -3823,12 +3890,10 @@ $("list").addEventListener("toggle", e => {
     wrap.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "touch") show(e.clientX); });
     wrap.addEventListener("pointerup", hide); wrap.addEventListener("pointercancel", hide); wrap.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") hide(); });
   })();
-  async function refresh() {
-    if (document.hidden) return;   // in the background: no downloads (it refreshes the moment you come back)
-    try {
-      data = await getJSON(API + "/status"); lastOk = Date.now(); feedSpace(data);
+  function apply(d) {   // one new snapshot of the bot: from the live stream, or from polling
+    data = d; lastOk = Date.now(); feedSpace(data);
       deskChg(DESK === "crypto" ? "dCryptoChg" : "dStocksChg", data.day_change_pct);
-      if (otherN++ % 4 === 0) refreshOther();
+      if (Date.now() - (window._otherAt || 0) > 20000) { window._otherAt = Date.now(); refreshOther(); }
       ex.paused = data.paused; ex.halted = data.halted;
       setMood(data.day_change_pct);
       if (highWater && data.equity > highWater * 1.002) { celebrate(); highWater = data.equity; }
@@ -3839,10 +3904,25 @@ $("list").addEventListener("toggle", e => {
       try { coolTick(data); } catch (e) {}
       if (lastThought === "" ) lastThought = "Watching " + stocks.length + " " + UNIT;
       render();
-    } catch (e) {}
-    const age = Math.round((Date.now() - lastOk) / 1000);
-    $("foot").textContent = lastOk ? (age < 15 ? "Live · updates every 5 s" : `Can't reach the bot (last update ${age}s ago)`) : "Connecting…";
+    foot();
   }
+  function foot() {
+    const age = Math.round((Date.now() - lastOk) / 1000), live = Date.now() - streamAt < 20000;
+    $("foot").textContent = lastOk ? (age < 15 ? (live ? "● Live · instant updates" : "Live · updates every 5 s") : `Can't reach the bot (last update ${age}s ago)`) : "Connecting…";
+  }
+  async function refresh() {
+    if (document.hidden) return;   // in the background: no downloads (it refreshes the moment you come back)
+    try { apply(await getJSON(API + "/status")); } catch (e) { foot(); }
+  }
+  // Live stream: the bot pushes every change (about once a second). If it drops, polling covers until it's back.
+  let es = null, streamAt = 0;
+  function startStream() {
+    if (!window.EventSource || es || document.hidden) return;
+    es = new EventSource(API + "/stream");
+    es.onmessage = ev => { streamAt = Date.now(); try { apply(JSON.parse(ev.data)); } catch (e) {} };
+    es.onerror = () => { if (es && es.readyState === 2) { es = null; setTimeout(startStream, 5000); } };
+  }
+  function stopStream() { if (es) { es.close(); es = null; } }
   async function post(path) {
     try { await fetch(path, {method: "POST", headers: {"X-Stock-Bot": "1"}}); } catch (e) {}
     refresh();
@@ -3858,8 +3938,9 @@ $("list").addEventListener("toggle", e => {
     tab = x.dataset.tab; document.querySelectorAll("[data-tab]").forEach(y => y.classList.toggle("on", y === x)); render();
   });
   refresh();
-  setInterval(refresh, 5000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  startStream();
+  setInterval(() => { if (Date.now() - streamAt > 8000) refresh(); }, 5000);   // poll only while the stream is down
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopStream(); else { refresh(); startStream(); } });
 })();
 }
 </script>

@@ -306,6 +306,9 @@ class ExecutionBot:
             log.warning("hunter: %s", e)
             return self._hunt_report(f"couldn't read the market: {str(e)[:140]}", [])
         tried = []
+        self._hunt_next = [{"symbol": m["symbol"], "change_pct": m["change_pct"], "price": m["price"],
+                            "min_order": round((lambda i: max(i.get("ordermin", 0) * float(m["price"]), i.get("costmin", 0)) if i else 0)(ps.get(m["symbol"])), 2)}
+                           for m in ranked if m["symbol"] not in held and not self.restricted(m["symbol"])][:6]
         for m in ranked:
             sym, p = m["symbol"], float(m["price"])
             if len(tried) >= 15:
@@ -337,7 +340,8 @@ class ExecutionBot:
 
     def _hunt_report(self, text: str, tried: list, ok: bool = False) -> str:
         self.hunter = {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "ok": ok, "result": text,
-                       "tried": [{"symbol": s, "why": w[:160]} for s, w in tried[:8]]}
+                       "tried": [{"symbol": s, "why": w[:160]} for s, w in tried[:8]],
+                       "next": getattr(self, "_hunt_next", []), "every_s": self.HUNT_EVERY}
         if ok or getattr(self, "_last_hunt_text", None) != text:   # tell the phone, without repeating itself
             self._last_hunt_text = text
             extra = "" if ok or not tried else " (tried " + "; ".join(f"{s}: {w[:70]}" for s, w in tried[:3]) + ")"

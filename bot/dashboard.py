@@ -17,6 +17,7 @@ import logging
 import os
 import struct
 import threading
+import time
 from datetime import date, datetime, timezone
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -87,6 +88,7 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
         log.warning("=" * 60)
     host = "0.0.0.0" if password else "127.0.0.1"
     page = (STATIC / "dashboard.html").read_bytes()
+    streams, stream_lock = [0], threading.Lock()   # live connections open right now
     page_gz = gzip.compress(page, compresslevel=9)        # compressed once, not on every visit
     page_tag = '"%08x"' % zlib.crc32(page)                # unchanged page: the phone reuses its copy (304)
     icon = _icon_png()
@@ -117,6 +119,45 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
             self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(body)
+
+        def _stream(self, ex):
+            with stream_lock:
+                if streams[0] >= 8:   # a few phones and computers at most; the rest fall back to polling
+                    return self._send(b'{"error":"busy"}', "application/json", 503)
+                streams[0] += 1
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Accel-Buffering", "no")
+                gz = "gzip" in self.headers.get("Accept-Encoding", "")
+                if gz:
+                    self.send_header("Content-Encoding", "gzip")
+                self.end_headers()
+                comp = zlib.compressobj(6, zlib.DEFLATED, 31) if gz else None
+
+                def send(b: bytes) -> None:
+                    if comp:
+                        b = comp.compress(b) + comp.flush(zlib.Z_SYNC_FLUSH)
+                    self.wfile.write(b)
+                    self.wfile.flush()
+
+                send(b"retry: 3000\n\n")
+                last, beat, until = None, time.time(), time.time() + 600   # reconnect every 10 minutes (keeps threads fresh)
+                while time.time() < until:
+                    body = json.dumps(ex.snapshot(), separators=(",", ":"))
+                    if body != last:
+                        send(b"data: " + body.encode() + b"\n\n")
+                        last, beat = body, time.time()
+                    elif time.time() - beat > 15:
+                        send(b": still here\n\n")
+                        beat = time.time()
+                    time.sleep(1)
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                with stream_lock:
+                    streams[0] -= 1
 
         def do_GET(self):
             if self.path == "/healthz":  # for the host's uptime check; reveals nothing
@@ -172,6 +213,8 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
                 start, _, pnl = ex.day_numbers(eq)
                 return self._send(json.dumps({"day_change_pct": round(pnl / start * 100, 2) if start else 0}).encode(),
                                   "application/json")
+            if path == "/api/stream":   # live: the snapshot again the moment it changes (at most once a second)
+                return self._stream(ex)
             if path == "/api/status":
                 return self._send(json.dumps(ex.snapshot()).encode(), "application/json")
             if self.path.startswith("/schwab/"):
