@@ -215,32 +215,32 @@ html.cinema .desks,html.cinema #tickets{visibility:hidden}
 /* ---- Futuristic theme: neon HUD glass, monospace numbers, motion ---- */
 :root{--neon:#7fdcff;--neon2:#b58cff;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
 body{background:transparent!important}
-html{background:radial-gradient(1200px 600px at 85% -10%,rgba(80,120,255,.13),transparent 60%),
- radial-gradient(900px 500px at -10% 30%,rgba(150,80,255,.09),transparent 60%),#04060b;background-attachment:fixed;min-height:100%}
+html{background:radial-gradient(1200px 600px at 85% -10%,color-mix(in srgb,var(--neon) 13%,transparent),transparent 60%),
+ radial-gradient(900px 500px at -10% 30%,color-mix(in srgb,var(--neon2) 9%,transparent),transparent 60%),#04060b;background-attachment:fixed;min-height:100%}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
- background-image:linear-gradient(rgba(120,200,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(120,200,255,.045) 1px,transparent 1px);
+ background-image:linear-gradient(color-mix(in srgb,var(--neon) 4%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--neon) 4%,transparent) 1px,transparent 1px);
  background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 0%,#000 10%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse at 50% 0%,#000 10%,transparent 75%)}
 h1{letter-spacing:.06em}
-.card{position:relative;background:linear-gradient(165deg,rgba(22,30,48,.82),rgba(10,14,24,.88));border:1px solid rgba(120,200,255,.11);
- box-shadow:0 10px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(170,220,255,.08);
+.card{position:relative;background:linear-gradient(165deg,rgba(22,30,48,.82),rgba(10,14,24,.88));border:1px solid color-mix(in srgb,var(--neon) 11%,transparent);
+ box-shadow:0 10px 40px rgba(0,0,0,.35),inset 0 1px 0 color-mix(in srgb,var(--neon) 8%,transparent);
  background-image:linear-gradient(165deg,rgba(22,30,48,.82),rgba(10,14,24,.88)),
   linear-gradient(var(--neon),var(--neon)),linear-gradient(var(--neon),var(--neon)),linear-gradient(var(--neon),var(--neon)),linear-gradient(var(--neon),var(--neon));
  background-size:100% 100%,14px 1.5px,1.5px 14px,14px 1.5px,1.5px 14px;
  background-position:0 0,8px 0,0 8px,calc(100% - 8px) 100%,100% calc(100% - 8px);background-repeat:no-repeat}
 .lbl,.stats span,.caprow,.speed{text-transform:uppercase;letter-spacing:.12em;font-size:11px}
 .equity{font-family:var(--mono);font-weight:800;letter-spacing:-.04em;background:linear-gradient(100deg,#fff 20%,var(--neon) 60%,var(--neon2));
- -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px rgba(127,220,255,.28))}
+ -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px color-mix(in srgb,var(--neon) 28%,transparent))}
 .chg,.stats b,.right,#captext,.pill{font-family:var(--mono)}
-.stats>div{background:rgba(255,255,255,.025);border:1px solid rgba(120,200,255,.08);border-radius:12px;padding:8px 10px}
-.pill{letter-spacing:.1em;border:1px solid rgba(120,200,255,.2);background:rgba(120,200,255,.08);color:var(--neon)}
+.stats>div{background:rgba(255,255,255,.025);border:1px solid color-mix(in srgb,var(--neon) 8%,transparent);border-radius:12px;padding:8px 10px}
+.pill{letter-spacing:.1em;border:1px solid color-mix(in srgb,var(--neon) 20%,transparent);background:color-mix(in srgb,var(--neon) 8%,transparent);color:var(--neon)}
 button{transition:transform .15s,box-shadow .25s,background .25s}
 button:not(:disabled):active{transform:scale(.97);opacity:1}
-.buttons button{border:1px solid rgba(120,200,255,.14);background:linear-gradient(180deg,rgba(30,40,62,.9),rgba(14,19,32,.9));letter-spacing:.03em}
-@media (hover:hover){.buttons button:hover,.calnav:hover{box-shadow:0 0 18px rgba(127,220,255,.25)}}
-.tabs{border:1px solid rgba(120,200,255,.12);background:rgba(10,14,24,.8);overflow-x:auto;scrollbar-width:none;gap:2px;scroll-snap-type:x proximity}
+.buttons button{border:1px solid color-mix(in srgb,var(--neon) 14%,transparent);background:linear-gradient(180deg,rgba(30,40,62,.9),rgba(14,19,32,.9));letter-spacing:.03em}
+@media (hover:hover){.buttons button:hover,.calnav:hover{box-shadow:0 0 18px color-mix(in srgb,var(--neon) 25%,transparent)}}
+.tabs{border:1px solid color-mix(in srgb,var(--neon) 12%,transparent);background:rgba(10,14,24,.8);overflow-x:auto;scrollbar-width:none;gap:2px;scroll-snap-type:x proximity}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:1 0 auto;padding:0 12px;letter-spacing:.04em;position:relative;scroll-snap-align:center;white-space:nowrap}
-.tabs button.on{background:linear-gradient(180deg,rgba(127,220,255,.16),rgba(181,140,255,.1));color:#fff;box-shadow:inset 0 0 0 1px rgba(127,220,255,.3),0 0 16px rgba(127,220,255,.18)}
+.tabs button.on{background:linear-gradient(180deg,color-mix(in srgb,var(--neon) 16%,transparent),color-mix(in srgb,var(--neon2) 10%,transparent));color:#fff;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--neon) 30%,transparent),0 0 16px color-mix(in srgb,var(--neon) 18%,transparent)}
 .tabs button.on::after{content:"";position:absolute;left:22%;right:22%;bottom:3px;height:2px;border-radius:2px;background:var(--neon);box-shadow:0 0 8px var(--neon);animation:tabLine .35s ease}
 @keyframes tabLine{from{left:50%;right:50%}}
 .tabs button[data-tab=cal]::before{content:"◆ ";color:var(--neon2);font-size:9px;vertical-align:2px}
@@ -248,10 +248,10 @@ button:not(:disabled):active{transform:scale(.97);opacity:1}
 #list.fade>*:nth-child(2){animation-delay:.03s}#list.fade>*:nth-child(3){animation-delay:.06s}#list.fade>*:nth-child(4){animation-delay:.09s}
 #list.fade>*:nth-child(5){animation-delay:.12s}#list.fade>*:nth-child(6){animation-delay:.15s}#list.fade>*:nth-child(n+7){animation-delay:.18s}
 @keyframes listIn{from{opacity:0;transform:translateY(8px)}}
-.row{border-bottom-color:rgba(120,200,255,.07);transition:background .2s}
-@media (hover:hover){.row:hover{background:linear-gradient(90deg,transparent,rgba(127,220,255,.05),transparent)}}
+.row{border-bottom-color:color-mix(in srgb,var(--neon) 7%,transparent);transition:background .2s}
+@media (hover:hover){.row:hover{background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--neon) 5%,transparent),transparent)}}
 .hint{letter-spacing:.02em}
-dialog{border:1px solid rgba(120,200,255,.18);box-shadow:0 20px 70px rgba(0,0,0,.6),0 0 40px rgba(127,220,255,.12)}
+dialog{border:1px solid color-mix(in srgb,var(--neon) 18%,transparent);box-shadow:0 20px 70px rgba(0,0,0,.6),0 0 40px color-mix(in srgb,var(--neon) 12%,transparent)}
 footer{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
 @media (prefers-reduced-motion:reduce){#list.fade>*,.tabs button.on::after{animation:none}}
 @media (min-width:1000px){.tabs{flex-wrap:wrap;overflow:visible}.tabs button{padding:0 10px}}
@@ -260,10 +260,10 @@ footer{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transfor
 .calhead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .calttl{flex:1;text-align:center}.calttl b{display:block;font-size:18px;letter-spacing:.04em}
 .calttl small{color:var(--muted);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
-.calnav{min-height:40px;width:44px;flex:0 0 44px;border-radius:12px;font-size:22px;line-height:1;background:rgba(120,200,255,.07);
- border:1px solid rgba(120,200,255,.18);color:var(--neon)}
+.calnav{min-height:40px;width:44px;flex:0 0 44px;border-radius:12px;font-size:22px;line-height:1;background:color-mix(in srgb,var(--neon) 7%,transparent);
+ border:1px solid color-mix(in srgb,var(--neon) 18%,transparent);color:var(--neon)}
 .calnav:disabled{opacity:.25}
-.calsum{border-radius:14px;padding:12px;margin-bottom:12px;background:linear-gradient(160deg,rgba(90,180,255,.08),rgba(170,90,255,.05));border:1px solid rgba(120,200,255,.12)}
+.calsum{border-radius:14px;padding:12px;margin-bottom:12px;background:linear-gradient(160deg,color-mix(in srgb,var(--neon) 8%,transparent),color-mix(in srgb,var(--neon2) 5%,transparent));border:1px solid color-mix(in srgb,var(--neon) 12%,transparent)}
 .calbig{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .calbig span{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .calbig b{font:700 26px/1.1 var(--mono);text-shadow:0 0 18px currentColor}
@@ -291,7 +291,7 @@ footer{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transfor
 .cd.flat em{color:var(--muted)}
 .cd.none,.cd.future{opacity:.45}.cd.closed{opacity:.2}.cd.blank{background:none;border:0;min-height:0}
 .cd.today{outline:1.5px solid var(--neon);outline-offset:1px;animation:todayPulse 2.4s ease-in-out infinite}
-@keyframes todayPulse{50%{box-shadow:0 0 18px rgba(120,220,255,.65)}}
+@keyframes todayPulse{50%{box-shadow:0 0 18px color-mix(in srgb,var(--neon) 65%,transparent)}}
 .cd[data-cal-day]{cursor:pointer}
 @media (hover:hover){.cd[data-cal-day]:hover{transform:translateY(-2px) scale(1.04);z-index:1}}
 .cd.tap{animation:cdTap .35s ease}
@@ -313,12 +313,12 @@ footer{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transfor
 /* the day sheet */
 dialog.calsheet{position:fixed;inset:auto 0 0 0;margin:0 auto;max-width:560px;width:100%;max-height:88vh;overflow-y:auto;overscroll-behavior:contain;
  border-radius:24px 24px 0 0;padding:8px 18px calc(22px + env(safe-area-inset-bottom));
- background:linear-gradient(180deg,rgba(18,26,44,.97),rgba(8,11,20,.98));border:1px solid rgba(120,200,255,.2);border-bottom:0;
- box-shadow:0 -10px 60px rgba(60,160,255,.25),inset 0 1px 0 rgba(160,220,255,.25);animation:sheetUp .42s cubic-bezier(.2,.9,.25,1)}
+ background:linear-gradient(180deg,rgba(18,26,44,.97),rgba(8,11,20,.98));border:1px solid color-mix(in srgb,var(--neon) 20%,transparent);border-bottom:0;
+ box-shadow:0 -10px 60px rgba(60,160,255,.25),inset 0 1px 0 color-mix(in srgb,var(--neon) 25%,transparent);animation:sheetUp .42s cubic-bezier(.2,.9,.25,1)}
 dialog.calsheet::backdrop{background:rgba(2,4,10,.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);animation:fadeIn .3s both}
 dialog.calsheet.closing{animation:sheetDown .26s ease-in forwards}dialog.calsheet.closing::backdrop{opacity:0;transition:opacity .26s}
 @keyframes sheetUp{from{transform:translateY(100%)}}@keyframes sheetDown{to{transform:translateY(100%)}}
-@media (min-width:700px){dialog.calsheet{inset:0;margin:auto;border-radius:22px;border-bottom:1px solid rgba(120,200,255,.2);max-height:86vh;animation:sheetPop .38s cubic-bezier(.2,.9,.3,1.15)}
+@media (min-width:700px){dialog.calsheet{inset:0;margin:auto;border-radius:22px;border-bottom:1px solid color-mix(in srgb,var(--neon) 20%,transparent);max-height:86vh;animation:sheetPop .38s cubic-bezier(.2,.9,.3,1.15)}
  dialog.calsheet.closing{animation:sheetFade .22s ease-in forwards}}
 @keyframes sheetPop{from{opacity:0;transform:scale(.9) translateY(20px)}}@keyframes sheetFade{to{opacity:0;transform:scale(.95)}}
 .calsheet .grab{width:40px;height:4px;border-radius:9px;background:rgba(255,255,255,.25);margin:4px auto 10px}
@@ -360,8 +360,8 @@ dialog.calsheet.closing{animation:sheetDown .26s ease-in forwards}dialog.calshee
 .str:last-child{border-bottom:0}.str>b{font:600 14px var(--mono);flex-shrink:0}
 .stm{flex:1;min-width:0}.stm b{font-size:15px}.stm small{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .badge{font:800 10px var(--mono);letter-spacing:.1em;padding:4px 7px;border-radius:7px;flex-shrink:0}
-.badge.b{color:#9fe8ff;background:rgba(90,200,255,.12);border:1px solid rgba(90,200,255,.35)}
-.badge.s{color:#e3c4ff;background:rgba(180,110,255,.12);border:1px solid rgba(180,110,255,.35)}
+.badge.b{color:#9fe8ff;background:color-mix(in srgb,var(--neon) 12%,transparent);border:1px solid color-mix(in srgb,var(--neon) 35%,transparent)}
+.badge.s{color:#e3c4ff;background:color-mix(in srgb,var(--neon2) 12%,transparent);border:1px solid color-mix(in srgb,var(--neon2) 35%,transparent)}
 @media (prefers-reduced-motion:reduce){.cal *,.calsheet,.calsheet *{animation:none!important}.cal .draw,.scurve .draw{stroke-dashoffset:0}
  .cal .fill,.scurve .fill{opacity:1}.sbar i{width:var(--w)}.swin .arc{stroke-dasharray:var(--len) var(--c)}}
 
@@ -382,6 +382,105 @@ dialog.calsheet.closing{animation:sheetDown .26s ease-in forwards}dialog.calshee
  font-family:ui-monospace,"SF Mono",Menlo,monospace!important;animation:toastIn .45s cubic-bezier(.2,.9,.3,1.3)}
 @keyframes toastIn{from{transform:translate(-50%,24px) scale(.9);opacity:0}}
 @media (prefers-reduced-motion:reduce){#toast{animation:none}}
+/* ---- crypto desk extras ---- */
+#cpulse{padding:14px}
+.cpgrid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:12px;align-items:center}
+.gauge{text-align:center;position:relative}
+.gauge svg{width:100%;max-width:170px;display:block;margin:0 auto;overflow:visible}
+.gauge .garc{stroke-dasharray:100;stroke-dashoffset:100;animation:garc 1.4s .3s cubic-bezier(.2,.8,.2,1) forwards;filter:drop-shadow(0 0 6px rgba(255,200,90,.35))}
+@keyframes garc{to{stroke-dashoffset:0}}
+.gauge .needle{transform-origin:60px 62px;transform:rotate(-90deg);transition:transform 1.2s cubic-bezier(.3,1.5,.4,1)}
+.gauge b{display:block;font:800 26px/1 var(--mono);margin-top:-6px;text-shadow:0 0 14px color-mix(in srgb,var(--neon) 60%,transparent)}
+.gauge b.pop{animation:pop .5s ease}@keyframes pop{40%{transform:scale(1.18)}}
+.gauge small{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;margin-top:3px}
+.cpside{display:flex;flex-direction:column;gap:8px}
+.cpt{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid color-mix(in srgb,var(--neon) 12%,transparent)}
+.cpt div{flex:1;min-width:0}.cpt small{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.cpt b{font:700 15px var(--mono)}.cpt em{font:700 12px var(--mono);font-style:normal}
+.sess{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.sess span{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:4px;white-space:nowrap}.sess i{font-style:normal;font-size:12px}
+.sess span.on{color:var(--ink)}.sess span.on em{color:var(--green)}
+.sess span.on i{filter:drop-shadow(0 0 6px var(--green))}.sess span.on{animation:none}
+.cpfoot{font-size:11px;color:var(--muted);margin-top:10px;line-height:1.4}
+.cg{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;margin-right:7px;vertical-align:-5px;font:800 12px/1 var(--mono);font-style:normal;color:#fff;
+ background:radial-gradient(circle at 35% 30%,hsl(var(--h) 90% 70%),hsl(var(--h) 70% 38%));box-shadow:0 0 10px hsl(var(--h) 90% 55% / .45),inset 0 -2px 4px rgba(0,0,0,.3)}
+.cpt .cg{width:30px;height:30px;font-size:15px;margin:0}
+.heat{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;margin-bottom:8px}
+.ht{min-height:66px;border-radius:12px;padding:7px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+ border:1px solid transparent;animation:cdIn .5s cubic-bezier(.2,.9,.3,1.25) both;animation-delay:calc(var(--i)*18ms)}
+.ht .cg{margin:0 0 2px}.ht b{font-size:12px}.ht em{font:700 12px var(--mono);font-style:normal}
+.ht.u{background:linear-gradient(160deg,rgba(62,224,122,var(--a)),rgba(62,224,122,calc(var(--a)*.3)));border-color:rgba(62,224,122,calc(var(--a)*.8));box-shadow:0 0 calc(var(--a)*18px) rgba(62,224,122,calc(var(--a)*.5))}
+.ht.d{background:linear-gradient(160deg,rgba(255,90,78,var(--a)),rgba(255,90,78,calc(var(--a)*.3)));border-color:rgba(255,90,78,calc(var(--a)*.8));box-shadow:0 0 calc(var(--a)*18px) rgba(255,90,78,calc(var(--a)*.5))}
+@media (min-width:1000px){#cpulse{grid-column:2}}
+@media (prefers-reduced-motion:reduce){.gauge .garc,.ht{animation:none}.gauge .garc{stroke-dashoffset:0}}
+/* ---- NEO layer: color themes, aurora, boot sequence, ripples, holo shimmer, tilt, warp ---- */
+:root{--neon:#7fdcff;--neon2:#b58cff;--bgA:rgba(80,120,255,.14);--bgB:rgba(150,80,255,.10);--bgC:rgba(0,220,200,.06)}
+:root[data-neo=synth]{--neon:#ff5fd2;--neon2:#ffb347;--bgA:rgba(255,60,180,.14);--bgB:rgba(255,140,40,.09);--bgC:rgba(120,60,255,.08)}
+:root[data-neo=matrix]{--neon:#4dff9a;--neon2:#c8ff4d;--bgA:rgba(30,255,120,.10);--bgB:rgba(150,255,60,.06);--bgC:rgba(0,180,120,.07)}
+:root[data-neo=solar]{--neon:#ffcf5a;--neon2:#ff7a45;--bgA:rgba(255,190,60,.12);--bgB:rgba(255,100,50,.09);--bgC:rgba(255,230,140,.05)}
+:root[data-neo=bitcoin]{--neon:#ffa53d;--neon2:#a874ff;--bgA:rgba(247,147,26,.13);--bgB:rgba(140,80,255,.10);--bgC:rgba(255,200,90,.05)}
+:root[data-neo=ice]{--neon:#d8ecff;--neon2:#7aa8ff;--bgA:rgba(170,210,255,.10);--bgB:rgba(90,140,255,.09);--bgC:rgba(255,255,255,.04)}
+html{background:radial-gradient(1200px 600px at 85% -10%,var(--bgA),transparent 60%),radial-gradient(900px 500px at -10% 30%,var(--bgB),transparent 60%),#04060b!important;background-attachment:fixed!important}
+.equity{background:linear-gradient(100deg,#fff 20%,var(--neon) 60%,var(--neon2))!important;-webkit-background-clip:text!important;background-clip:text!important;
+ filter:drop-shadow(0 0 16px color-mix(in srgb,var(--neon) 30%,transparent))!important}
+.card{background-image:linear-gradient(165deg,rgba(22,30,48,.82),rgba(10,14,24,.88)),linear-gradient(var(--neon),var(--neon)),linear-gradient(var(--neon),var(--neon)),linear-gradient(var(--neon),var(--neon)),linear-gradient(var(--neon),var(--neon))!important}
+h1{background:linear-gradient(90deg,#fff 30%,var(--neon));-webkit-background-clip:text;background-clip:text;color:transparent}
+html.crypto h1{background:linear-gradient(90deg,#f7931a,#c58bff);-webkit-background-clip:text;background-clip:text}
+/* aurora: two slow glows drifting behind everything (transform only: cheap) */
+body::after{content:"";position:fixed;inset:-30%;z-index:-2;pointer-events:none;
+ background:radial-gradient(40% 30% at 30% 40%,var(--bgC),transparent 70%),radial-gradient(35% 25% at 70% 65%,var(--bgB),transparent 70%);
+ animation:aurora 38s ease-in-out infinite alternate}
+@keyframes aurora{to{transform:translate(8%,-6%) rotate(12deg) scale(1.1)}}
+/* theme picker */
+#neoBtn{min-height:30px;width:30px;padding:0;border-radius:50%;font-size:14px;line-height:1;margin-left:6px;vertical-align:middle;
+ background:conic-gradient(from 0deg,#7fdcff,#ff5fd2,#ffcf5a,#4dff9a,#7fdcff);box-shadow:0 0 12px color-mix(in srgb,var(--neon) 50%,transparent);border:2px solid #04060b}
+#neoPick{position:fixed;z-index:120;display:flex;gap:10px;padding:12px 14px;border-radius:16px;background:rgba(10,14,24,.96);
+ border:1px solid color-mix(in srgb,var(--neon) 35%,transparent);box-shadow:0 14px 50px rgba(0,0,0,.6),0 0 30px color-mix(in srgb,var(--neon) 20%,transparent);
+ animation:pickIn .28s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes pickIn{from{opacity:0;transform:translateY(-8px) scale(.9)}}
+#neoPick button{overflow:visible;min-height:0;width:44px;height:44px;border-radius:12px;position:relative;border:2px solid transparent;font-size:10px;color:#fff;padding:0}
+#neoPick button.on{border-color:#fff;box-shadow:0 0 14px rgba(255,255,255,.4)}
+#neoPick button span{position:absolute;left:0;right:0;bottom:-16px;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#neoPick{padding-bottom:24px}
+/* boot sequence (once per visit) */
+#boot{position:fixed;inset:0;z-index:200;background:#02040a;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;
+ font:600 12px/1.6 var(--mono);letter-spacing:.16em;color:var(--neon);text-transform:uppercase;cursor:pointer}
+#boot .logo{font:800 22px var(--mono);letter-spacing:.3em;margin-bottom:14px;text-shadow:0 0 18px var(--neon);animation:flick 1.2s steps(2) 2}
+#boot p{margin:0;opacity:0;animation:bootLine .25s forwards}
+#boot .bar{width:200px;height:2px;margin-top:14px;background:color-mix(in srgb,var(--neon) 20%,transparent);overflow:hidden;border-radius:2px}
+#boot .bar i{display:block;height:100%;width:100%;background:var(--neon);box-shadow:0 0 10px var(--neon);transform:translateX(-100%);animation:bootBar 1.25s .1s ease-out forwards}
+#boot::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 3px);pointer-events:none}
+#boot.out{animation:bootOut .5s ease-in forwards}
+@keyframes bootLine{to{opacity:1}}@keyframes bootBar{to{transform:none}}@keyframes flick{50%{opacity:.4}}
+@keyframes bootOut{to{opacity:0;transform:scale(1.06);filter:blur(6px)}}
+/* button ripple */
+.rip{position:absolute;border-radius:50%;pointer-events:none;transform:scale(0);background:radial-gradient(circle,color-mix(in srgb,var(--neon) 55%,transparent),transparent 70%);animation:rip .6s ease-out forwards}
+@keyframes rip{to{transform:scale(1);opacity:0}}
+button{position:relative;overflow:hidden}
+/* holographic sweep across the account card */
+.card.hero{overflow:hidden}
+.card.hero::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+ background:linear-gradient(105deg,transparent 35%,color-mix(in srgb,var(--neon) 12%,transparent) 45%,rgba(255,255,255,.10) 50%,color-mix(in srgb,var(--neon2) 10%,transparent) 55%,transparent 65%);
+ background-size:250% 100%;background-position:150% 0;animation:holo 7s ease-in-out 1.5s infinite}
+@keyframes holo{0%,70%{background-position:150% 0}100%{background-position:-50% 0}}
+.card.hero.tilt{transition:transform .15s ease-out;transform:perspective(900px) rotateX(var(--rx,0)) rotateY(var(--ry,0))}
+.equity.flashUp{animation:eqUp .9s ease}.equity.flashDown{animation:eqDown .9s ease}
+@keyframes eqUp{30%{filter:drop-shadow(0 0 22px rgba(62,224,122,.9))}}@keyframes eqDown{30%{filter:drop-shadow(0 0 22px rgba(255,90,78,.9))}}
+/* sparkline: a pulsing "now" dot */
+#spark .now{fill:var(--neon);filter:drop-shadow(0 0 4px var(--neon))}
+#spark .nowRing{fill:none;stroke:var(--neon);stroke-width:1.5;transform-box:fill-box;transform-origin:center;animation:nowPing 1.8s ease-out infinite}
+@keyframes nowPing{from{transform:scale(1);opacity:.9}to{transform:scale(4);opacity:0}}
+/* warp when you switch desks */
+#warp{position:fixed;inset:0;z-index:150;pointer-events:none;background:radial-gradient(circle at 50% 45%,transparent 0,rgba(2,4,10,.2) 30%,#02040a 75%);opacity:0;animation:warpIn .45s ease-in forwards}
+#warp i{position:absolute;left:50%;top:45%;width:2px;height:40px;border-radius:2px;background:linear-gradient(var(--neon),transparent);transform-origin:50% 0;animation:streak .45s ease-in forwards}
+@keyframes warpIn{to{opacity:1}}@keyframes streak{from{transform:rotate(var(--a)) translateY(10px) scaleY(.2);opacity:0}to{transform:rotate(var(--a)) translateY(60vmax) scaleY(4);opacity:1}}
+/* section titles glow, rows slide on tap */
+.ssec,.calttl b{text-shadow:0 0 12px color-mix(in srgb,var(--neon) 50%,transparent)}
+.row.tap:active{transform:translateX(3px);transition:transform .1s}
+/* calendar: crown on the best day */
+.cd.best::after{content:"✦";position:absolute;top:3px;right:5px;font-size:10px;color:#ffe28a;text-shadow:0 0 8px #ffcf5a;animation:twinkle 2s ease-in-out infinite}
+@keyframes twinkle{50%{opacity:.35;transform:scale(.8)}}
+@media (prefers-reduced-motion:reduce){body::after,.card.hero::after,#spark .nowRing,.cd.best::after,#boot .logo{animation:none}#boot{display:none}}
 </style>
 <body>
 <header><h1 id="title">Stock Bot</h1><span class="right"><span class="mclock" id="mclock"></span><span class="pill" id="mode">…</span></span></header>
@@ -2878,6 +2977,7 @@ function calHTML() {
       body = `<em>${s.pnl === 0 ? "$0" : calShort(s.pnl)}</em>`;
     } else cls += fut ? " future" : weekend ? " closed" : " none";
     if (isToday) cls += " today";
+    if (best && k === best[1] && s && s.pnl > 0) cls += " best";
     const a = s ? (.18 + .62 * Math.min(1, Math.abs(s.pnl) / max)).toFixed(2) : 0;
     h += `<button class="${cls}" ${s || isToday ? `data-cal-day="${k}"` : "disabled"} style="--i:${i};--a:${a}" aria-label="${MONTHS[m]} ${d}${s ? ": " + calMoney(s.pnl) : ""}">
       <i>${d}</i>${body}${isToday ? `<u title="Today"></u>` : ""}</button>`;
@@ -2997,6 +3097,82 @@ document.addEventListener("click", e => {   // capture: runs before the tab swit
 }, true);
 setInterval(() => { if (tab === "cal" && !document.hidden) calLoad(true); }, 60000);
 
+// ---- Crypto desk extras: mood gauge, BTC/ETH tickers, world trading sessions, coin heatmap, coin glyphs ----
+(function () {
+  const isCrypto = (typeof DESK !== "undefined" && DESK === "crypto") || document.documentElement.classList.contains("crypto");
+  if (!isCrypto) { window.cryptoHeat = () => ""; return; }
+  const demo = typeof API === "undefined";   // the demo pages simulate everything; the real page has an API
+  const GLYPH = {BTC: "₿", ETH: "Ξ", SOL: "◎", DOGE: "Ð", LTC: "Ł", XRP: "✕", BCH: "Ƀ", ADA: "₳", DOT: "●", AVAX: "▲", LINK: "⬡", XLM: "✦",
+    UNI: "🦄", AAVE: "Ⱥ", SHIB: "🐕", PEPE: "🐸", BONK: "⚡", WIF: "🧢", TRUMP: "★", FIL: "⨎", GRT: "◈", BAT: "▼", MKR: "Ⓜ", YFI: "ⓨ", CRV: "∿", SUSHI: "🍣", RENDER: "◐", XTZ: "ꜩ"};
+  const hue = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+  const base = s => String(s).split("/")[0];
+  const fmtP = v => v == null ? "—" : "$" + (v >= 1000 ? v.toLocaleString("en-US", {maximumFractionDigits: 0}) : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
+  function coins() {
+    if (demo) return stocks.map(s => ({sym: s.sym, price: s.hist.at(-1), chg: (s.hist.at(-1) / s.hist.at(-2) - 1) * 100}));
+    const ch = (typeof data !== "undefined" && data && data.changes) || {};
+    return (typeof stocks !== "undefined" ? stocks : []).map(s => ({sym: s.sym, price: s.price, chg: ch[s.sym]})).filter(c => c.chg != null);
+  }
+  const glyph = s => `<i class="cg" style="--h:${hue(base(s))}">${GLYPH[base(s)] || base(s)[0]}</i>`;
+
+  // the pulse card, right under the account card
+  function card() {
+    const hero = document.getElementById("equity"); if (!hero) return null;
+    let el = document.getElementById("cpulse"); if (el) return el;
+    el = document.createElement("div"); el.id = "cpulse"; el.className = "card";
+    el.innerHTML = `<div class="cpgrid"><div class="gauge"><svg viewBox="0 0 120 70" aria-hidden="true">
+        <defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#ff5a4e"/><stop offset=".5" stop-color="#ffcf5a"/><stop offset="1" stop-color="#3ee07a"/></linearGradient></defs>
+        <path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="10" stroke-linecap="round"/>
+        <path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="url(#gg)" stroke-width="10" stroke-linecap="round" pathLength="100" class="garc"/>
+        <g class="needle"><line x1="60" y1="62" x2="60" y2="20" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="60" cy="62" r="5" fill="#fff"/></g></svg>
+        <b id="cpScore">—</b><small id="cpMood">Crypto mood</small></div>
+      <div class="cpside"><div class="cpt" id="cpBTC"></div><div class="cpt" id="cpETH"></div>
+        <div class="sess" id="cpSess"></div></div></div>
+      <div class="cpfoot" id="cpFoot">Mood is worked out from the coins the bot watches: how many are up today and by how much.</div>`;
+    hero.closest(".card").after(el);
+    return el;
+  }
+  function sessions() {   // who is trading right now (UTC hours)
+    const h = new Date().getUTCHours() + new Date().getUTCMinutes() / 60;
+    return [["🌏", "Asia", 0, 9], ["🌍", "Europe", 7, 16], ["🌎", "Americas", 13.5, 21]].map(([f, n, a, b]) => {
+      const on = h >= a && h < b, until = on ? b - h : (a - h + 24) % 24;
+      return `<span class="${on ? "on" : ""}"><i>${f}</i>${n}<em>${on ? "open " : ""}${Math.floor(until)}h${String(Math.round(until % 1 * 60)).padStart(2, "0")}${on ? " left" : ""}</em></span>`;
+    }).join("");
+  }
+  function tick() {
+    const el = card(); if (!el) return;
+    const cs = coins(); if (!cs.length) return;
+    const up = cs.filter(c => c.chg > 0).length / cs.length, avg = cs.reduce((a, c) => a + Math.max(-5, Math.min(5, c.chg)), 0) / cs.length;
+    const score = Math.round(100 * (.5 * up + .5 * (avg + 5) / 10));
+    const mood = score < 20 ? "Extreme fear" : score < 40 ? "Fear" : score < 60 ? "Neutral" : score < 80 ? "Greed" : "Extreme greed";
+    el.querySelector(".needle").style.transform = `rotate(${(score / 100 * 180 - 90).toFixed(1)}deg)`;
+    const sc = el.querySelector("#cpScore"); if (sc.textContent !== String(score)) { sc.textContent = score; sc.classList.remove("pop"); void sc.offsetWidth; sc.classList.add("pop"); }
+    el.querySelector("#cpMood").textContent = mood;
+    el.querySelector("#cpMood").style.color = score < 40 ? "var(--red)" : score < 60 ? "var(--amber)" : "var(--green)";
+    for (const s of ["BTC", "ETH"]) {
+      const c = cs.find(x => base(x.sym) === s), t = el.querySelector("#cp" + s); if (!c) { t.hidden = true; continue; }
+      t.innerHTML = `${glyph(c.sym)}<div><small>${s === "BTC" ? "Bitcoin" : "Ethereum"}</small><b>${fmtP(c.price)}</b></div><em class="${c.chg >= 0 ? "up" : "down"}">${c.chg >= 0 ? "▲" : "▼"} ${Math.abs(c.chg).toFixed(2)}%</em>`;
+    }
+    el.querySelector("#cpSess").innerHTML = sessions();
+    el.querySelector("#cpFoot").textContent = `${Math.round(up * 100)}% of ${cs.length} coins are up${demo ? " this hour" : " today"}. Mood is worked out from the coins the bot watches.`;
+  }
+
+  // a heatmap at the top of the Coins tab
+  window.cryptoHeat = function () {
+    const cs = coins().sort((a, b) => b.chg - a.chg); if (!cs.length) return "";
+    return `<div class="heat">${cs.map((c, i) => { const a = Math.min(1, Math.abs(c.chg) / 6);
+      return `<button class="ht ${c.chg >= 0 ? "u" : "d"}" data-sym="${c.sym}" style="--a:${(.15 + .7 * a).toFixed(2)};--i:${i}">${glyph(c.sym)}<b>${base(c.sym)}</b><em>${c.chg >= 0 ? "+" : ""}${c.chg.toFixed(1)}%</em></button>`; }).join("")}</div>
+      <div class="hint">Brighter = bigger move. Tap a coin for everything about it.</div>`;
+  };
+
+  // coin glyphs on every coin row
+  const list = document.getElementById("list");
+  if (list) new MutationObserver(() => {
+    list.querySelectorAll(".row .sym").forEach(el => { if (el.querySelector(".cg")) return; const t = el.textContent.trim(); if (/^[A-Z0-9]+\/USD$/.test(t)) el.insertAdjacentHTML("afterbegin", glyph(t)); });
+  }).observe(list, {childList: true, subtree: true});
+  const go = () => { tick(); setInterval(() => { if (!document.hidden) tick(); }, demo ? 2000 : 5000); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(go, 400)); else setTimeout(go, 400);
+})();
+
 function setList(html) {
   const el = $("list");
   if (el.dataset.last === html) return;
@@ -3078,7 +3254,8 @@ $("list").addEventListener("toggle", e => {
         const tag = s.signal ? ` · <span class="${s.signal === "buy" ? "up" : "down"}">${s.signal} signal</span>` : "";
         return row(esc(s.sym), `${lobeName(s.botId)}${ex.pos[s.sym] ? " · held" : ""}${tag}`, s.price ? `$${s.price.toFixed(2)}` : "—", (data.changes || {})[s.sym] != null ? `${data.changes[s.sym] >= 0 ? "+" : ""}${data.changes[s.sym].toFixed(2)}%` : "", (data.changes || {})[s.sym] >= 0 ? "up" : "down", s.sym);
       }).join("") || `<div class="empty">No stock starts with "${esc(q)}"</div>`;
-      if (!q) html += `<div class="empty">Showing 40 of ${stocks.length}. Search to find any stock.</div>`;
+      if (!q && stocks.length > 40) html += `<div class="empty">Showing 40 of ${stocks.length}. Search to find any ${DESK === "crypto" ? "coin" : "stock"}.</div>`;
+      if (!q && DESK === "crypto") html = cryptoHeat() + html;
     }
     setList(html);
   }
@@ -3391,6 +3568,106 @@ $("list").addEventListener("toggle", e => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 })();
 }
+</script>
+<script>
+// ---- NEO layer: color themes, boot sequence, ripples, holo tilt, equity flash, sparkline pulse, warp ----
+(function () {
+  const root = document.documentElement, calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isCrypto = root.classList.contains("crypto") || /crypto/.test(location.pathname);
+  const THEMES = [["nebula", "Nebula", "linear-gradient(135deg,#7fdcff,#b58cff)"], ["synth", "Synth", "linear-gradient(135deg,#ff5fd2,#ffb347)"],
+    ["matrix", "Matrix", "linear-gradient(135deg,#4dff9a,#c8ff4d)"], ["solar", "Solar", "linear-gradient(135deg,#ffcf5a,#ff7a45)"],
+    ["ice", "Ice", "linear-gradient(135deg,#ffffff,#7aa8ff)"], ["bitcoin", "Bitcoin", "linear-gradient(135deg,#f7931a,#8f5bff)"]];
+  const key = "neo-theme-" + (isCrypto ? "crypto" : "stocks");
+  const setTheme = t => { root.dataset.neo = t; try { localStorage.setItem(key, t); } catch (e) {}
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = "#04060b"; };
+  let saved = null; try { saved = localStorage.getItem(key); } catch (e) {}
+  root.dataset.neo = saved || (isCrypto ? "bitcoin" : "nebula");
+
+  function picker(btn) {
+    let p = document.getElementById("neoPick");
+    if (p) { p.remove(); return; }
+    p = document.createElement("div"); p.id = "neoPick"; p.setAttribute("role", "menu");
+    p.innerHTML = THEMES.map(([id, name, bg]) => `<button data-neo-t="${id}" class="${root.dataset.neo === id ? "on" : ""}" style="background:${bg}" aria-label="${name} colors"><span>${name}</span></button>`).join("");
+    document.body.appendChild(p);
+    const r = btn.getBoundingClientRect(), w = p.offsetWidth;
+    p.style.top = (r.bottom + 10) + "px"; p.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.right - w)) + "px";
+    p.addEventListener("click", e => { const b = e.target.closest("[data-neo-t]"); if (!b) return;
+      setTheme(b.dataset.neoT); p.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); });
+    setTimeout(() => document.addEventListener("click", function off(e) { if (!p.contains(e.target) && e.target !== btn) { p.remove(); document.removeEventListener("click", off); } }), 0);
+  }
+  function addButton() {
+    const spot = document.querySelector("header .right") || document.querySelector("header");
+    if (!spot || document.getElementById("neoBtn")) return;
+    const b = document.createElement("button"); b.id = "neoBtn"; b.title = "Colors"; b.setAttribute("aria-label", "Change colors");
+    b.addEventListener("click", e => { e.stopPropagation(); picker(b); }); spot.appendChild(b);
+  }
+
+  function boot() {   // a short start-up sequence, once per visit
+    let seen = false; try { seen = sessionStorage.getItem("neo-boot"); sessionStorage.setItem("neo-boot", "1"); } catch (e) {}
+    if (seen || calm) return;
+    const el = document.createElement("div"); el.id = "boot";
+    const lines = isCrypto ? ["Linking crypto exchange", "Loading coin families", "Scanners online · 24/7", "Ready"]
+      : ["Linking brokerage", "Loading 500+ stocks", "Scanners online", "Ready"];
+    el.innerHTML = `<div class="logo">${isCrypto ? "₿ CRYPTO BOT" : "◎ STOCK BOT"}</div>` + lines.map((l, i) => `<p style="animation-delay:${.12 + i * .28}s">› ${l}</p>`).join("") + `<div class="bar"><i></i></div>`;
+    document.body.appendChild(el);
+    const done = () => { if (!el.isConnected) return; el.classList.add("out"); setTimeout(() => el.remove(), 500); };
+    el.addEventListener("click", done); setTimeout(done, 1450);
+  }
+
+  // ripple from where you pressed
+  document.addEventListener("pointerdown", e => {
+    if (calm) return;
+    const b = e.target.closest("button"); if (!b || b.id === "neoBtn" || b.closest("#neoPick") || b.classList.contains("cd")) return;
+    const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2, s = document.createElement("span");
+    s.className = "rip"; s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+    b.appendChild(s); setTimeout(() => s.remove(), 650);
+  }, {passive: true});
+
+  function hero() {   // the account card: holographic sweep, tilt on a mouse, a flash when the value moves
+    const eq = document.getElementById("equity"); if (!eq) return;
+    const card = eq.closest(".card"); if (!card) return; card.classList.add("hero");
+    if (!calm && matchMedia("(hover:hover)").matches) {
+      card.classList.add("tilt");
+      card.addEventListener("pointermove", e => { const r = card.getBoundingClientRect();
+        card.style.setProperty("--ry", ((e.clientX - r.left) / r.width - .5) * 6 + "deg"); card.style.setProperty("--rx", (.5 - (e.clientY - r.top) / r.height) * 6 + "deg"); });
+      card.addEventListener("pointerleave", () => { card.style.setProperty("--rx", "0deg"); card.style.setProperty("--ry", "0deg"); });
+    }
+    let prev = null;
+    new MutationObserver(() => {
+      const v = parseFloat(eq.textContent.replace(/[^0-9.-]/g, "")); if (isNaN(v)) return;
+      if (prev !== null && Math.abs(v - prev) >= 1 && !eq._busy) {
+        eq._busy = true; const c = v > prev ? "flashUp" : "flashDown"; eq.classList.add(c);
+        setTimeout(() => { eq.classList.remove(c); eq._busy = false; }, 900); }
+      prev = v;
+    }).observe(eq, {childList: true, characterData: true, subtree: true});
+  }
+
+  function sparkPulse() {   // a pinging dot on the newest point of the account chart
+    const svg = document.getElementById("spark"); if (!svg) return;
+    const add = () => {
+      if (svg.querySelector(".now")) return;
+      const line = svg.querySelector("polyline"); if (!line) return;
+      const pts = (line.getAttribute("points") || "").trim().split(/\s+/); const last = pts[pts.length - 1]; if (!last) return;
+      const [x, y] = last.split(",").map(Number); if (isNaN(x)) return;
+      const ns = "http://www.w3.org/2000/svg";
+      for (const [cls, r] of [["nowRing", 3.5], ["now", 3.2]]) { const c = document.createElementNS(ns, "circle");
+        c.setAttribute("class", cls); c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", r); svg.appendChild(c); }
+    };
+    new MutationObserver(add).observe(svg, {childList: true}); add();
+  }
+
+  // warp out when you switch between the stock and crypto galaxies
+  document.addEventListener("click", e => {
+    const a = e.target.closest(".desks a, #dStocks, #dCrypto"); if (!a || calm || a.classList.contains("on") || a.getAttribute("aria-current")) return;
+    if (document.getElementById("warp")) return;
+    const w = document.createElement("div"); w.id = "warp";
+    w.innerHTML = Array.from({length: 28}, (_, i) => `<i style="--a:${(i / 28 * 360 + Math.random() * 8).toFixed(0)}deg;animation-delay:${(Math.random() * .12).toFixed(2)}s"></i>`).join("");
+    document.body.appendChild(w); setTimeout(() => w.remove(), 1500);
+  }, true);
+
+  const start = () => { addButton(); boot(); hero(); sparkPulse(); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
 </script>
 </body>
 </html>
