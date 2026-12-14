@@ -40,6 +40,12 @@ def rp(x: float) -> float:
     return round(x, 2) if abs(x) >= 1 else float(f"{x:.4g}")
 
 
+def sig4(x: float) -> float:
+    """A per-coin dollar amount kept to 4 significant digits, so coins worth a fraction of a cent don't round to 0."""
+    x = float(x)
+    return round(x, 4) if abs(x) >= 0.01 else float(f"{x:.4g}")
+
+
 def atr(bars: pd.DataFrame, n: int = 14) -> float:
     """Average true range: how far the stock typically moves in one bar, in dollars."""
     c, h, lo = _hl(bars)
@@ -122,8 +128,8 @@ def exit_plan(bars: pd.DataFrame, entry: float, setup_key: str | None, limits: d
     risk = entry - stop
     rr = float(limits.get("reward_risk", 1.5))
     return {"entry": rp(entry), "stop": rp(stop), "target": rp(entry + rr * risk),
-            "risk_per_share": round(float(risk), 4), "reward_risk": rr,
-            "max_days": int(limits.get("max_hold_days", 10)), "atr": round(float(a), 4),
+            "risk_per_share": sig4(risk), "reward_risk": rr,
+            "max_days": int(limits.get("max_hold_days", 10)), "atr": sig4(a),
             **stretch(bars),
             "why": f"stop {risk / entry:.1%} below ({'under the pattern' if setup_key in ('flag', 'bounce') else '1.5× the daily range'}), "
                    f"target {rr:g}× the risk"}

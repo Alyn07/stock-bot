@@ -242,3 +242,17 @@ def test_ai_second_opinion_can_veto_but_never_force(tmp_path):
     ex.handle_signal(_sig("CCC"))
     assert "CCC" in ex.broker.positions
     assert "Headlines" in idea_text(_sig(), [{"headline": "X beats", "tags": ["earnings"], "time": "t"}])
+
+
+def test_tiny_priced_coins_keep_their_risk():
+    """PEPE-style prices (fractions of a cent) must not round the risk to zero (it blocked every buy)."""
+    import numpy as np
+    import pandas as pd
+    from bot.playbook import exit_plan, pre_trade_checks
+    px = 0.0000052 * (1 + np.cumsum(np.random.default_rng(1).normal(0, .03, 80)) * .1)
+    bars = pd.DataFrame({"close": px, "high": px * 1.03, "low": px * .97, "volume": 1e12})
+    plan = exit_plan(bars, float(px[-1]), None, {"min_stop_pct": .03, "stop_loss_pct": .08, "reward_risk": 1.5})
+    assert plan["risk_per_share"] > 0 and plan["atr"] > 0 and plan["stop"] < plan["entry"] < plan["target"]
+    checks = pre_trade_checks(qty=1e6, plan=plan, odds=None, limits={"min_reward_risk": 1.5}, budget=100, buys_today=0, halted=False, check_window=False)
+    rr = next(c for c in checks if c["name"] == "Reward to risk")
+    assert rr["ok"], rr
