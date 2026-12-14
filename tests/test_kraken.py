@@ -64,7 +64,10 @@ class FakeKraken:
     def TradeBalance(self, f):
         tot = self.bal["ZUSD"] + self.bal.get("USDC", 0) + sum(self.bal.get(PAIRS[k]["base"], 0) * PRICE[k] for k in PRICE if k != "USDCUSD")
         return {"eb": f"{tot:.4f}"}
+    RESTRICTED = set()
     def AddOrder(self, f):
+        if f["pair"] in self.RESTRICTED:
+            raise kraken.KrakenError(f"EAccount:Invalid permissions:{f['pair'][:-3]} trading restricted for US:XX.")
         k = ALT[f["pair"]]; base = PAIRS[k]["base"]; vol = float(f["volume"]); px = PRICE[k]
         if f["type"] == "buy":
             self.bal["ZUSD"] -= vol * px * 1.004; self.bal[base] = self.bal.get(base, 0) + vol
@@ -371,3 +374,19 @@ def test_hunter_buys_meme_coins_every_2_minutes_until_the_money_runs_out(tmp_pat
     h = ex.snapshot()["hunter"]
     assert not h["ok"] and h["result"] in ("nothing affordable this round", "already holding every meme coin it can find")
     assert ex.notices[0]["text"].startswith("Hunter:")
+
+
+
+def test_coins_the_exchange_refuses_are_skipped_for_a_day(tmp_path, fake):
+    fake.CHANGE = {"XDGUSD": .30, "WIFUSD": .10}
+    fake.RESTRICTED = {"XDGUSD"}                              # like MIRA on the live account: not allowed in this state
+    fake.bal["ZUSD"] = 100
+    ex = crypto_rules(make(tmp_path, fake)); ex.set_no_limits(True)
+    r = ex.hunt()
+    assert "Buy WIF/USD sent." in r, r                       # DOGE refused -> next coin bought in the same round
+    assert ex.restricted("DOGE/USD")
+    assert "isn't allowed" in ex.handle_signal(meme_sig("DOGE/USD", .2))
+    doge_tries = lambda: sum(1 for p, f in fake.calls if p == "/0/private/AddOrder" and f.get("pair") == "XDGUSD")
+    assert doge_tries() == 1
+    ex._last_hunt = 0; ex.hunt()
+    assert doge_tries() == 1                                 # not tried again

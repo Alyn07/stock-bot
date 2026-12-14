@@ -257,9 +257,15 @@ class ExecutionBot:
         p = pairs().get(symbol)
         return max(p["ordermin"] * price, p["costmin"]) if p else 0.0
 
+    def restricted(self, symbol: str) -> bool:
+        """Coins the exchange refused for this account (e.g. not allowed in your state) are skipped for a day."""
+        return time.time() - getattr(self, "_refused", {}).get(symbol, 0) < 86400
+
     def _no_limits_buy(self, sig: Signal, positions: dict, equity: float, approved: bool) -> str | None:
         if not self.is_any_meme(sig.symbol):
             return "No-limits mode: only meme coins are bought."
+        if self.restricted(sig.symbol):
+            return f"{sig.symbol} isn't allowed for this account (skipped for a day)."
         try:
             budget, cash = self.risk.budget(equity), self.broker.cash_available() * 0.98
             need = self.min_order_cost(sig.symbol, sig.price) * 1.03     # a little over the minimum, for price moves
@@ -305,7 +311,7 @@ class ExecutionBot:
             sym, p = m["symbol"], float(m["price"])
             if len(tried) >= 15:
                 break
-            if sym in held:
+            if sym in held or self.restricted(sym):
                 continue
             info = ps.get(sym)
             if info:
@@ -651,6 +657,8 @@ class ExecutionBot:
         except Exception as e:
             self._record(sig, qty, "", f"failed: {e}")
             log.warning("order failed %s %s: %s", sig.action, sig.symbol, e)
+            if sig.action == "buy" and any(k in str(e) for k in ("restricted", "Invalid permissions", "Unknown asset pair", "not available")):
+                self._refused = {**getattr(self, "_refused", {}), sig.symbol: time.time()}
             self.notice(f"Order failed: {sig.action} {sig.symbol}: {str(e)[:140]}")
             return f"Order failed: {str(e)[:140]}"
 
