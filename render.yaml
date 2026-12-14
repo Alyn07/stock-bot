@@ -49,3 +49,33 @@ services:
       - key: CONFIRM_LIVE_TRADING   # set to yes (with BOT_MODE=live) only when you want real money
         sync: false
 
+  # Options City: five bots day trading SPY/QQQ/IWM options on Schwab, shown as a 3D city (see OPTIONS_CITY.md).
+  # A second service: approve it in Render only if you want it running.
+  - type: web
+    name: options-city
+    runtime: docker
+    dockerCommand: python -m city
+    plan: starter            # always on: a sleeping service can't manage open positions
+    healthCheckPath: /healthz
+    disk:                    # the Schwab sign-in, open positions and the trade log survive restarts
+      name: city-state
+      mountPath: /app/state
+      sizeGB: 1
+    autoDeploy: true
+    envVars:
+      - key: BOT_MODE              # live = real orders on Schwab (with the two below); paper = real quotes, no orders
+        value: live
+      - key: CONFIRM_LIVE_TRADING  # yes = you mean real money
+        sync: false
+      - key: MAX_CAPITAL           # most dollars in options at once across all five bots, e.g. 1000
+        sync: false
+      - key: SCHWAB_APP_KEY        # from developer.schwab.com (your app's App Key)
+        sync: false
+      - key: SCHWAB_APP_SECRET
+        sync: false
+      - key: SCHWAB_CALLBACK_URL   # https://<this service>.onrender.com/schwab/callback (add it to your Schwab app)
+        sync: false
+      - key: SCHWAB_ACCOUNT        # optional: last digits of the account to trade, if you have several
+        sync: false
+      - key: DASHBOARD_PASSWORD    # required for real money; sign in as "bot"
+        sync: false
