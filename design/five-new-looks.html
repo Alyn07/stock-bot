@@ -6,297 +6,442 @@
 <title>Stock Bot: 5 new looks</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#05060a;color:#e9eef7;font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;padding:28px 18px 60px}
-.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
-h1{font-size:28px;letter-spacing:.02em;text-align:center;background:linear-gradient(90deg,#fff,#7fdcff,#ff5fd2);-webkit-background-clip:text;background-clip:text;color:transparent}
-.lead{max-width:760px;margin:8px auto 22px;text-align:center;color:#98a3b6}
-.pick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:26px}
-.pick button{font:inherit;font-weight:700;padding:10px 16px;border-radius:999px;border:1px solid #2a3346;background:#0d121d;color:#cfd7e6;cursor:pointer}
-.pick button.on{background:linear-gradient(90deg,#7fdcff33,#ff5fd233);border-color:#7fdcff;color:#fff;box-shadow:0 0 20px #7fdcff44}
-.concept{display:none;grid-template-columns:390px minmax(0,440px);gap:34px;justify-content:center;align-items:start}
+:root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",system-ui,sans-serif;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+body{background:#0a0b0e;color:#e9eef7;font:15px/1.45 var(--ui);padding:34px 18px 70px;min-height:100vh;
+ background:radial-gradient(1400px 700px at 50% 120%,#1c1f27,transparent 60%),radial-gradient(900px 500px at 50% -10%,#14161c,#07080a)}
+h1{font:700 30px/1.15 var(--ui);letter-spacing:-.01em;text-align:center}
+.lead{max-width:760px;margin:10px auto 24px;text-align:center;color:#9aa3b2}
+.pick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:34px}
+.pick button{font:600 14px var(--ui);padding:10px 16px;border-radius:999px;border:1px solid #2b2f38;background:#121419;color:#c9d0dc;cursor:pointer;transition:all .2s}
+.pick button.on{background:#f2f4f8;color:#0a0b0e;border-color:#f2f4f8}
+.concept{display:none;grid-template-columns:auto minmax(0,440px);gap:56px;justify-content:center;align-items:center}
 .concept.on{display:grid;animation:fade .5s}
 @keyframes fade{from{opacity:0;transform:translateY(10px)}}
-@media (max-width:900px){.concept.on{grid-template-columns:1fr;justify-items:center}}
-.phone{width:390px;height:844px;border-radius:48px;overflow:hidden;position:relative;border:10px solid #15171d;box-shadow:0 30px 90px rgba(0,0,0,.7),0 0 0 1px #2a2d36;flex-shrink:0}
-.phone::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:110px;height:30px;border-radius:20px;background:#000;z-index:50}
-.notes h2{font-size:24px;margin-bottom:4px}.notes .tag{color:#98a3b6;margin-bottom:16px}
-.notes h3{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#7fdcff;margin:18px 0 8px}
-.notes ul{padding-left:18px}.notes li{margin:6px 0;color:#cfd7e6}
-.notes .fit{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px}.notes .fit b{color:#fff}
-.up{color:#3ee07a}.down{color:#ff5a4e}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@media (max-width:960px){.concept.on{grid-template-columns:1fr;justify-items:center;gap:34px}}
 
-/* ============ 1. MISSION CONTROL ============ */
-.mc{background:radial-gradient(circle at 50% 30%,#0b1a2c,#02050b 70%);height:100%;padding:52px 16px 0;color:#bfe9ff}
-.mc .top{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.2em}
-.mc .top b{color:#fff}
-.radar{position:relative;width:300px;height:300px;margin:18px auto 6px;border-radius:50%;
- background:repeating-radial-gradient(circle,transparent 0 36px,rgba(127,220,255,.14) 37px 38px),radial-gradient(circle,#0c2740,#03101c);
- box-shadow:0 0 0 1px rgba(127,220,255,.4),0 0 60px rgba(127,220,255,.2) inset}
-.radar::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(127,220,255,.35),transparent 70deg);animation:spin 4s linear infinite}
-.radar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(127,220,255,.25);box-shadow:150px 0 0 transparent}
+/* ---------- a realistic phone ---------- */
+.stage{position:relative;padding:10px 20px 50px}
+.stage::after{content:"";position:absolute;left:12%;right:12%;bottom:18px;height:40px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.85),transparent);filter:blur(10px);z-index:-1}
+.device{position:relative;width:410px;height:874px;border-radius:66px;padding:10px;
+ background:linear-gradient(145deg,#8e9097 0%,#4b4d53 14%,#2c2d31 30%,#5d5f66 52%,#2a2b2f 72%,#76787f 92%,#3a3b40 100%);
+ box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28),inset 0 0 0 3px rgba(0,0,0,.6),0 50px 90px -20px rgba(0,0,0,.85),0 20px 40px rgba(0,0,0,.45)}
+.device::before{content:"";position:absolute;inset:4px;border-radius:62px;box-shadow:inset 0 0 0 5px #0b0b0c;pointer-events:none;z-index:2}
+.btn{position:absolute;width:5px;border-radius:2px;background:linear-gradient(90deg,#2a2b2f,#8a8c93,#3a3b40);z-index:-1}
+.btn.a{left:-4px;top:142px;height:34px}.btn.v1{left:-4px;top:204px;height:62px}.btn.v2{left:-4px;top:280px;height:62px}.btn.p{right:-4px;top:226px;height:100px;background:linear-gradient(270deg,#2a2b2f,#8a8c93,#3a3b40)}
+.screen{position:relative;width:390px;height:854px;border-radius:56px;overflow:hidden;background:#000;isolation:isolate}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:60;box-shadow:inset 0 0 0 1px #111}
+.island::after{content:"";position:absolute;right:22px;top:12px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#2a3a5a,#05070c 60%);box-shadow:0 0 0 2px #0b0c10}
+.glare{position:absolute;inset:0;z-index:70;pointer-events:none;border-radius:56px;
+ background:linear-gradient(125deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.03) 22%,transparent 38%,transparent 70%,rgba(255,255,255,.04) 100%)}
+.status{position:absolute;top:0;left:0;right:0;height:54px;display:flex;justify-content:space-between;align-items:center;padding:6px 34px 0 46px;z-index:55;font:600 17px var(--ui);letter-spacing:-.01em}
+.status svg{height:12px;margin-left:6px;vertical-align:middle}
+.homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:140px;height:5px;border-radius:5px;background:rgba(255,255,255,.75);z-index:55}
+.grain{position:absolute;inset:0;z-index:65;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+.notes h2{font:700 26px var(--ui);margin-bottom:4px}.notes .tag{color:#9aa3b2;margin-bottom:14px}
+.notes h3{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#8fd0ff;margin:20px 0 8px}
+.notes ul{padding-left:18px}.notes li{margin:7px 0;color:#d1d7e2}
+.notes .fit{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:14px}.notes .fit b{color:#fff}
+.up{color:#30d158}.down{color:#ff453a}
+.sample{display:inline-block;margin-top:14px;font-size:12px;color:#6f7888}
+canvas.fill{position:absolute;inset:0;width:100%;height:100%}
+
+/* planets made from real surface maps */
+.planet{position:absolute;border-radius:50%;background-size:200% 100%;background-repeat:repeat-x;animation:rot linear infinite;overflow:hidden}
+.planet::after{content:"";position:absolute;inset:0;border-radius:50%;
+ background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.18),transparent 38%),radial-gradient(circle at 70% 68%,rgba(0,0,0,.92),rgba(0,0,0,.35) 46%,transparent 66%);
+ box-shadow:inset -6px -5px 14px rgba(0,0,0,.85),inset 2px 2px 6px rgba(255,255,255,.15)}
+@keyframes rot{to{background-position:-200% 0}}
+.ringed{position:absolute;border-radius:50%;border:solid rgba(214,196,158,.65);transform:rotateX(74deg) rotateZ(-18deg);
+ box-shadow:0 0 0 3px rgba(170,150,120,.35),inset 0 0 0 4px rgba(120,100,80,.35)}
+
+/* ===== 1 MISSION CONTROL ===== */
+.mc{position:absolute;inset:0;background:#02060c;color:#bfe7ff;font-family:var(--ui)}
+.mc .hdr{position:absolute;top:62px;left:22px;right:22px;display:flex;justify-content:space-between;font:600 10px var(--mono);letter-spacing:.22em;color:#6fa8cc}
+.mc .hdr b{color:#30d158}.mc .hdr b::before{content:"● ";animation:blk 1.4s infinite}
+@keyframes blk{50%{opacity:.25}}
+.mc .bal{position:absolute;top:84px;left:0;right:0;text-align:center}
+.mc .bal b{display:block;font:700 38px/1 var(--ui);letter-spacing:-.02em;color:#fff;font-variant-numeric:tabular-nums}
+.mc .bal span{font:600 13px var(--mono);color:#30d158}
+.radar{position:absolute;left:50%;top:150px;width:318px;height:318px;margin-left:-159px;border-radius:50%;overflow:hidden;
+ background:radial-gradient(circle,#0a2034 0,#04111d 60%,#020910 100%);box-shadow:0 0 0 1px rgba(110,190,240,.45),0 0 0 7px rgba(110,190,240,.06),0 0 50px rgba(60,160,230,.15)}
+.radar canvas{position:absolute;inset:0;width:100%;height:100%}
+.sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(120,220,255,.38),rgba(120,220,255,.08) 28deg,transparent 60deg);animation:spin 4.5s linear infinite;mix-blend-mode:screen}
 @keyframes spin{to{transform:rotate(360deg)}}
-.radar .sun{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:radial-gradient(circle,#fff6d0,#ffb02e 55%,#ff6a00);box-shadow:0 0 40px #ffa200;animation:beat 2s ease-in-out infinite}
-@keyframes beat{50%{transform:scale(1.08)}}
-.blip{position:absolute;width:9px;height:9px;border-radius:50%;margin:-4.5px;animation:blip 4s linear infinite}
-.blip.b{background:#3ee07a;box-shadow:0 0 12px #3ee07a}.blip.s{background:#ff5a4e;box-shadow:0 0 12px #ff5a4e}
-.blip i{position:absolute;left:12px;top:-5px;font:700 9px/1 ui-monospace,Menlo,monospace;color:#fff;font-style:normal;white-space:nowrap}
-@keyframes blip{0%,100%{opacity:.35}8%{opacity:1;transform:scale(1.6)}20%{transform:scale(1)}}
-.gauges{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
-.ga{text-align:center;font-size:9px;letter-spacing:.14em}
-.ga svg{width:70px;height:70px;transform:rotate(-90deg)}
-.ga circle{fill:none;stroke-width:6}.ga .t{stroke:rgba(127,220,255,.12)}.ga .v{stroke:#7fdcff;stroke-linecap:round;filter:drop-shadow(0 0 4px #7fdcff);stroke-dasharray:0 200;animation:gfill 1.6s .3s forwards}
-@keyframes gfill{to{stroke-dasharray:var(--v) 200}}
-.ga b{display:block;font:800 15px ui-monospace,Menlo,monospace;color:#fff;margin-top:-46px;margin-bottom:30px}
-.log{margin-top:6px;border:1px solid rgba(127,220,255,.25);border-radius:12px;padding:10px 12px;font:11px/1.7 ui-monospace,Menlo,monospace;background:rgba(0,20,35,.6);height:128px;overflow:hidden;position:relative}
-.log p{white-space:nowrap;animation:logup 9s linear infinite}
+.gauges{position:absolute;top:482px;left:16px;right:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ga{position:relative;text-align:center;font:600 8.5px var(--mono);letter-spacing:.14em;color:#6fa8cc}
+.ga svg{width:72px;height:72px;display:block;margin:0 auto 3px;transform:rotate(135deg)}
+.ga circle{fill:none;stroke-width:5;stroke-linecap:round}.ga .t{stroke:rgba(110,190,240,.13);stroke-dasharray:132 176}
+.ga .v{stroke-dasharray:0 176;animation:gfill 1.8s .4s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes gfill{to{stroke-dasharray:var(--v) 176}}
+.ga b{position:absolute;left:0;right:0;top:26px;font:700 15px var(--ui);color:#fff;letter-spacing:0}
+.log{position:absolute;top:586px;left:16px;right:16px;height:150px;border-radius:14px;overflow:hidden;padding:10px 12px;
+ background:linear-gradient(180deg,rgba(8,26,42,.9),rgba(4,14,24,.95));box-shadow:inset 0 0 0 1px rgba(110,190,240,.22);font:10.5px/1.75 var(--mono);color:#8dbcd8}
+.log::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 60%,rgba(4,14,24,.95))}
+.log div{animation:logup 16s linear infinite;white-space:nowrap}
+.log{font-size:9.6px!important}
 @keyframes logup{to{transform:translateY(-50%)}}
-.dock{position:absolute;left:12px;right:12px;bottom:14px;display:flex;justify-content:space-around;padding:10px;border-radius:22px;background:rgba(10,24,40,.85);border:1px solid rgba(127,220,255,.3);box-shadow:0 0 30px rgba(127,220,255,.15)}
-.dock span{display:flex;flex-direction:column;align-items:center;font-size:9px;letter-spacing:.12em;gap:3px}
-.dock span b{font-size:20px}.dock span.on{color:#fff;text-shadow:0 0 10px #7fdcff}
-.mc .bal{text-align:center;font:800 30px ui-monospace,Menlo,monospace;color:#fff;text-shadow:0 0 20px #7fdcff}
-.mc .bal small{display:block;font-size:11px;color:#3ee07a;letter-spacing:.1em}
+.log em{font-style:normal;color:#5b7f98}
+.dock{position:absolute;left:14px;right:14px;bottom:24px;height:70px;display:flex;justify-content:space-around;align-items:center;border-radius:26px;
+ background:rgba(12,28,44,.82);box-shadow:inset 0 0 0 1px rgba(110,190,240,.28),0 10px 30px rgba(0,0,0,.6);backdrop-filter:blur(20px)}
+.dock span{display:flex;flex-direction:column;align-items:center;gap:4px;font:600 8.5px var(--mono);letter-spacing:.12em;color:#6fa8cc}
+.dock svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7}
+.dock .on{color:#fff}.dock .stop{color:#ff453a}
 
-/* ============ 2. HOLO CARDS ============ */
-.hc{height:100%;background:linear-gradient(180deg,#120a2a,#05030c);padding:56px 0 0;overflow:hidden;position:relative}
-.hc .orb{position:absolute;border-radius:50%;filter:blur(40px);opacity:.55;animation:orb 12s ease-in-out infinite alternate}
-@keyframes orb{to{transform:translate(40px,60px) scale(1.2)}}
-.hc header{display:flex;justify-content:space-between;align-items:center;padding:0 22px;position:relative}
-.hc header b{font-size:22px}.hc header span{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#ff5fd2,#7fdcff)}
-.stack{position:relative;height:430px;margin-top:22px;perspective:1100px}
-.hcard{position:absolute;left:28px;right:28px;height:380px;border-radius:30px;padding:24px;
- background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.22);
- backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 30px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.3);overflow:hidden}
-.hcard::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 45%,transparent 60%);background-size:250% 100%;animation:sheen 5s ease-in-out infinite}
-@keyframes sheen{0%,60%{background-position:150% 0}100%{background-position:-60% 0}}
-.hcard.c3{transform:translateY(-34px) scale(.86) rotateX(8deg);opacity:.45}
-.hcard.c2{transform:translateY(-17px) scale(.93) rotateX(4deg);opacity:.7}
-.hcard.c1{animation:float 6s ease-in-out infinite}
-@keyframes float{50%{transform:translateY(-6px) rotateX(2deg) rotateY(-3deg)}}
-.hcard small{font-size:11px;letter-spacing:.18em;text-transform:uppercase;opacity:.7}
-.hcard .big{font:800 46px/1.05 -apple-system,system-ui;letter-spacing:-.03em;margin:8px 0 2px}
-.hcard .chip{display:inline-block;padding:5px 12px;border-radius:999px;background:rgba(62,224,122,.18);color:#5cf39a;font-weight:700;font-size:13px}
-.hcard svg{width:100%;height:120px;margin-top:18px}
-.hcard .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
-.hcard .row3 div{background:rgba(0,0,0,.2);border-radius:14px;padding:9px;text-align:center;font-size:11px;opacity:.9}
-.hcard .row3 b{display:block;font-size:17px}
-.dots{display:flex;justify-content:center;gap:7px;margin-top:4px}.dots i{width:7px;height:7px;border-radius:9px;background:rgba(255,255,255,.3)}.dots i.on{width:22px;background:#fff}
-.hc .pills{display:flex;gap:10px;padding:18px 22px;overflow:hidden}
-.hc .pills div{flex:0 0 auto;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);min-width:120px}
-.hc .pills small{font-size:10px;opacity:.6;letter-spacing:.1em}.hc .pills b{display:block;font-size:16px}
+/* ===== 2 HOLO CARDS ===== */
+.hc{position:absolute;inset:0;color:#fff}
+.hc .greet{position:absolute;top:66px;left:24px;right:24px;display:flex;justify-content:space-between;align-items:center}
+.hc .greet small{display:block;font:500 13px var(--ui);opacity:.65}.hc .greet b{font:700 26px var(--ui);letter-spacing:-.02em}
+.hc .av{width:42px;height:42px;border-radius:50%;background:url(tex/earth_day.jpg) 30% 50%/220% 100%;box-shadow:inset -6px -6px 12px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.35)}
+.stack{position:absolute;top:142px;left:22px;right:22px;height:440px;perspective:1200px}
+.hcard{position:absolute;inset:0;border-radius:34px;padding:24px 22px;overflow:hidden;
+ background:linear-gradient(150deg,rgba(255,255,255,.22),rgba(255,255,255,.06) 55%,rgba(255,255,255,.1));
+ backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,255,.18),0 40px 60px -20px rgba(0,0,0,.6)}
+.hcard.c3{transform:translateY(-30px) scale(.88);opacity:.35}.hcard.c2{transform:translateY(-15px) scale(.94);opacity:.6}
+.hcard.c1{animation:float 7s ease-in-out infinite;transform-style:preserve-3d}
+@keyframes float{50%{transform:translateY(-7px) rotateX(3deg) rotateY(-4deg)}}
+.hcard.c1::after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.28) 50%,transparent 58%);animation:sheen 6s ease-in-out infinite}
+@keyframes sheen{0%,55%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
+.hcard small{font:600 11px var(--ui);letter-spacing:.16em;text-transform:uppercase;opacity:.7}
+.hcard .big{font:700 50px/1.02 var(--ui);letter-spacing:-.035em;margin:10px 0 8px;font-variant-numeric:tabular-nums}
+.chip{display:inline-flex;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(48,209,88,.2);color:#6dffa0;font:600 13px var(--ui)}
+.hcard .chart{position:absolute;left:0;right:0;top:170px;height:150px}
+.hcard .axis{position:absolute;left:22px;right:22px;top:322px;display:flex;justify-content:space-between;font:500 10px var(--ui);opacity:.5}
+.hcard .row3{position:absolute;left:18px;right:18px;bottom:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.hcard .row3 div{background:rgba(0,0,0,.18);border-radius:16px;padding:10px;text-align:center;font:500 11px var(--ui);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.hcard .row3 b{display:block;font:700 18px var(--ui)}
+.dots{position:absolute;top:594px;left:0;right:0;display:flex;justify-content:center;gap:7px}.dots i{width:7px;height:7px;border-radius:9px;background:rgba(255,255,255,.35)}.dots i.on{width:22px;background:#fff}
+.pills{position:absolute;top:622px;left:22px;right:0;display:flex;gap:10px;overflow:hidden}
+.pills div{flex:0 0 auto;width:150px;padding:13px 14px;border-radius:20px;background:rgba(255,255,255,.1);backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.pills small{font:600 10px var(--ui);letter-spacing:.1em;opacity:.6}.pills b{display:block;font:700 17px var(--ui);margin-top:2px}
+.pills .tk{display:flex;align-items:center;gap:8px}
+.logo{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;font:800 11px var(--ui);color:#fff;flex-shrink:0}
 
-/* ============ 3. TERMINAL ============ */
-.tm{height:100%;background:#020403;color:#38ff9c;padding:50px 10px 0;font:11px/1.45 ui-monospace,"SF Mono",Menlo,monospace;position:relative}
-.tm::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
-.tm .bar{display:flex;justify-content:space-between;color:#ffb000;border-bottom:1px solid #0f3a25;padding-bottom:5px}
-.tm .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
-.tm .pane{border:1px solid #0f3a25;padding:6px;border-radius:4px;background:rgba(0,40,20,.25)}
-.tm .pane h4{color:#ffb000;font-size:10px;letter-spacing:.1em;margin-bottom:3px}
-.tm .wide{grid-column:1/3}
-.tm .q{display:grid;grid-template-columns:44px 1fr 52px 48px;gap:4px;align-items:center}
-.tm .sb{height:6px;background:linear-gradient(90deg,#38ff9c var(--w),#0f3a25 0)}
-.tm .sb.n{background:linear-gradient(90deg,#ff4d4d var(--w),#0f3a25 0)}
-.tm .flash{animation:tflash 1.8s steps(1) infinite}
-@keyframes tflash{50%{background:#38ff9c;color:#020403}}
-.tm .big{font-size:24px;color:#fff;text-shadow:0 0 12px #38ff9c}
-.tm .mini{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}.tm .mini i{height:13px}
-.tm .cmd{position:absolute;left:10px;right:10px;bottom:16px;border:1px solid #38ff9c;padding:9px;border-radius:4px;background:#031109;color:#fff}
-.tm .cmd::after{content:"▋";color:#38ff9c;animation:blink 1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
-.tm .dn{color:#ff4d4d}.tm .am{color:#ffb000}
+/* ===== 3 QUANT TERMINAL ===== */
+.tm{position:absolute;inset:0;background:#010302;color:#33ff99;font:10.5px/1.45 var(--mono);padding:56px 9px 0}
+.tm::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px)}
+.tm::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.65));}
+.tm .glow{text-shadow:0 0 6px rgba(51,255,153,.55)}
+.tm .bar{display:flex;justify-content:space-between;color:#ffb000;border-bottom:1px solid #0d3a22;padding-bottom:4px;text-shadow:0 0 6px rgba(255,176,0,.5)}
+.tm .pane{border:1px solid #0d3a22;border-radius:3px;padding:5px 6px;background:rgba(0,30,15,.35);margin-top:5px;position:relative}
+.tm h4{font:600 9px var(--mono);color:#ffb000;letter-spacing:.12em;display:flex;justify-content:space-between}
+.tm .eq{font-size:22px;color:#e9fff3;text-shadow:0 0 10px rgba(51,255,153,.7)}
+.tm .row{display:grid;grid-template-columns:38px 1fr 52px 44px 40px;gap:4px;align-items:center;white-space:nowrap}
+.tm .sb{height:5px;background:linear-gradient(90deg,#33ff99 var(--w),#0d3a22 0)}.tm .sb.n{background:linear-gradient(90deg,#ff4d4d var(--w),#0d3a22 0)}
+.tm .dn{color:#ff4d4d;text-shadow:0 0 6px rgba(255,77,77,.5)}.tm .am{color:#ffb000}.tm .wh{color:#e9fff3}
+.tm .tick{animation:tk 2.2s steps(1) infinite}@keyframes tk{50%{background:#33ff99;color:#010302}}
+.tm .two{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.tm .cmd{position:absolute;left:9px;right:9px;bottom:26px;border:1px solid #33ff99;padding:9px;border-radius:3px;background:#021208;color:#e9fff3;z-index:2;box-shadow:0 0 12px rgba(51,255,153,.25)}
+.tm .cmd::after{content:"▋";color:#33ff99;animation:blk 1s steps(1) infinite}
+.tm .sug{position:absolute;left:9px;right:9px;bottom:66px;z-index:2;font-size:10px;color:#5d9c7a}
 
-/* ============ 4. ORBIT OS ============ */
-.oo{height:100%;background:radial-gradient(circle at 50% 42%,#1b1440,#05030f 65%);position:relative;overflow:hidden}
-.oo .stars{position:absolute;inset:0;background-image:radial-gradient(1px 1px at 20% 30%,#fff,transparent),radial-gradient(1px 1px at 70% 20%,#fff,transparent),radial-gradient(1.5px 1.5px at 40% 70%,#cfe,transparent),radial-gradient(1px 1px at 85% 60%,#fff,transparent),radial-gradient(1px 1px at 10% 80%,#fff,transparent),radial-gradient(1px 1px at 55% 45%,#fff,transparent);opacity:.8}
-.oo .glass{position:absolute;top:56px;left:16px;right:16px;display:flex;gap:8px}
-.oo .glass div{flex:1;padding:10px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(10px)}
-.oo .glass small{font-size:9px;letter-spacing:.14em;opacity:.65}.oo .glass b{display:block;font:800 16px ui-monospace,Menlo,monospace}
-.oo .core{position:absolute;left:50%;top:44%;width:64px;height:64px;margin:-32px;border-radius:50%;background:radial-gradient(circle,#fff8d8,#ffb52e 50%,#ff5a00);box-shadow:0 0 60px #ff9a00,0 0 120px #ff6a0066}
-.oo .ring{position:absolute;left:50%;top:44%;border-radius:50%;border:1px solid rgba(180,160,255,.25);transform:translate(-50%,-50%) rotateX(62deg)}
-.oo .menu{position:absolute;left:50%;top:44%;width:250px;height:250px;margin:-125px;animation:spin 40s linear infinite}
-.oo .menu span{position:absolute;width:52px;height:52px;margin:-26px;border-radius:50%;display:grid;place-items:center;font-size:20px;
- background:rgba(30,22,70,.8);border:1px solid rgba(180,160,255,.5);box-shadow:0 0 18px rgba(150,120,255,.5);animation:spin 40s linear infinite reverse}
-.oo .menu span em{position:absolute;top:56px;font-size:9px;font-style:normal;letter-spacing:.1em;white-space:nowrap;color:#cbbcff}
-.oo .sheet{position:absolute;left:0;right:0;bottom:0;height:240px;border-radius:28px 28px 0 0;background:rgba(14,10,32,.92);border-top:1px solid rgba(180,160,255,.35);padding:10px 18px;box-shadow:0 -20px 60px rgba(120,80,255,.25)}
-.oo .sheet .grab{width:40px;height:5px;border-radius:5px;background:rgba(255,255,255,.3);margin:0 auto 12px}
-.oo .sheet h5{font-size:11px;letter-spacing:.16em;color:#cbbcff;margin-bottom:8px}
-.oo .tr{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06)}
-.oo .comet{position:absolute;width:6px;height:6px;border-radius:50%;background:#3ee07a;box-shadow:0 0 12px #3ee07a,-14px 0 10px rgba(62,224,122,.4),-26px 0 8px rgba(62,224,122,.2);animation:comet 3s ease-in infinite}
-@keyframes comet{from{left:12%;top:24%;opacity:0}20%{opacity:1}to{left:50%;top:44%;opacity:0}}
+/* ===== 4 ORBIT OS ===== */
+.oo{position:absolute;inset:0;background:#000;color:#fff}
+.oo .glass{position:absolute;top:62px;left:14px;right:14px;display:flex;gap:8px;z-index:5}
+.oo .glass div{flex:1;padding:10px 12px;border-radius:18px;background:rgba(255,255,255,.08);backdrop-filter:blur(18px) saturate(150%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.oo .glass small{font:600 9px var(--ui);letter-spacing:.14em;opacity:.6}.oo .glass b{display:block;font:700 17px var(--ui);font-variant-numeric:tabular-nums}
+.oo .orbit{position:absolute;left:50%;border-radius:50%;border:1px solid rgba(255,255,255,.10);transform:translateX(-50%)}
+.oo .sun{position:absolute;left:50%;top:340px;width:96px;height:96px;margin:-48px;border-radius:50%;z-index:2}
+.oo .menu{position:absolute;left:50%;top:340px;width:0;height:0;z-index:3}
+.oo .menu span{position:absolute;width:58px;height:58px;margin:-29px;border-radius:50%;display:grid;place-items:center;font:600 9px var(--ui);letter-spacing:.06em}
+.oo .menu span em{position:absolute;top:62px;font-style:normal;white-space:nowrap;opacity:.8;text-shadow:0 1px 3px #000}
+.oo .sheet{position:absolute;left:0;right:0;bottom:0;height:262px;border-radius:30px 30px 0 0;z-index:6;padding:10px 20px;
+ background:rgba(18,18,24,.78);backdrop-filter:blur(30px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 -20px 50px rgba(0,0,0,.6)}
+.oo .grab{width:38px;height:5px;border-radius:5px;background:rgba(255,255,255,.3);margin:0 auto 14px}
+.oo h5{font:600 11px var(--ui);letter-spacing:.14em;opacity:.55;margin-bottom:6px}
+.oo .tr{display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07);font:500 15px var(--ui)}
+.oo .tr div{flex:1}.oo .tr small{display:block;font-size:12px;opacity:.55}.oo .tr b{font:600 15px var(--ui);font-variant-numeric:tabular-nums}
+.bolt{position:absolute;left:0;top:0;width:340px;height:520px;z-index:4;pointer-events:none}
 
-/* ============ 5. PULSE FEED ============ */
-.pf{height:100%;background:#000;position:relative;overflow:hidden}
-.pf .story{position:absolute;inset:0;padding:60px 22px 0;display:flex;flex-direction:column;background:radial-gradient(circle at 70% 25%,#0f5a3a,#02130c 70%)}
-.pf .prog{display:flex;gap:4px;position:absolute;top:52px;left:14px;right:14px}
-.pf .prog i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}
-.pf .prog i.done{background:#fff}.pf .prog i.now::after{content:"";display:block;height:100%;background:#fff;animation:prog 6s linear infinite}
+/* ===== 5 PULSE FEED ===== */
+.pf{position:absolute;inset:0;color:#fff;background:radial-gradient(130% 70% at 50% 35%,#06301a,#000 72%)}
+.pf .bgchart{position:absolute;left:0;top:190px;width:100%;height:330px}
+.pf .shade{position:absolute;inset:0;background:radial-gradient(120% 60% at 50% 40%,rgba(10,60,30,.55),transparent 70%),linear-gradient(180deg,rgba(0,0,0,.2),transparent 30%,rgba(0,0,0,.55) 62%,#000 78%)}
+.pf .prog{position:absolute;top:58px;left:12px;right:12px;display:flex;gap:4px;z-index:4}
+.pf .prog i{flex:1;height:2.5px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
+.pf .prog i.done{background:#fff}.pf .prog i.now::after{content:"";display:block;height:100%;background:#fff;animation:prog 7s linear infinite}
 @keyframes prog{from{width:0}to{width:100%}}
-.pf .who{display:flex;align-items:center;gap:10px;margin-top:16px;font-weight:700}
-.pf .who i{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle,#fff6d0,#ffae2e);box-shadow:0 0 16px #ffae2e}
-.pf .who small{display:block;font-weight:400;opacity:.6;font-size:12px}
-.pf .emoji{font-size:110px;text-align:center;margin-top:40px;animation:bob 3s ease-in-out infinite;filter:drop-shadow(0 10px 30px rgba(62,224,122,.5))}
-@keyframes bob{50%{transform:translateY(-10px) rotate(-4deg)}}
-.pf .head{font:800 34px/1.1 -apple-system,system-ui;letter-spacing:-.02em;margin-top:18px}
-.pf .head em{font-style:normal;color:#5cf39a}
-.pf .sub{opacity:.75;margin-top:10px;padding-right:64px}
-.pf .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-right:64px}
-.pf .chips span{padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.1);font-size:13px;font-weight:600}
-.pf .acts{position:absolute;right:14px;bottom:110px;display:flex;flex-direction:column;gap:18px;align-items:center;font-size:11px}
-.pf .acts b{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.12);font-size:22px;margin-bottom:3px}
-.pf .cta{position:absolute;left:18px;right:18px;bottom:34px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.pf .cta span{padding:16px;border-radius:18px;text-align:center;font-weight:800;font-size:16px}
-.pf .cta .no{background:rgba(255,255,255,.12)}.pf .cta .yes{background:#3ee07a;color:#02130c;box-shadow:0 0 30px rgba(62,224,122,.6)}
-.pf .peek{position:absolute;left:22px;right:22px;bottom:-30px;height:20px;border-radius:20px 20px 0 0;background:#1a1240}
+.pf .who{position:absolute;top:70px;left:16px;right:16px;display:flex;align-items:center;gap:10px;z-index:4;font:600 14px var(--ui)}
+.pf .who i{width:34px;height:34px;border-radius:50%;box-shadow:0 0 14px rgba(255,170,50,.7)}
+.pf .who small{display:block;font:400 12px var(--ui);opacity:.65}
+.pf .notif{position:absolute;top:118px;left:10px;right:10px;z-index:5;border-radius:22px;padding:11px 13px;display:flex;gap:11px;align-items:center;
+ background:rgba(40,40,46,.72);backdrop-filter:blur(30px) saturate(180%);box-shadow:0 12px 30px rgba(0,0,0,.45);animation:drop 7s ease infinite}
+@keyframes drop{0%{transform:translateY(-130px)}8%,40%{transform:none}48%,100%{transform:translateY(-130px)}}
+.pf .notif .ic{width:36px;height:36px;border-radius:9px;background:linear-gradient(145deg,#1d2a44,#070a12);display:grid;place-items:center;flex-shrink:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.pf .notif b{font:600 14px var(--ui)}.pf .notif small{display:block;font:400 13px var(--ui);opacity:.85}.pf .notif em{font-style:normal;font-size:12px;opacity:.55;margin-left:auto;align-self:flex-start}
+.pf .body{position:absolute;left:20px;right:76px;bottom:132px;z-index:4}
+.pf .tkr{display:flex;align-items:center;gap:10px;font:600 15px var(--ui);margin-bottom:10px}
+.pf .head{font:800 36px/1.05 var(--ui);letter-spacing:-.025em}.pf .head em{font-style:normal;color:#30d158;text-shadow:0 0 30px rgba(48,209,88,.5)}
+.pf .sub{opacity:.8;margin-top:10px;font-size:15px}
+.pf .chips{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}.pf .chips span{padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.14);backdrop-filter:blur(10px);font:600 12.5px var(--ui)}
+.pf .acts{position:absolute;right:12px;bottom:148px;display:flex;flex-direction:column;gap:16px;align-items:center;z-index:4;font:500 11px var(--ui)}
+.pf .acts b{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.14);backdrop-filter:blur(12px);margin-bottom:3px}
+.pf .acts svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:1.8}
+.pf .cta{position:absolute;left:16px;right:16px;bottom:34px;display:grid;grid-template-columns:1fr 1.4fr;gap:10px;z-index:4}
+.pf .cta span{padding:16px;border-radius:18px;text-align:center;font:700 16px var(--ui)}
+.pf .cta .no{background:rgba(255,255,255,.14);backdrop-filter:blur(12px)}.pf .cta .yes{background:#fff;color:#000}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <h1>5 new looks for your bot</h1>
-<p class="lead">Each one is a complete new layout, not just new colors. Tap through them. Everything uses sample numbers. Pick one (or mix parts) and I'll build it for real on both the stock and crypto sides.</p>
+<p class="lead">Each is a complete new layout, shown on a real phone with real planet maps and realistic market data. Tap through them, then pick one (or mix parts) and I'll build it for both stocks and crypto.</p>
 <div class="pick">
   <button class="on" data-c="1">1 · Mission Control</button><button data-c="2">2 · Holo Cards</button>
   <button data-c="3">3 · Quant Terminal</button><button data-c="4">4 · Orbit OS</button><button data-c="5">5 · Pulse Feed</button>
 </div>
 
+<template id="phone">
+  <div class="stage"><div class="device"><i class="btn a"></i><i class="btn v1"></i><i class="btn v2"></i><i class="btn p"></i>
+    <div class="screen"><div class="island"></div>
+      <div class="status"><span class="clock">9:41</span><span><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.4 3.4 0 0 1 4.8 0zM3.4 6.6a6.5 6.5 0 0 1 9.2 0l-1.4 1.5a4.5 4.5 0 0 0-6.4 0zM1 4.2a10 10 0 0 1 14 0l-1.4 1.5a8 8 0 0 0-11.2 0z" fill="currentColor"/></svg><svg viewBox="0 0 27 12"><rect x=".5" y=".5" width="23" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="17" height="8" rx="2" fill="currentColor"/><rect x="24.5" y="4" width="2" height="4" rx="1" fill="currentColor" opacity=".45"/></svg></span></div>
+      <div class="app"></div><div class="grain"></div><div class="glare"></div><div class="homebar"></div>
+    </div></div></div>
+</template>
+
 <!-- 1 -->
-<section class="concept on" id="c1">
-  <div class="phone"><div class="mc">
-    <div class="top"><span>MISSION CONTROL</span><b>● LIVE</b></div>
-    <div class="bal mono" style="margin-top:14px">$102,486<small>▲ +$412.20 TODAY · +0.40%</small></div>
-    <div class="radar"><div class="sun"></div>
-      <span class="blip b" style="left:72%;top:28%;animation-delay:.4s"><i>NVDA</i></span>
-      <span class="blip s" style="left:22%;top:62%;animation-delay:1.6s"><i>TSLA</i></span>
-      <span class="blip b" style="left:64%;top:78%;animation-delay:2.6s"><i>AAPL</i></span>
-      <span class="blip b" style="left:30%;top:22%;animation-delay:3.3s"><i>META</i></span></div>
-    <div class="gauges">
-      <div class="ga"><svg viewBox="0 0 70 70"><circle class="t" cx="35" cy="35" r="28"/><circle class="v" cx="35" cy="35" r="28" style="--v:112"/></svg><b>64%</b>WIN RATE</div>
-      <div class="ga"><svg viewBox="0 0 70 70"><circle class="t" cx="35" cy="35" r="28"/><circle class="v" cx="35" cy="35" r="28" style="--v:70;stroke:#ffcf5a;filter:drop-shadow(0 0 4px #ffcf5a)"/></svg><b>40%</b>CASH USED</div>
-      <div class="ga"><svg viewBox="0 0 70 70"><circle class="t" cx="35" cy="35" r="28"/><circle class="v" cx="35" cy="35" r="28" style="--v:35;stroke:#3ee07a;filter:drop-shadow(0 0 4px #3ee07a)"/></svg><b>LOW</b>RISK</div>
-      <div class="ga"><svg viewBox="0 0 70 70"><circle class="t" cx="35" cy="35" r="28"/><circle class="v" cx="35" cy="35" r="28" style="--v:150;stroke:#ff5fd2;filter:drop-shadow(0 0 4px #ff5fd2)"/></svg><b>8/8</b>BOTS</div>
-    </div>
-    <div class="log"><p>09:31:04 ▸ SCAN 512 stocks · 8 bots online<br>09:31:09 ▸ <span class="up">BUY NVDA 3 @ 131.20</span> pullback · odds 64%<br>09:44:51 ▸ AI veto: skip SNAP (earnings)<br>10:02:13 ▸ <span class="down">SELL TSLA</span> stop −1.8%<br>10:15:40 ▸ <span class="up">SELL AMD +$84.10</span> target hit<br>10:21:02 ▸ trail raised: NVDA stop 128.90<br>09:31:04 ▸ SCAN 512 stocks · 8 bots online<br>09:31:09 ▸ <span class="up">BUY NVDA 3 @ 131.20</span> pullback · odds 64%<br>09:44:51 ▸ AI veto: skip SNAP (earnings)<br>10:02:13 ▸ <span class="down">SELL TSLA</span> stop −1.8%<br>10:15:40 ▸ <span class="up">SELL AMD +$84.10</span> target hit<br>10:21:02 ▸ trail raised: NVDA stop 128.90</p></div>
-    <div class="dock"><span class="on"><b>◎</b>RADAR</span><span><b>▤</b>TRADES</span><span><b>▦</b>CALENDAR</span><span><b>⚙</b>RISK</span><span><b>⛔</b>STOP</span></div>
-  </div></div>
+<section class="concept on" id="c1"><div class="ph" data-app="mc"></div>
   <div class="notes"><h2>1 · Mission Control</h2><p class="tag">A spaceship cockpit. Everything important on one screen, no scrolling.</p>
     <h3>Big ideas</h3><ul>
-      <li><b>Radar</b> replaces the galaxy on the home screen: a sweep circles and every stock the bots are watching blips as it passes. Buys blink green, sells red.</li>
-      <li><b>Four gauges</b>: win rate, cash in use, risk level, bots online. They fill up when you open the app.</li>
-      <li><b>Live mission log</b>: every scan, buy, AI veto and stop scrolls past like a flight recorder.</li>
-      <li><b>Dock</b> at the bottom with a big red STOP that pauses everything in one tap.</li>
-      <li>The full 3D galaxy is still one tap away (tap the radar).</li></ul>
-    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Serious, high-tech, "I'm in command"</span><b>Phone</b><span>Excellent: fits one screen</span><b>Computer</b><span>Radar center, log and gauges as side panels</span></div></div>
-</section>
-
+      <li><b>Radar</b> on the home screen: a sweep circles, and every stock the bots watch is a blip at its real strength. Buys glow green, sells red, and the sun sits in the middle.</li>
+      <li><b>Four gauges</b>: win rate, cash in use, risk level and bots online. They fill up when you open the app.</li>
+      <li><b>Mission log</b>: every scan, buy, AI veto and stop, with exact times and order numbers.</li>
+      <li><b>Dock</b> with a red STOP that pauses everything in one tap.</li>
+      <li>The full 3D galaxy is one tap away (tap the radar).</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Serious, high-tech, "I'm in command"</span><b>Phone</b><span>Excellent: fits one screen</span><b>Computer</b><span>Radar in the middle; log and gauges as side panels</span></div>
+    <span class="sample">Sample data for the preview.</span></div></section>
 <!-- 2 -->
-<section class="concept" id="c2">
-  <div class="phone"><div class="hc">
-    <div class="orb" style="width:260px;height:260px;background:#ff5fd2;left:-80px;top:120px"></div>
-    <div class="orb" style="width:240px;height:240px;background:#4f7bff;right:-90px;top:380px;animation-delay:-5s"></div>
-    <header><b>Good morning ✦</b><span></span></header>
-    <div class="stack">
-      <div class="hcard c3"></div><div class="hcard c2"></div>
-      <div class="hcard c1"><small>Account</small><div class="big">$102,486</div><span class="chip">▲ $412 today</span>
-        <svg viewBox="0 0 300 120" preserveAspectRatio="none"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-          <path d="M0 90 C30 80 50 95 80 70 S130 60 160 66 S210 30 240 40 S280 15 300 10 L300 120 L0 120Z" fill="url(#hg)"/>
-          <path d="M0 90 C30 80 50 95 80 70 S130 60 160 66 S210 30 240 40 S280 15 300 10" fill="none" stroke="#fff" stroke-width="3"/></svg>
-        <div class="row3"><div><b>12</b>positions</div><div><b>64%</b>wins</div><div><b>3</b>trades today</div></div></div>
-    </div>
-    <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div>
-    <div class="pills"><div><small>BEST TODAY</small><b class="up">NVDA +3.1%</b></div><div><small>WORST</small><b class="down">TSLA −1.8%</b></div><div><small>NEXT CHECK</small><b>2 min</b></div></div>
-  </div></div>
-  <div class="notes"><h2>2 · Holo Cards</h2><p class="tag">Soft, glassy and calm, like a luxury banking app from the future.</p>
+<section class="concept" id="c2"><div class="ph" data-app="hc"></div>
+  <div class="notes"><h2>2 · Holo Cards</h2><p class="tag">Frosted glass over a deep-space photo. Calm, premium, like a luxury banking app.</p>
     <h3>Big ideas</h3><ul>
-      <li><b>Swipe a stack of glass cards</b>: Account → Today → Positions → Calendar → Galaxy. One idea per card, huge numbers.</li>
-      <li>Cards <b>float and tilt</b> with your phone's motion and a light sheen slides across them.</li>
-      <li>Glowing colored orbs drift in the background; colors shift with how your day is going (pink-blue when up, amber when down).</li>
-      <li><b>Pills</b> under the cards: best and worst stock today, and when the bots check next.</li>
-      <li>A morning greeting with a one-line summary of your night.</li></ul>
-    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Premium, simple, beautiful</span><b>Phone</b><span>Excellent: made for swiping</span><b>Computer</b><span>Cards fan out side by side</span></div></div>
-</section>
-
+      <li><b>Swipe a stack of glass cards</b>: Account → Today → Positions → Calendar → Galaxy. One idea per card, with huge numbers.</li>
+      <li>A real trading-day chart (9:30 to 4:00) with yesterday's close as a dotted line.</li>
+      <li>Cards <b>float and tilt</b> with your phone, and light slides across the glass.</li>
+      <li>The space photo behind shifts color with your day: cool blue when up, warm amber when down.</li>
+      <li>Pills: best and worst stock today, and when the bots check next.</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Premium, simple, beautiful</span><b>Phone</b><span>Excellent: made for swiping</span><b>Computer</b><span>Cards fan out side by side</span></div>
+    <span class="sample">Sample data for the preview.</span></div></section>
 <!-- 3 -->
-<section class="concept" id="c3">
-  <div class="phone"><div class="tm">
-    <div class="bar"><span>QUANT/TERM v2</span><span>NYSE ● OPEN 4h12m</span></div>
-    <div class="grid">
-      <div class="pane wide"><h4>EQUITY</h4><span class="big">$102,486.12</span> <span>+412.20 (+0.40%)</span></div>
-      <div class="pane wide"><h4>WATCH · MOMENTUM RANK</h4>
-        <div class="q"><b>NVDA</b><div class="sb" style="--w:92%"></div><span>131.20</span><span class="flash">+3.1%</span></div>
-        <div class="q"><b>AVGO</b><div class="sb" style="--w:86%"></div><span>182.44</span><span>+1.9%</span></div>
-        <div class="q"><b>META</b><div class="sb" style="--w:80%"></div><span>612.10</span><span>+1.2%</span></div>
-        <div class="q"><b>AAPL</b><div class="sb" style="--w:61%"></div><span>228.02</span><span>+0.4%</span></div>
-        <div class="q"><b>TSLA</b><div class="sb n" style="--w:40%"></div><span class="dn">242.18</span><span class="dn">-1.8%</span></div>
-        <div class="q"><b>INTC</b><div class="sb n" style="--w:22%"></div><span class="dn">20.31</span><span class="dn">-2.4%</span></div></div>
-      <div class="pane"><h4>FILLS</h4>10:15 <span>S AMD +84.10</span><br>10:02 <span class="dn">S TSLA -41.20</span><br>09:31 B NVDA 3@131<br>09:30 B META 1@604</div>
-      <div class="pane"><h4>RISK</h4>CAP &nbsp;$5,000<br>USED $2,014 <span class="am">40%</span><br>DAY LOSS LIM -3%<br>BOTS 8/8 <span>OK</span></div>
-      <div class="pane"><h4>DEC P&amp;L</h4><div class="mini">
-        <i style="background:#0f3a25"></i><i style="background:#38ff9c"></i><i style="background:#1a8f55"></i><i style="background:#ff4d4d"></i><i style="background:#38ff9c"></i><i style="background:#0f3a25"></i><i style="background:#0f3a25"></i>
-        <i style="background:#1a8f55"></i><i style="background:#ff4d4d"></i><i style="background:#38ff9c"></i><i style="background:#38ff9c"></i><i style="background:#1a8f55"></i><i style="background:#0f3a25"></i><i style="background:#0f3a25"></i>
-        <i style="background:#38ff9c;outline:1px solid #fff"></i></div></div>
-      <div class="pane"><h4>AI DESK</h4>CLAUDE: BUY 7/10<br>GROK: SKIP 4/10<br><span class="am">VETO MODE ON</span></div>
-    </div>
-    <div class="cmd">&gt; buy nvda 2 </div>
-  </div></div>
-  <div class="notes"><h2>3 · Quant Terminal</h2><p class="tag">A pro trading terminal: dense, fast, every number visible, green on black.</p>
+<section class="concept" id="c3"><div class="ph" data-app="tm"></div>
+  <div class="notes"><h2>3 · Quant Terminal</h2><p class="tag">A pro trading terminal on an old-school glowing screen. Dense, fast, every number visible.</p>
     <h3>Big ideas</h3><ul>
-      <li><b>Everything on one dense screen</b>: equity, watchlist ranked by momentum (with strength bars), fills, risk, mini P&amp;L calendar and the AI desk.</li>
-      <li><b>Command bar</b>: type "pause", "sell tsla", "calendar", "why nvda" and it does it (every trade still asks for your yes).</li>
-      <li>Prices <b>flash</b> when they tick; a retro scanline screen and blinking cursor.</li>
-      <li>Keyboard shortcuts on a computer (P = pause, C = calendar, / = search).</li></ul>
-    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Hacker / Wall Street pro</span><b>Phone</b><span>Good: small text, lots of info</span><b>Computer</b><span>Excellent: a full multi-panel terminal</span></div></div>
-</section>
-
+      <li>A <b>5-minute candle chart</b> with volume for the stock you're looking at.</li>
+      <li>A watchlist ranked by momentum, with strength bars and live ticking prices.</li>
+      <li>Fills with order numbers, the risk panel, the AI desk's votes and a mini P&amp;L calendar.</li>
+      <li><b>Command bar</b>: type "pause", "sell tsla", "cal", "why nvda" and it does it. Every trade still asks for your yes.</li>
+      <li>Keyboard shortcuts on a computer (P pause, C calendar, / search).</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Wall Street pro / hacker</span><b>Phone</b><span>Good: small text, lots of info</span><b>Computer</b><span>Excellent: a full multi-panel terminal</span></div>
+    <span class="sample">Sample data for the preview.</span></div></section>
 <!-- 4 -->
-<section class="concept" id="c4">
-  <div class="phone"><div class="oo"><div class="stars"></div>
-    <div class="glass"><div><small>ACCOUNT</small><b>$102,486</b></div><div><small>TODAY</small><b class="up">+$412</b></div><div><small>BOTS</small><b>8/8</b></div></div>
-    <div class="ring" style="width:150px;height:150px"></div><div class="ring" style="width:250px;height:250px"></div><div class="ring" style="width:340px;height:340px"></div>
-    <div class="core"></div><span class="comet"></span>
-    <div class="menu">
-      <span style="left:50%;top:0">▤<em>TRADES</em></span><span style="left:100%;top:50%">▦<em>CALENDAR</em></span>
-      <span style="left:50%;top:100%">⚙<em>RISK</em></span><span style="left:0;top:50%">₿<em>CRYPTO</em></span></div>
-    <div class="sheet"><div class="grab"></div><h5>LATEST · SWIPE UP FOR MORE</h5>
-      <div class="tr"><span>🟢 Bought <b>NVDA</b></span><span class="mono">3 @ $131.20</span></div>
-      <div class="tr"><span>💰 Sold <b>AMD</b></span><span class="mono up">+$84.10</span></div>
-      <div class="tr"><span>🔻 Sold <b>TSLA</b></span><span class="mono down">−$41.20</span></div></div>
-  </div></div>
-  <div class="notes"><h2>4 · Orbit OS</h2><p class="tag">The galaxy becomes the whole app, like an operating system from space.</p>
+<section class="concept" id="c4"><div class="ph" data-app="oo"></div>
+  <div class="notes"><h2>4 · Orbit OS</h2><p class="tag">The galaxy becomes the whole app: real planet maps, a living sun, the Milky Way behind.</p>
     <h3>Big ideas</h3><ul>
-      <li><b>Full-screen galaxy</b> is home. No page to scroll: the numbers float on glass pills at the top.</li>
-      <li><b>An orbiting ring menu</b> circles the sun: Trades, Calendar, Risk and Crypto are moons you tap to open.</li>
-      <li><b>One bottom sheet</b> for everything: pull it up for lists, swipe down to return to space.</li>
-      <li>Switching to crypto <b>warps</b> to the other galaxy.</li>
-      <li>Each trade fires its bolt into the sun right in front of you (the animation you liked, center stage).</li></ul>
-    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Immersive, playful, the most "wow"</span><b>Phone</b><span>Excellent: like an app, not a website</span><b>Computer</b><span>Galaxy fills the screen, sheet docks on the right</span></div></div>
-</section>
-
+      <li><b>Full-screen galaxy</b> is home; numbers float on glass at the top.</li>
+      <li><b>Real planets as the menu</b>: Earth for Trades, Jupiter for the Calendar, Mars for Risk, Saturn for Crypto. Tap one to fly to it.</li>
+      <li><b>One pull-up glass sheet</b> for every list; swipe down to go back to space.</li>
+      <li>Every trade fires a plasma bolt into the sun, center stage.</li>
+      <li>Switching to crypto warps to the other galaxy.</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Immersive, the most "wow"</span><b>Phone</b><span>Excellent: feels like an app, not a website</span><b>Computer</b><span>Galaxy fills the screen; the sheet docks on the right</span></div>
+    <span class="sample">Sample data for the preview.</span></div></section>
 <!-- 5 -->
-<section class="concept" id="c5">
-  <div class="phone"><div class="pf"><div class="story">
-    <div class="prog"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i></div>
-    <div class="who"><i></i><div>The Sun (trading bot)<small>10:15 AM · 3 of 5 today</small></div></div>
-    <div class="emoji">💰</div>
-    <div class="head">Sold AMD for <em>+$84.10</em></div>
-    <div class="sub">It hit the target 2 days after the bot bought it on a pullback. That's your 3rd winning sale this week.</div>
-    <div class="chips"><span>+6.2%</span><span>held 2 days</span><span>odds were 64%</span></div>
-    <div class="acts"><span><b>📈</b>chart</span><span><b>🤖</b>why</span><span><b>📅</b>day</span></div>
-    <div class="cta"><span class="no">Skip</span><span class="yes">Next story ›</span></div>
-  </div><div class="peek"></div></div></div>
+<section class="concept" id="c5"><div class="ph" data-app="pf"></div>
   <div class="notes"><h2>5 · Pulse Feed</h2><p class="tag">Your day told as stories, like Instagram: one thing at a time, full screen.</p>
     <h3>Big ideas</h3><ul>
-      <li><b>Stories</b>: "Bought NVDA", "Sold AMD +$84", "AI said skip SNAP", "You're up $412 today". Tap to go to the next one.</li>
-      <li>Each story explains <b>why</b> in plain words, with buttons for the chart, the bot's reasoning and the day in the calendar.</li>
-      <li><b>Approve trades by swiping</b>: when "approve every buy" is on, a buy appears as a story with Skip / Approve.</li>
-      <li>A morning recap story and an end-of-day story with your score.</li>
-      <li>The galaxy and full lists are still there, one swipe down.</li></ul>
-    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Friendly, easy, fun to check</span><b>Phone</b><span>Excellent: one thumb</span><b>Computer</b><span>Story column next to the galaxy</span></div></div>
-</section>
+      <li><b>Stories</b>: "Bought NVDA", "Sold AMD +$84", "AI said skip SNAP", "You're up $412 today". Tap for the next one.</li>
+      <li>Each story shows the <b>real chart</b> of the trade, with where it bought and sold.</li>
+      <li>Matching <b>iPhone notifications</b>, so a story is waiting when you open the app.</li>
+      <li><b>Approve trades by swiping</b> when "approve every buy" is on.</li>
+      <li>A morning recap story and an end-of-day story with your score.</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Friendly, easy, fun to check</span><b>Phone</b><span>Excellent: one thumb</span><b>Computer</b><span>A story column next to the galaxy</span></div>
+    <span class="sample">Sample data for the preview.</span></div></section>
 
 <script>
-document.querySelector(".pick").addEventListener("click", e => {
-  const b = e.target.closest("[data-c]"); if (!b) return;
-  document.querySelectorAll(".pick button").forEach(x => x.classList.toggle("on", x === b));
-  document.querySelectorAll(".concept").forEach(c => c.classList.toggle("on", c.id === "c" + b.dataset.c));
-});
+// ---------- realistic sample data ----------
+const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
+const gauss = r => { let u = 0; for (let i = 0; i < 6; i++) u += r(); return (u - 3) / 1.22; };
+function intraday(seed, open, drift, vol, n = 390) {   // a trading day: busier at the open and close
+  const r = rng(seed), out = [open]; let p = open;
+  for (let i = 1; i < n; i++) { const u = i / n, v = vol * (1.6 - 1.3 * Math.sin(Math.PI * u)); p *= 1 + drift / n + v * gauss(r) / Math.sqrt(n); out.push(p); }
+  return out;
+}
+function candles(seed, start, n, vol) {
+  const r = rng(seed), out = []; let p = start;
+  for (let i = 0; i < n; i++) { const o = p, c = o * (1 + vol * gauss(r) + .0006); const h = Math.max(o, c) * (1 + Math.abs(gauss(r)) * vol * .6), l = Math.min(o, c) * (1 - Math.abs(gauss(r)) * vol * .6);
+    out.push({o, c, h, l, v: (.4 + r()) * (1.8 - Math.sin(Math.PI * i / n))}); p = c; }
+  return out;
+}
+const fm = (v, d = 2) => v.toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+const LOGO = {NVDA: "#76b900", AAPL: "#3a3a3c", MSFT: "#0078d4", META: "#0866ff", AMD: "#ed1c24", TSLA: "#cc0000", AVGO: "#cc092f", AMZN: "#ff9900", JPM: "#5a4a3a", INTC: "#0071c5", SNAP: "#e8d800"};
+const logo = (t, size = 28) => `<i class="logo" style="background:${LOGO[t] || "#333"};width:${size}px;height:${size}px;border-radius:${size * .28}px;font-size:${size * .36}px">${t[0]}</i>`;
+
+// ---------- drawing helpers ----------
+function hidpi(cv) { const r = cv.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1) * 1.5; cv.width = r.width * d; cv.height = r.height * d; const x = cv.getContext("2d"); x.scale(d, d); return [x, r.width, r.height]; }
+function starfield(cv, seed, opts = {}) {
+  const [x, W, H] = hidpi(cv), r = rng(seed);
+  x.fillStyle = opts.bg || "#000"; x.fillRect(0, 0, W, H);
+  if (opts.milky) {   // the Milky Way: a dusty diagonal band
+    x.save(); x.translate(W / 2, H / 2); x.rotate(-.55);
+    for (let i = 0; i < 900; i++) { const px = (r() - .5) * W * 2.2, py = gauss(r) * 48, a = r() * .05, s = 8 + r() * 40;
+      const g = x.createRadialGradient(px, py, 0, px, py, s); const c = r() < .5 ? "190,170,255" : r() < .5 ? "255,200,150" : "150,190,255";
+      g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(px - s, py - s, s * 2, s * 2); }
+    for (let i = 0; i < 160; i++) { const px = (r() - .5) * W * 2.2, py = gauss(r) * 20, s = 6 + r() * 26; x.fillStyle = `rgba(0,0,0,${.15 + r() * .3})`; x.beginPath(); x.ellipse(px, py, s * 1.8, s * .5, r(), 0, 7); x.fill(); }
+    x.restore();
+  }
+  for (const [cx, cy, rad, col, a] of opts.nebula || []) { const g = x.createRadialGradient(cx * W, cy * H, 0, cx * W, cy * H, rad * W); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+  const n = opts.stars || 700;
+  for (let i = 0; i < n; i++) { const px = r() * W, py = r() * H, m = r() ** 6, s = .25 + m * 1.5, t = r();
+    const col = t < .15 ? "170,200,255" : t < .25 ? "255,220,180" : "255,255,255";
+    x.fillStyle = `rgba(${col},${.35 + m * .65})`; x.beginPath(); x.arc(px, py, s, 0, 7); x.fill();
+    if (m > .5) { const g = x.createRadialGradient(px, py, 0, px, py, s * 6); g.addColorStop(0, `rgba(${col},.35)`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(px - s * 6, py - s * 6, s * 12, s * 12); }
+  }
+  return x;
+}
+function sun(cv, seed, hue = "orange") {   // limb-darkened photosphere with granulation and a corona
+  const [x, W, H] = hidpi(cv), r = rng(seed), cx = W / 2, cy = H / 2, R = Math.min(W, H) * .25;
+  const cor = x.createRadialGradient(cx, cy, R * .8, cx, cy, R * 1.9); cor.addColorStop(0, "rgba(255,170,60,.55)"); cor.addColorStop(.4, "rgba(255,120,30,.16)"); cor.addColorStop(1, "rgba(255,90,0,0)");
+  x.fillStyle = cor; x.beginPath(); x.arc(cx, cy, R * 1.9, 0, 7); x.fill();
+  for (let i = 0; i < 10; i++) { const a = r() * 6.28, l = R * (1.08 + r() * .25); x.strokeStyle = `rgba(255,190,110,${.03 + r() * .04})`; x.lineWidth = .8 + r();
+    x.beginPath(); x.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); x.quadraticCurveTo(cx + Math.cos(a + .2) * l * 1.1, cy + Math.sin(a + .2) * l * 1.1, cx + Math.cos(a + .35) * R, cy + Math.sin(a + .35) * R); x.stroke(); }
+  x.save(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.clip();
+  const body = x.createRadialGradient(cx, cy, 0, cx, cy, R); body.addColorStop(0, "#fff7dc"); body.addColorStop(.55, "#ffcf5a"); body.addColorStop(.85, "#ff9a1f"); body.addColorStop(1, "#d65a00");
+  x.fillStyle = body; x.fillRect(cx - R, cy - R, R * 2, R * 2);
+  for (let i = 0; i < 5200; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * R, s = .3 + r() * .8; x.fillStyle = r() < .5 ? `rgba(255,255,225,${.04 + r() * .06})` : `rgba(170,70,0,${.03 + r() * .05})`;
+    x.beginPath(); x.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, s, 0, 7); x.fill(); }
+  for (let i = 0; i < 2; i++) { const a = r() * 6.28, d = r() * R * .6, s = R * (.025 + r() * .02), px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d;
+    const g = x.createRadialGradient(px, py, 0, px, py, s * 2.2); g.addColorStop(0, "rgba(90,30,0,.75)"); g.addColorStop(.45, "rgba(150,60,0,.35)"); g.addColorStop(1, "rgba(150,60,0,0)");
+    x.fillStyle = g; x.beginPath(); x.arc(px, py, s * 2.2, 0, 7); x.fill(); }
+  const limb = x.createRadialGradient(cx, cy, R * .55, cx, cy, R); limb.addColorStop(0, "rgba(120,40,0,0)"); limb.addColorStop(1, "rgba(120,40,0,.45)"); x.fillStyle = limb; x.fillRect(cx - R, cy - R, R * 2, R * 2);
+  x.restore();
+}
+function lineChart(cv, data, o = {}) {
+  const [x, W, H] = hidpi(cv), pad = o.pad || 0, lo = Math.min(...data, o.ref ?? Infinity), hi = Math.max(...data, o.ref ?? -Infinity), rg = hi - lo || 1;
+  const X = i => pad + i / (o.n || data.length - 1) * (W - pad * 2), Y = v => H - 8 - (v - lo) / rg * (H - 16);
+  if (o.ref != null) { x.setLineDash([2, 4]); x.strokeStyle = "rgba(255,255,255,.35)"; x.lineWidth = 1; x.beginPath(); x.moveTo(0, Y(o.ref)); x.lineTo(W, Y(o.ref)); x.stroke(); x.setLineDash([]); }
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, o.fill || "rgba(255,255,255,.35)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  x.beginPath(); data.forEach((v, i) => i ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v))); x.lineTo(X(data.length - 1), H); x.lineTo(X(0), H); x.fillStyle = g; x.fill();
+  x.beginPath(); data.forEach((v, i) => i ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v))); x.strokeStyle = o.color || "#fff"; x.lineWidth = o.w || 2.2; x.lineJoin = "round";
+  x.shadowColor = o.color || "#fff"; x.shadowBlur = o.glow || 0; x.stroke(); x.shadowBlur = 0;
+  const lx = X(data.length - 1), ly = Y(data[data.length - 1]); x.fillStyle = o.color || "#fff"; x.beginPath(); x.arc(lx, ly, 3.5, 0, 7); x.fill();
+  for (const m of o.marks || []) { const mx = X(m.i), my = Y(data[m.i]); x.fillStyle = m.c; x.beginPath(); x.arc(mx, my, 6, 0, 7); x.fill(); x.strokeStyle = "#000"; x.lineWidth = 2; x.stroke();
+    x.font = "700 11px -apple-system,system-ui"; x.fillStyle = "#fff"; x.textAlign = "center"; x.fillText(m.t, mx, my - 12); }
+  return {X, Y};
+}
+function candleChart(cv, cs) {
+  const [x, W, H] = hidpi(cv), top = H * .72, lo = Math.min(...cs.map(c => c.l)), hi = Math.max(...cs.map(c => c.h)), vmax = Math.max(...cs.map(c => c.v));
+  const Y = v => 4 + (hi - v) / (hi - lo) * (top - 8), w = W / cs.length;
+  x.strokeStyle = "rgba(13,58,34,.9)"; x.lineWidth = 1; for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(0, top * i / 4); x.lineTo(W, top * i / 4); x.stroke(); }
+  cs.forEach((c, i) => { const up = c.c >= c.o, col = up ? "#33ff99" : "#ff4d4d", cx = i * w + w / 2;
+    x.strokeStyle = col; x.beginPath(); x.moveTo(cx, Y(c.h)); x.lineTo(cx, Y(c.l)); x.stroke();
+    x.fillStyle = up ? "rgba(51,255,153,.85)" : col; x.fillRect(i * w + 1, Y(Math.max(c.o, c.c)), w - 2, Math.max(1, Math.abs(Y(c.o) - Y(c.c))));
+    x.fillStyle = up ? "rgba(51,255,153,.35)" : "rgba(255,77,77,.35)"; const vh = c.v / vmax * (H - top - 4); x.fillRect(i * w + 1, H - vh, w - 2, vh); });
+  const last = cs[cs.length - 1].c; x.setLineDash([3, 3]); x.strokeStyle = "#ffb000"; x.beginPath(); x.moveTo(0, Y(last)); x.lineTo(W, Y(last)); x.stroke(); x.setLineDash([]);
+  x.fillStyle = "#ffb000"; x.fillRect(W - 44, Y(last) - 7, 44, 14); x.fillStyle = "#010302"; x.font = "700 9px ui-monospace,Menlo,monospace"; x.textAlign = "center"; x.fillText(fm(last), W - 22, Y(last) + 3);
+}
+
+// ---------- the five screens ----------
+const APPS = {
+mc(app) {
+  app.innerHTML = `<div class="mc"><canvas class="fill" data-k="bg"></canvas>
+    <div class="hdr"><span>MISSION CONTROL</span><b>LIVE · NYSE</b></div>
+    <div class="bal"><b>$102,486.31</b><span>▲ +$412.20 (+0.40%) TODAY</span></div>
+    <div class="radar"><canvas data-k="radar"></canvas><div class="sweep"></div></div>
+    <div class="gauges">${[["64%", "WIN RATE", 84, "#64d2ff"], ["40%", "CASH USED", 53, "#ffd60a"], ["LOW", "RISK", 30, "#30d158"], ["8/8", "BOTS", 132, "#bf5af2"]].map(([v, l, d, c]) =>
+      `<div class="ga"><svg viewBox="0 0 72 72"><circle class="t" cx="36" cy="36" r="28"/><circle class="v" cx="36" cy="36" r="28" style="--v:${d};stroke:${c};filter:drop-shadow(0 0 3px ${c})"/></svg><b>${v}</b>${l}</div>`).join("")}</div>
+    <div class="log"><div>${(() => { const L = [["09:30:02", "SCAN 512 symbols · 8/8 bots · 1.9s"], ["09:31:14", "<span class='up'>BUY NVDA 12 @ 178.42</span> odds 64% · #7f3a91"], ["09:44:51", "AI Claude 7 · Grok 4 → <span style='color:#ffd60a'>VETO SNAP</span>"], ["10:02:13", "<span class='down'>SELL TSLA 4 @ 398.12</span> stop −1.8% #8c11e0"], ["10:15:40", "<span class='up'>SELL AMD 14 @ 162.70 +$84.10</span> target"], ["10:21:02", "TRAIL NVDA stop 174.90 → 176.35"], ["10:30:00", "P&amp;L hourly +$212.80 · 12 positions"]];
+      return [...L, ...L].map(([t, m]) => `<em>${t}</em> ${m}`).join("<br>"); })()}</div></div>
+    <div class="dock">${[["on", "RADAR", "<circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='4'/><path d='M12 12l6-6'/>"], ["", "TRADES", "<path d='M4 7h16M4 12h16M4 17h10'/>"], ["", "CALENDAR", "<rect x='3' y='5' width='18' height='16' rx='3'/><path d='M3 10h18M8 3v4M16 3v4'/>"], ["", "RISK", "<path d='M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z'/>"], ["stop", "STOP", "<circle cx='12' cy='12' r='9'/><rect x='9' y='9' width='6' height='6' rx='1' fill='currentColor'/>"]].map(([c, l, p]) => `<span class="${c}"><svg viewBox="0 0 24 24">${p}</svg>${l}</span>`).join("")}</div></div>`;
+  starfield(app.querySelector('[data-k=bg]'), 11, {bg: "#02060c", stars: 380, nebula: [[.5, .3, .6, "40,120,200", .18]]});
+  const cv = app.querySelector('[data-k=radar]'), [x, W] = hidpi(cv), c = W / 2, r = rng(5);
+  x.strokeStyle = "rgba(110,190,240,.16)"; x.lineWidth = 1; for (let k = 1; k <= 4; k++) { x.beginPath(); x.arc(c, c, c * k / 4.3, 0, 7); x.stroke(); }
+  for (let a = 0; a < 12; a++) { x.beginPath(); x.moveTo(c, c); x.lineTo(c + Math.cos(a * Math.PI / 6) * c, c + Math.sin(a * Math.PI / 6) * c); x.stroke(); }
+  x.font = "600 7px ui-monospace,Menlo,monospace"; x.fillStyle = "rgba(110,190,240,.5)"; for (let k = 1; k <= 3; k++) x.fillText(`${k * 25}`, c + 3, c - c * k / 4.3 + 9);
+  for (let i = 0; i < 120; i++) { const a = r() * 6.28, d = (.2 + r() * .75) * c; x.fillStyle = `rgba(140,200,240,${.2 + r() * .3})`; x.beginPath(); x.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, .9 + r(), 0, 7); x.fill(); }
+  for (const [t, a, d, col] of [["NVDA", -.9, .78, "48,209,88"], ["META", -2.3, .62, "48,209,88"], ["TSLA", 2.6, .55, "255,69,58"], ["AAPL", .9, .7, "48,209,88"], ["AVGO", -.2, .45, "48,209,88"], ["INTC", 1.9, .82, "255,69,58"]]) {
+    const px = c + Math.cos(a) * d * c, py = c + Math.sin(a) * d * c, g = x.createRadialGradient(px, py, 0, px, py, 14);
+    g.addColorStop(0, `rgba(${col},.9)`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(px - 14, py - 14, 28, 28);
+    x.fillStyle = `rgb(${col})`; x.beginPath(); x.arc(px, py, 3.2, 0, 7); x.fill(); x.fillStyle = "#fff"; x.font = "700 8.5px ui-monospace,Menlo,monospace"; x.fillText(t, px + 7, py - 5); }
+  const sc = document.createElement("canvas"); sc.style.cssText = "position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px"; app.querySelector(".radar").appendChild(sc); sun(sc, 3);
+},
+hc(app) {
+  const d = intraday(42, 102074, .006, .010, 300);
+  app.innerHTML = `<div class="hc"><canvas class="fill" data-k="bg"></canvas>
+    <div class="greet"><div><small>Sunday, December 14</small><b>Good morning</b></div><i class="av"></i></div>
+    <div class="stack"><div class="hcard c3"></div><div class="hcard c2"></div>
+      <div class="hcard c1"><small>Account value</small><div class="big">$102,486<span style="font-size:28px;opacity:.6">.31</span></div><span class="chip">▲ $412.20 · 0.40% today</span>
+        <canvas class="chart" data-k="chart"></canvas><div class="axis"><span>9:30</span><span>11:00</span><span>12:30</span><span>2:00</span><span>4:00</span></div>
+        <div class="row3"><div><b>12</b>positions</div><div><b>64%</b>wins</div><div><b>3</b>trades today</div></div></div></div>
+    <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+    <div class="pills"><div><small>BEST TODAY</small><div class="tk">${logo("NVDA", 24)}<b class="up">NVDA +3.1%</b></div></div><div><small>WORST TODAY</small><div class="tk">${logo("TSLA", 24)}<b class="down">TSLA −1.8%</b></div></div><div><small>NEXT CHECK</small><b>in 2 min</b></div></div></div>`;
+  starfield(app.querySelector('[data-k=bg]'), 7, {bg: "#06040f", stars: 500, milky: true, nebula: [[.15, .35, .7, "120,60,200", .55], [.95, .7, .6, "30,90,220", .5], [.5, .05, .5, "220,80,170", .3]]});
+  lineChart(app.querySelector('[data-k=chart]'), d, {ref: 102074, n: 389, glow: 8, w: 2.4, fill: "rgba(255,255,255,.28)"});
+},
+tm(app) {
+  const cs = candles(9, 175.2, 42, .0042);
+  const rows = [["NVDA", 92, "178.42", "+3.1%", "8.1M"], ["AVGO", 86, "341.55", "+1.9%", "3.2M"], ["META", 80, "702.35", "+1.2%", "2.7M"], ["MSFT", 71, "468.10", "+0.6%", "4.0M"], ["AAPL", 61, "241.86", "+0.4%", "9.6M"], ["AMZN", 55, "228.94", "+0.1%", "6.3M"], ["TSLA", 40, "398.12", "-1.8%", "11.4M"], ["INTC", 22, "22.84", "-2.4%", "18.0M"]];
+  app.innerHTML = `<div class="tm">
+    <div class="bar"><span>QUANT/TERM 2.4 · STOCK BOT</span><span>NYSE OPEN 4:12:07</span></div>
+    <div class="pane"><h4><span>EQUITY · PAPER</span><span>BP 39,212.40</span></h4><span class="eq">102,486.31</span> <span class="glow">+412.20 (+0.40%)</span> <span class="am">DAY</span></div>
+    <div class="pane"><h4><span>NVDA · 5M</span><span class="wh">O 175.20 H 179.06 L 174.31 C 178.42</span></h4><canvas data-k="cdl" style="width:100%;height:150px;display:block"></canvas></div>
+    <div class="pane"><h4><span>WATCH · MOM RANK</span><span>LAST   CHG   VOL</span></h4>
+      ${rows.map(([t, w, p, c, v], i) => `<div class="row"><b class="wh">${t}</b><div class="sb${c[0] === "-" ? " n" : ""}" style="--w:${w}%"></div><span class="${c[0] === "-" ? "dn" : ""}${i === 0 ? " tick" : ""}">${p}</span><span class="${c[0] === "-" ? "dn" : ""}">${c}</span><span>${v}</span></div>`).join("")}</div>
+    <div class="two"><div class="pane"><h4>FILLS</h4>10:15 S AMD&nbsp; 14 <span>+84.10</span><br>10:02 S TSLA&nbsp; 4 <span class="dn">-41.20</span><br>09:31 B NVDA 12 178.42<br>09:30 B META&nbsp; 2 694.10</div>
+      <div class="pane"><h4>RISK</h4>CAP&nbsp;&nbsp; 5,000.00<br>USED&nbsp; 2,014.33 <span class="am">40%</span><br>DAY LIM&nbsp;&nbsp; -3.00%<br>BOTS 8/8 <span class="glow">OK</span></div>
+      <div class="pane"><h4>AI DESK</h4>CLAUDE&nbsp; BUY 7/10<br>GROK&nbsp;&nbsp;&nbsp; SKIP 4/10<br><span class="am">VETO MODE · ON</span></div>
+      <div class="pane"><h4>DEC P&amp;L</h4><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">${[0, 2, 1, -1, 2, 0, 0, 1, -2, 2, 1, 1, 0, 0, 2].map(v => `<i style="height:10px;background:${v > 1 ? "#33ff99" : v > 0 ? "#1a8f55" : v < -1 ? "#ff4d4d" : v < 0 ? "#8f2a2a" : "#0d3a22"}"></i>`).join("")}</div></div></div>
+    <div class="sug">pause · sell &lt;sym&gt; · why &lt;sym&gt; · cal · risk · help</div>
+    <div class="cmd">&gt; why nvda </div></div>`;
+  candleChart(app.querySelector('[data-k=cdl]'), cs);
+},
+oo(app) {
+  app.innerHTML = `<div class="oo"><canvas class="fill" data-k="bg"></canvas>
+    <div class="glass"><div><small>ACCOUNT</small><b>$102,486</b></div><div><small>TODAY</small><b class="up">+$412.20</b></div><div><small>BOTS</small><b>8 / 8</b></div></div>
+    <i class="orbit" style="top:252px;width:176px;height:176px"></i><i class="orbit" style="top:196px;width:288px;height:288px"></i><i class="orbit" style="top:146px;width:388px;height:388px"></i>
+    <canvas class="sun" data-k="sun" style="width:150px;height:150px;margin:-75px"></canvas>
+    <svg class="bolt" viewBox="0 0 340 520"><defs><linearGradient id="bg1" x1="0" x2="1"><stop offset="0" stop-color="#30d158" stop-opacity="0"/><stop offset="1" stop-color="#9dffbd"/></linearGradient></defs>
+      <path d="M58 200 Q120 250 188 338" stroke="url(#bg1)" stroke-width="4" fill="none" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #30d158)"/><circle cx="188" cy="338" r="5" fill="#fff" style="filter:drop-shadow(0 0 8px #30d158)"/></svg>
+    <div class="menu">
+      <span style="left:-2px;top:-144px"><i class="planet" style="inset:0;background-image:url(tex/earth_day.jpg);animation-duration:40s"></i><em>TRADES</em></span>
+      <span style="left:144px;top:10px"><i class="planet" style="inset:-4px;background-image:url(tex/jupiter.jpg);animation-duration:30s"></i><em>CALENDAR</em></span>
+      <span style="left:-122px;top:66px"><i class="planet" style="inset:6px;background-image:url(tex/mars.jpg);animation-duration:50s"></i><em>RISK</em></span>
+      <span style="left:58px;top:122px"><i class="ringed" style="inset:-14px;border-width:5px"></i><i class="planet" style="inset:6px;background-image:url(tex/saturn.jpg);animation-duration:34s"></i><i class="ringed" style="inset:-14px;border-width:5px;clip-path:inset(50% 0 0 0)"></i><em style="top:66px">CRYPTO</em></span>
+      <span style="left:-150px;top:-62px;width:30px;height:30px;margin:-15px"><i class="planet" style="inset:0;background-image:url(tex/moon.jpg);animation-duration:60s"></i></span></div>
+    <div class="sheet"><div class="grab"></div><h5>LATEST · SWIPE UP FOR MORE</h5>
+      <div class="tr">${logo("NVDA", 34)}<div>Bought NVDA<small>12 shares · pullback · 9:31 AM</small></div><b>$2,141.04</b></div>
+      <div class="tr">${logo("AMD", 34)}<div>Sold AMD<small>target hit · 10:15 AM</small></div><b class="up">+$84.10</b></div>
+      <div class="tr">${logo("TSLA", 34)}<div>Sold TSLA<small>stop-loss · 10:02 AM</small></div><b class="down">−$41.20</b></div></div></div>`;
+  starfield(app.querySelector('[data-k=bg]'), 3, {bg: "#000", stars: 900, milky: true, nebula: [[.2, .2, .5, "80,40,160", .35], [.9, .55, .5, "20,70,160", .3]]});
+  sun(app.querySelector('[data-k=sun]'), 8);
+},
+pf(app) {
+  const d = intraday(77, 152.9, .065, .03, 260);
+  app.innerHTML = `<div class="pf"><canvas class="bgchart" data-k="bg"></canvas><div class="shade"></div>
+    <div class="prog"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i></div>
+    <div class="who"><canvas data-k="av" style="width:34px;height:34px;border-radius:50%"></canvas><div>The Sun · trading bot<small>10:15 AM · story 3 of 5</small></div></div>
+    <div class="notif"><div class="ic"><canvas data-k="ic" style="width:30px;height:30px"></canvas></div><div><b>Sold AMD: +$84.10</b><small>14 shares @ ~$162.70 · target hit</small></div><em>now</em></div>
+    <div class="body"><div class="tkr">${logo("AMD", 32)}<span>AMD · Advanced Micro Devices</span></div>
+      <div class="head">Sold AMD for <em>+$84.10</em></div>
+      <div class="sub">It hit the target two days after the bot bought on a pullback. Your 3rd winning sale this week.</div>
+      <div class="chips"><span>+6.2%</span><span>held 2 days</span><span>odds were 64%</span></div></div>
+    <div class="acts">${[["chart", "<path d='M3 17l6-6 4 4 8-8'/><path d='M15 7h6v6'/>"], ["why", "<rect x='4' y='7' width='16' height='12' rx='3'/><path d='M12 3v4M9 12h.01M15 12h.01M9 16h6'/>"], ["day", "<rect x='3' y='5' width='18' height='16' rx='3'/><path d='M3 10h18M8 3v4M16 3v4'/>"]].map(([l, p]) => `<span><b><svg viewBox="0 0 24 24">${p}</svg></b>${l}</span>`).join("")}</div>
+    <div class="cta"><span class="no">Skip</span><span class="yes">Next story</span></div></div>`;
+  const cv = app.querySelector('[data-k=bg]');
+  lineChart(cv, d, {color: "#30d158", glow: 18, w: 3, fill: "rgba(48,209,88,.45)", marks: [{i: 30, c: "#0a84ff", t: "BUY 152.90"}, {i: 236, c: "#30d158", t: "SELL 162.70"}]});
+  sun(app.querySelector('[data-k=av]'), 2); sun(app.querySelector('[data-k=ic]'), 4);
+}};
+
+const tpl = document.getElementById("phone");
+document.querySelectorAll(".ph").forEach(ph => { ph.appendChild(tpl.content.cloneNode(true)); ph._k = ph.dataset.app; });
+const drawn = new Set();
+function show(n) {
+  document.querySelectorAll(".pick button").forEach(x => x.classList.toggle("on", x.dataset.c == n));
+  document.querySelectorAll(".concept").forEach(c => c.classList.toggle("on", c.id === "c" + n));
+  const ph = document.querySelector(`#c${n} .ph`);
+  if (!drawn.has(n)) { drawn.add(n); requestAnimationFrame(() => APPS[ph._k](ph.querySelector(".app"))); }
+}
+document.querySelector(".pick").addEventListener("click", e => { const b = e.target.closest("[data-c]"); if (b) show(+b.dataset.c); });
+show(+(location.hash.slice(1) || 1));
 </script>
 </body>
 </html>
