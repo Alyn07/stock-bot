@@ -328,10 +328,10 @@ def test_no_limits_buys_any_meme_coin_it_can_afford_no_cap(tmp_path, fake):
     bad.odds = {"target_first": .05, "stop_first": .9, "n": 100}
     assert "Blocked" in ex.handle_signal(bad, approved=True, ai_done=True)
     assert "No limits on" in ex.set_no_limits(True) and ex.meme_mode
-    assert ex.handle_signal(meme_sig("SOL/USD", 150.0)) == "No-limits mode: only meme coins are bought."
+    assert ex.handle_signal(meme_sig("SOL/USD", 150.0)) == "Buy SOL/USD sent."     # every coin, not only memes
     for sym, px in [("BONK/USD", .00002), ("DOGE/USD", .2), ("WIF/USD", 1.5), ("PEPE/USD", .00001), ("POPCAT/USD", .5)]:
         assert ex.handle_signal(meme_sig(sym, px)) == f"Buy {sym} sent."             # no cap on how many
-    assert len(ex.positions()) == 5 and ex.broker.cash_available() >= 0
+    assert len(ex.positions()) == 6 and ex.broker.cash_available() >= 0
     again = make(tmp_path, fake)
     assert again.no_limits and again.meme_mode
     ex.set_meme_mode(False)
@@ -351,7 +351,7 @@ def test_no_limits_buys_the_minimum_when_money_is_short(tmp_path, fake):
     assert ex.broker.cash_available() >= 0
 
 
-def test_hunter_buys_meme_coins_every_2_minutes_until_the_money_runs_out(tmp_path, fake):
+def test_hunter_buys_any_coin_every_2_minutes_until_the_money_runs_out(tmp_path, fake):
     fake.CHANGE = {"XDGUSD": .25, "XETHZUSD": .5, "BONKUSD": -.05, "WIFUSD": .1, "POPCATUSD": .03, "PEPEUSD": .2}
     fake.bal.update(ZUSD=24.0, XETH=0.0)
     ms = kraken.movers()
@@ -360,19 +360,19 @@ def test_hunter_buys_meme_coins_every_2_minutes_until_the_money_runs_out(tmp_pat
     assert ex.hunt() is None                                   # off unless No limits is on
     ex.set_no_limits(True)
     first = ex.hunt()
-    assert "Buy DOGE/USD sent." in first, first                # biggest meme move today (ETH is bigger but not a meme)
+    assert "Buy ETH/USD sent." in first, first                 # biggest move today on the whole exchange (+50%)
     assert ex.hunt() is None                                   # waits 2 minutes
-    bought = ["DOGE/USD"]
+    bought = ["ETH/USD"]
     for _ in range(6):
         ex._last_hunt = 0
         r = ex.hunt()
         if "Buy" not in r:
             break
         bought.append(r.split("Buy ")[1].split(" sent")[0])
-    assert "BONK/USD" in bought or "POPCAT/USD" in bought      # falling or flat coins are fair game too
-    assert set(ex.positions()) == set(bought) and ex.broker.cash_available() >= 0
+    assert bought[:3] == ["ETH/USD", "DOGE/USD", "WIF/USD"]   # next biggest moves, while $24 lasts
+    assert set(ex.positions()) == set(bought) and len(bought) >= 3 and ex.broker.cash_available() >= 0
     h = ex.snapshot()["hunter"]
-    assert not h["ok"] and h["result"] in ("nothing affordable this round", "already holding every meme coin it can find")
+    assert not h["ok"] and h["result"] in ("nothing affordable this round", "already holding every coin it can find")
     assert ex.notices[0]["text"].startswith("Hunter:")
 
 

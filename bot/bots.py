@@ -240,8 +240,9 @@ class ExecutionBot:
             self._last_hunt = 0   # hunt right away
         self._save_meme()
         log.warning("NO-LIMITS meme mode %s from phone", "ON" if on else "OFF")
-        return ("No limits on: the crypto bot buys any meme coin it can afford, as many as the money allows, skipping every "
-                "safety check. The hunter buys one every 2 minutes. Each trade still has its sell rules (+25% / -12% / 7 days)."
+        return ("No limits on: the crypto bot buys any coin on the exchange it can afford, as many as the money allows, skipping "
+                "every safety check. The hunter buys one every 2 minutes, biggest move today first. Each trade still has its sell "
+                "rules (+25% / -12% / 7 days)."
                 if on else "No limits off: Meme mode's normal checks are back.")
 
     @staticmethod
@@ -262,8 +263,6 @@ class ExecutionBot:
         return time.time() - getattr(self, "_refused", {}).get(symbol, 0) < 86400
 
     def _no_limits_buy(self, sig: Signal, positions: dict, equity: float, approved: bool) -> str | None:
-        if not self.is_any_meme(sig.symbol):
-            return "No-limits mode: only meme coins are bought."
         if self.restricted(sig.symbol):
             return f"{sig.symbol} isn't allowed for this account (skipped for a day)."
         try:
@@ -302,7 +301,7 @@ class ExecutionBot:
                                      for s, v in self.stats.items() if v.get("change_pct") is not None and v.get("price")),
                                     key=lambda m: -m["change_pct"]), {}
             spend = self.broker.cash_available() * 0.98
-            ranked = [m for m in ranked if self.is_any_meme(m["symbol"])]   # meme coins, biggest move today first
+            # every coin on the exchange, biggest move today first
         except Exception as e:
             log.warning("hunter: %s", e)
             return self._hunt_report(f"couldn't read the market: {str(e)[:140]}", [])
@@ -321,7 +320,7 @@ class ExecutionBot:
                     continue
             plan = {"entry": p, "stop": p * (1 - self.HUNT_STOP), "target": p * (1 + self.HUNT_TARGET),
                     "risk_per_share": p * self.HUNT_STOP, "reward_risk": self.HUNT_TARGET / self.HUNT_STOP, "max_days": self.HUNT_DAYS}
-            sig = Signal(sym, "buy", p, f"No-limits hunter: meme coin, {m['change_pct']:+.1f}% today", -1,
+            sig = Signal(sym, "buy", p, f"No-limits hunter: {m['change_pct']:+.1f}% today", -1,
                          notes=[f"⚠ No-limits hunter: {m['change_pct']:+.1f}% today" + (f", ${m['volume_usd']:,} traded in 24h" if m.get("volume_usd") else "")],
                          plan=plan)
             self._note_signal(sig)
@@ -331,9 +330,9 @@ class ExecutionBot:
                 return self._hunt_report(f"{sym} ({m['change_pct']:+.1f}% today): {msg}", tried, ok=True)
             tried.append((sym, msg))
         if not ranked:
-            return self._hunt_report("no meme coins found on the exchange", tried)
+            return self._hunt_report("no coins found on the exchange", tried)
         if not tried:
-            return self._hunt_report("already holding every meme coin it can find", tried)
+            return self._hunt_report("already holding every coin it can find", tried)
         return self._hunt_report("nothing affordable this round", tried)
 
     def _hunt_report(self, text: str, tried: list, ok: bool = False) -> str:
