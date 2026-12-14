@@ -291,3 +291,32 @@ def test_unconfirmed_coin_addresses_are_skipped_and_bad_keys_explained(monkeypat
     w2 = wh.WhaleWatch("BKEY", {"BONK": wh.SOLANA_MEMES["BONK"]})
     w2.refresh()
     assert w2.signal("BONK/USD")["state"] == "unknown" and "BIRDEYE_API_KEY" in w2.snapshot()["error"]
+
+
+def test_no_limits_buys_any_meme_coin_skipping_checks(tmp_path, fake):
+    ex = crypto_rules(make(tmp_path, fake))
+    bad = meme_sig("BONK/USD", .00002)
+    bad.plan.update(risk_on=False, mom_rank=.01, stretch_atr=9, rsi=95, day_change=.5)   # fails every normal check
+    bad.odds = {"target_first": .05, "stop_first": .9, "n": 100}
+    assert "Blocked" in ex.handle_signal(bad, approved=True, ai_done=True)
+    assert "No limits on" in ex.set_no_limits(True) and ex.meme_mode
+    assert ex.handle_signal(meme_sig("SOL/USD", 150.0)) == "No-limits mode: only meme coins are bought."
+    assert ex.handle_signal(bad) == "Buy BONK/USD sent."                     # same idea, now bought
+    assert ex.handle_signal(meme_sig("DOGE/USD", .2)) == "Buy DOGE/USD sent."  # any meme coin, not just Solana ones
+    pos = ex.positions()
+    assert set(pos) == {"BONK/USD", "DOGE/USD"}
+    assert all(p.market_value <= 500 * .3 + 1 for p in pos.values())         # 30% slices of the budget
+    assert ex.broker.cash_available() >= 0                                    # never borrows
+    again = make(tmp_path, fake)
+    assert again.no_limits and again.meme_mode                                 # survives a restart
+    ex.set_meme_mode(False)
+    assert not ex.no_limits
+
+
+def test_no_limits_with_approve_mode_waits_for_your_tap(tmp_path, fake):
+    ex = crypto_rules(make(tmp_path, fake))
+    ex.set_no_limits(True); ex.approve_mode = True
+    assert ex.handle_signal(meme_sig("BONK/USD", .00002)) is None and len(ex.tickets) == 1
+    tid = next(iter(ex.tickets))
+    ex.decide_ticket(tid, True)
+    assert "BONK/USD" in ex.positions()

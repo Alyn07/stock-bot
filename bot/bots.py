@@ -176,6 +176,7 @@ class ExecutionBot:
         self.approve_mode = bool(self.pb.get("approve_trades"))
         self.meme_path = cfg.root / "state" / "meme_mode.json"
         self.meme_mode = self._load_meme_mode()
+        self.no_limits = self.meme_mode and self._load_flag("no_limits")
         self.whales = None   # whale watch for Solana meme coins (Meme mode, needs BIRDEYE_API_KEY)
         if getattr(cfg, "desk", "stocks") == "crypto" and os.getenv("BIRDEYE_API_KEY", "").strip():
             from .whales import WhaleWatch
@@ -214,15 +215,70 @@ class ExecutionBot:
         except Exception:
             return os.getenv("CRYPTO_MEME_MODE", "").strip().lower() in ("on", "yes", "1", "true")
 
+    def _load_flag(self, name: str) -> bool:
+        try:
+            return bool(json.loads(self.meme_path.read_text()).get(name))
+        except Exception:
+            return False
+
+    def _save_meme(self) -> None:
+        try:
+            self.meme_path.parent.mkdir(exist_ok=True)
+            self.meme_path.write_text(json.dumps({"on": self.meme_mode, "no_limits": self.no_limits}))
+        except Exception as e:
+            log.warning("meme mode: couldn't save: %s", e)
+
+    # ---- No limits: any meme coin, none of the entry checks, only the money in the account -------------------
+    NO_LIMITS_SLICE = 0.30     # each buy uses up to 30% of the crypto budget
+    NO_LIMITS_MAX = 4          # at most 4 meme coins at once
+
+    def set_no_limits(self, on: bool) -> str:
+        if self.desk != "crypto":
+            return "No-limits mode is for the crypto desk."
+        self.no_limits = bool(on)
+        if on:
+            self.meme_mode = True
+        self._save_meme()
+        log.warning("NO-LIMITS meme mode %s from phone", "ON" if on else "OFF")
+        return ("No limits on: the crypto bot buys any meme coin Kraken lists, skipping the safety checks. It can only spend "
+                "the money in your Kraken account (and CRYPTO_MAX_CAPITAL), and each trade still has its stop and target."
+                if on else "No limits off: Meme mode's normal checks are back.")
+
+    @staticmethod
+    def is_any_meme(symbol: str) -> bool:
+        from .crypto import FAMILIES
+        return symbol.split("/")[0] in FAMILIES.get("Meme", [])
+
+    def _no_limits_buy(self, sig: Signal, positions: dict, equity: float, approved: bool) -> str | None:
+        if not self.is_any_meme(sig.symbol):
+            return "No-limits mode: only meme coins are bought."
+        if len(positions) >= self.NO_LIMITS_MAX:
+            return f"No-limits mode: already holding {self.NO_LIMITS_MAX} meme coins."
+        try:
+            budget, cash = self.risk.budget(equity), self.broker.cash_available()
+            qty = 0.0
+            for share in (self.NO_LIMITS_SLICE, 1.0):   # too small for the exchange's minimum? try a bigger slice
+                dollars = min(budget * share, cash * 0.98)
+                qty = self.broker.tradable_qty(sig.symbol, dollars / sig.price) if dollars > 1 else 0.0
+                if qty > 0:
+                    break
+        except Exception as e:
+            return f"Couldn't check with the exchange: {str(e)[:120]}"
+        if qty <= 0:
+            return f"Not enough money for the exchange's minimum order of {sig.symbol}."
+        sig.notes = [n for n in sig.notes if not n.startswith("⚠")] + ["⚠ No-limits mode: safety checks skipped"]
+        if self.approve_mode and not approved:
+            self._ticket(sig, qty, [])
+            return None
+        return self._place(sig, qty, positions)
+
     def set_meme_mode(self, on: bool) -> str:
         if self.desk != "crypto":
             return "Meme mode is for the crypto desk."
         self.meme_mode = bool(on)
-        try:
-            self.meme_path.parent.mkdir(exist_ok=True)
-            self.meme_path.write_text(json.dumps({"on": self.meme_mode}))
-        except Exception as e:
-            log.warning("meme mode: couldn't save: %s", e)
+        if not on:
+            self.no_limits = False
+        self._save_meme()
         log.info("meme mode %s from phone", "ON" if on else "OFF")
         if on and self.whales and self.cfg.mode != "sim":
             self.whales.start()
@@ -413,6 +469,8 @@ class ExecutionBot:
             return "Buying is paused."
         if sig.action == "buy" and sig.symbol in positions:
             return f"Already own {sig.symbol}."
+        if sig.action == "buy" and self.no_limits and self.desk == "crypto":
+            return self._no_limits_buy(sig, positions, equity, approved)
         if sig.action == "buy" and self.meme_mode and not self.is_meme(sig.symbol):
             return "Meme mode: only Solana meme coins are bought."
         qty, why = self.risk.size(sig, equity, positions)
@@ -448,6 +506,10 @@ class ExecutionBot:
             if self.approve_mode and not approved:
                 self._ticket(sig, qty, checks)
                 return None
+        return self._place(sig, qty, positions)
+
+    def _place(self, sig: Signal, qty: float, positions: dict) -> str | None:
+        """Send an order that passed its checks (or a No-limits meme buy), and record it everywhere."""
         try:
             if sig.action == "buy":
                 # Never borrow: shrink the buy to the cash actually in the account.
@@ -688,7 +750,8 @@ class ExecutionBot:
                 "ai": {"enabled": self.ai.enabled, "mode": self.ai.mode, "models": self.ai.names(),
                        "calls_today": self.ai.calls, "max_calls": self.ai.max_calls},
                 "whales": self.whales.snapshot() if self.whales else None,
-                "playbook": {"approve_mode": self.approve_mode, "meme_mode": self.meme_mode, "buys_today": self.buys_today,
+                "playbook": {"approve_mode": self.approve_mode, "meme_mode": self.meme_mode, "no_limits": self.no_limits,
+                             "buys_today": self.buys_today,
                              "ticket_minutes": self.pb.get("ticket_minutes", 15),
                              "max_trades_per_day": self.pb.get("max_trades_per_day", 20),
                              "max_loss_per_trade": round(self.risk.budget(eq) * float(self.pb.get("max_loss_per_trade_pct", 0.005)), 2),

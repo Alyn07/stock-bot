@@ -21,7 +21,9 @@ FAMILIES = {
     "DeFi": ["UNI", "AAVE", "CRV", "SUSHI", "MKR", "YFI", "LINK"],
     "Web3": ["GRT", "BAT", "FIL", "RENDER"],
     "Meme": ["DOGE", "SHIB", "PEPE", "BONK", "WIF", "TRUMP", "POPCAT", "PENGU", "FARTCOIN", "MEW", "BOME", "PNUT",
-             "GOAT", "MOODENG", "AI16Z", "MELANIA", "GIGA", "FWOG"],   # BONK onward are Solana meme coins (Meme mode)
+             "GOAT", "MOODENG", "AI16Z", "MELANIA", "GIGA", "FWOG",   # BONK to FWOG: Solana meme coins (Meme mode)
+             "FLOKI", "TURBO", "BRETT", "MOG", "NEIRO", "SPX", "PONKE", "SLERF", "MYRO", "WEN", "TREMP", "MICHI",
+             "SUNDOG", "DOG", "BABYDOGE", "CHILLGUY", "PUMP", "DOGS"],   # more meme coins for No-limits mode
 }
 
 PROFILES = {
