@@ -85,6 +85,15 @@ The bot only manages coins it bought itself (each order is tagged, so it finds t
 Coins you already had on Kraken are never sold and don't count toward its budget. Prices come from Kraken,
 so the bot sees the prices it trades at. Fees are about 0.4% per market order on Kraken's lowest tier.
 
+### Meme mode: Solana meme coins, following the whales
+
+On the crypto Plan tab, **Meme mode** makes the crypto desk buy only Solana meme coins listed on Kraken (BONK, WIF,
+POPCAT, PENGU, FARTCOIN, MEW, BOME, PNUT, GOAT, MOODENG, AI16Z, MELANIA, GIGA, FWOG, TRUMP), even while Bitcoin is below
+its 200-day average. With `BIRDEYE_API_KEY` set, it also follows the whales: every 15 minutes it reads each coin's top
+10 traders over 24 hours from Birdeye, buys only while they're net buying, and sells early when they're selling.
+Bots and market makers are left out where Birdeye tags them, and a coin whose Solana address can't be confirmed is
+skipped. Orders still go through Kraken; there's no wallet key on the server. Stops, sizes and budgets still apply.
+
 ### Saved data on Render
 
 Render erases the bot's files whenever it restarts or redeploys. A 1 GB disk mounted at `/app/state`

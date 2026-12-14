@@ -44,5 +44,7 @@ services:
         sync: false
       - key: KRAKEN_API_SECRET
         sync: false
+      - key: BIRDEYE_API_KEY        # Meme mode: follow Solana whales (free key at birdeye.so -> Developers)
+        sync: false
       - key: CONFIRM_LIVE_TRADING   # set to yes (with BOT_MODE=live) only when you want real money
         sync: false

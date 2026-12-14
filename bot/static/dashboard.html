@@ -3543,9 +3543,16 @@ $("list").addEventListener("toggle", e => {
     let h = `<div class="toggle"><span><b>Approve every buy</b><small>${pb.approve_mode ? "Each buy waits here for your tap (and pings your phone if alerts are on)." : "The bot buys on its own, but every buy must still pass every check below."}</small></span>
       <button class="switch${pb.approve_mode ? " on" : ""}" id="apSw" aria-label="Approve every buy" aria-pressed="${!!pb.approve_mode}"></button></div>`;
     if (DESK === "crypto") h += `<div class="toggle"><span><b>🐸 Meme mode</b><small>${pb.meme_mode
-        ? "On: the bot buys only meme coins (DOGE, SHIB, PEPE, BONK, WIF, TRUMP), even while Bitcoin is falling. Stops, sizes and your budget still apply."
-        : "Off. Turn on to trade only meme coins, even in a falling market. In tests on 2021-2026 prices this lost a little (about 3-7%), mostly to Kraken's fees."}</small></span>
+        ? "On: the bot buys only Solana meme coins (BONK, WIF, POPCAT, PENGU, FARTCOIN and more), even while Bitcoin is falling" + (d.whales ? ", and only while their whales are buying. It sells early when the whales sell." : ". Add BIRDEYE_API_KEY on Render to also follow the whales.") + " Stops, sizes and your budget still apply."
+        : "Off. Turn on to trade Solana meme coins and follow the whales, even in a falling market. In tests on 2021-2026 prices, meme coins on the bot's rules lost a little (about 3-7%), mostly to Kraken's fees."}</small></span>
       <button class="switch${pb.meme_mode ? " on" : ""}" id="memeSw" aria-label="Meme mode" aria-pressed="${!!pb.meme_mode}"></button></div>`;
+    if (DESK === "crypto" && pb.meme_mode && d.whales) {
+      const W = d.whales, icon = {buying: "🟢", selling: "🔴", mixed: "⚪", unknown: "…"};
+      h += `<div class="sect">🐋 Whale watch · top 10 traders of each coin, last 24 hours</div>`;
+      if (W.error) h += `<div class="banner warn">${esc(W.error)}. Meme mode buys nothing until the whale data works.</div>`;
+      h += (W.coins || []).filter(c => c.confirmed || c.state !== "unknown").map(c => row(`${icon[c.state] || "…"} ${esc(c.coin)}`, esc(c.why || ""),
+        c.buy_share != null ? `${Math.round(c.buy_share * 100)}% buying` : "—", c.whales ? `${c.buyers}/${c.whales} whales` : "", c.state === "buying" ? "up" : c.state === "selling" ? "down" : "")).join("");
+    }
     h += row("Buys today", "", `${esc(pb.buys_today ?? 0)} of ${esc(pb.max_trades_per_day ?? "—")}`, "", "")
       + row("Most it can lose on one trade", "if the stop is hit", fm(pb.max_loss_per_trade), "", "")
       + row("Target", "", `${esc(pb.reward_risk ?? 1.5)}× the risk`, "", "");
@@ -3598,7 +3605,7 @@ $("list").addEventListener("toggle", e => {
   $("list").addEventListener("click", async e => {
     if (!e.target.closest("#memeSw")) return;
     const on = !(data.playbook || {}).meme_mode;
-    if (on && !confirm("Meme mode: the bot buys only meme coins with real money, even while Bitcoin is falling. Meme coins can drop 50% or more. In tests this lost about 3-7%, mostly fees. Turn it on?")) return;
+    if (on && !confirm("Meme mode: the bot buys only Solana meme coins with real money, even while Bitcoin is falling, following the whales if BIRDEYE_API_KEY is set. Meme coins can drop 50% or more. In tests the bot's rules on meme coins lost about 3-7%, mostly fees. Turn it on?")) return;
     const r = await sendJSON(API + "/meme-mode", {on}); toast(r && r.message || ""); refresh();
   });
   $("list").addEventListener("click", async e => {

@@ -176,6 +176,12 @@ class ExecutionBot:
         self.approve_mode = bool(self.pb.get("approve_trades"))
         self.meme_path = cfg.root / "state" / "meme_mode.json"
         self.meme_mode = self._load_meme_mode()
+        self.whales = None   # whale watch for Solana meme coins (Meme mode, needs BIRDEYE_API_KEY)
+        if getattr(cfg, "desk", "stocks") == "crypto" and os.getenv("BIRDEYE_API_KEY", "").strip():
+            from .whales import WhaleWatch
+            self.whales = WhaleWatch(os.getenv("BIRDEYE_API_KEY", ""))
+            if self.meme_mode and cfg.mode != "sim":
+                self.whales.start()
         self.tickets: dict[str, dict] = {}
         self.ticket_seq = 0
         self.news = None      # set by main.py (paper/live)
@@ -218,13 +224,25 @@ class ExecutionBot:
         except Exception as e:
             log.warning("meme mode: couldn't save: %s", e)
         log.info("meme mode %s from phone", "ON" if on else "OFF")
-        return ("Meme mode on: the crypto bot now buys only meme coins, even in a falling market. Stops and budgets still apply."
-                if on else "Meme mode off: back to normal crypto rules (no buys while Bitcoin is below its 200-day average).")
+        if on and self.whales and self.cfg.mode != "sim":
+            self.whales.start()
+        follow = (" It follows the whales: a coin is bought only while its biggest traders are buying, and sold early when they sell."
+                  if self.whales else " Add BIRDEYE_API_KEY on Render to also follow the whales.")
+        return ("Meme mode on: the crypto bot now buys only Solana meme coins, even in a falling market. Stops and budgets still apply."
+                + follow if on else "Meme mode off: back to normal crypto rules (no buys while Bitcoin is below its 200-day average).")
 
     @staticmethod
     def is_meme(symbol: str) -> bool:
-        from .crypto import FAMILIES
-        return symbol.split("/")[0] in FAMILIES.get("Meme", [])
+        """Meme mode trades Solana meme coins."""
+        from .whales import is_solana_meme
+        return is_solana_meme(symbol)
+
+    def whale_check(self, symbol: str) -> dict | None:
+        """Meme mode's extra check: are this coin's biggest traders buying? (None = whale tracking is off)."""
+        if not (self.meme_mode and self.whales and self.is_meme(symbol)):
+            return None
+        w = self.whales.signal(symbol)
+        return {"name": "Whales", "ok": w.get("state") == "buying", "detail": w.get("why", "")}
 
     def _note_signal(self, sig: Signal) -> None:
         self.signal_seq += 1
@@ -396,7 +414,7 @@ class ExecutionBot:
         if sig.action == "buy" and sig.symbol in positions:
             return f"Already own {sig.symbol}."
         if sig.action == "buy" and self.meme_mode and not self.is_meme(sig.symbol):
-            return "Meme mode: only meme coins are bought."
+            return "Meme mode: only Solana meme coins are bought."
         qty, why = self.risk.size(sig, equity, positions)
         if qty <= 0:
             log.debug("skip %s %s: %s", sig.action, sig.symbol, why)
@@ -414,6 +432,9 @@ class ExecutionBot:
             checks = pre_trade_checks(qty=qty, plan=sig.plan, odds=sig.odds, limits=limits, budget=budget,
                                       buys_today=self.buys_today + (0 if approved else len(self.tickets)), halted=self.risk.halted,
                                       check_window=self.cfg.mode != "sim" and self.pb.get("entry_window", True))
+            wc = self.whale_check(sig.symbol)
+            if wc:
+                checks.append(wc)
             names = {c["name"] for c in checks}   # (re-checked after an AI review: replace, don't repeat)
             sig.notes = [n for n in sig.notes if n[2:].split(":")[0] not in names] + [
                 ("✓ " if c["ok"] else "✗ ") + f"{c['name']}: {c['detail']}" for c in checks]
@@ -525,9 +546,15 @@ class ExecutionBot:
         if any(k not in held for k in self.plans):   # sold some other way (e.g. by hand)
             self.plans = {k: v for k, v in self.plans.items() if k in held}
             self._save_plans()
+        exiting = set()
         for sig in self.risk.exits(held, self.plans, today):
             sig.bot_id = -1  # executor-generated
+            exiting.add(sig.symbol)
             self.handle_signal(sig)
+        if self.meme_mode and self.whales:   # follow the whales out: sell a meme coin early when they're selling
+            for sym, p in held.items():
+                if sym not in exiting and self.is_meme(sym) and self.whales.signal(sym).get("state") == "selling":
+                    self.handle_signal(Signal(sym, "sell", p.current_price, "whales are selling", -1))
         self.pnl.tick(self.broker.equity(), self.day_start_equity, self.positions(), self._market_open())
         start, now, _ = self.day_numbers()
         self.calendar.update(now, start, today)
@@ -660,6 +687,7 @@ class ExecutionBot:
                 "bar_timeframe": self.cfg.strategy.get("bar_timeframe", "1Day"),
                 "ai": {"enabled": self.ai.enabled, "mode": self.ai.mode, "models": self.ai.names(),
                        "calls_today": self.ai.calls, "max_calls": self.ai.max_calls},
+                "whales": self.whales.snapshot() if self.whales else None,
                 "playbook": {"approve_mode": self.approve_mode, "meme_mode": self.meme_mode, "buys_today": self.buys_today,
                              "ticket_minutes": self.pb.get("ticket_minutes", 15),
                              "max_trades_per_day": self.pb.get("max_trades_per_day", 20),

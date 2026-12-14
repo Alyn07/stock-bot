@@ -20,7 +20,8 @@ FAMILIES = {
     "Payments": ["XRP", "LTC", "BCH", "XLM"],
     "DeFi": ["UNI", "AAVE", "CRV", "SUSHI", "MKR", "YFI", "LINK"],
     "Web3": ["GRT", "BAT", "FIL", "RENDER"],
-    "Meme": ["DOGE", "SHIB", "PEPE", "TRUMP", "BONK", "WIF"],
+    "Meme": ["DOGE", "SHIB", "PEPE", "BONK", "WIF", "TRUMP", "POPCAT", "PENGU", "FARTCOIN", "MEW", "BOME", "PNUT",
+             "GOAT", "MOODENG", "AI16Z", "MELANIA", "GIGA", "FWOG"],   # BONK onward are Solana meme coins (Meme mode)
 }
 
 PROFILES = {
@@ -48,9 +49,21 @@ PROFILES = {
     "DOGE": ("Dogecoin", "The original meme coin", 2013),
     "SHIB": ("Shiba Inu", "Meme coin", 2020),
     "PEPE": ("Pepe", "Meme coin", 2023),
-    "TRUMP": ("Official Trump", "Meme coin", 2025),
+    "TRUMP": ("Official Trump", "Solana meme coin", 2025),
     "BONK": ("Bonk", "Solana meme coin", 2022),
     "WIF": ("dogwifhat", "Solana meme coin", 2023),
+    "POPCAT": ("Popcat", "Solana meme coin", 2023),
+    "PENGU": ("Pudgy Penguins", "Solana meme coin", 2024),
+    "FARTCOIN": ("Fartcoin", "Solana meme coin", 2024),
+    "MEW": ("cat in a dogs world", "Solana meme coin", 2024),
+    "BOME": ("BOOK OF MEME", "Solana meme coin", 2024),
+    "PNUT": ("Peanut the Squirrel", "Solana meme coin", 2024),
+    "GOAT": ("Goatseus Maximus", "Solana meme coin", 2024),
+    "MOODENG": ("Moo Deng", "Solana meme coin", 2024),
+    "AI16Z": ("ai16z", "Solana AI-agent meme coin", 2024),
+    "MELANIA": ("Official Melania", "Solana meme coin", 2025),
+    "GIGA": ("Gigachad", "Solana meme coin", 2024),
+    "FWOG": ("Fwog", "Solana meme coin", 2024),
 }
 
 

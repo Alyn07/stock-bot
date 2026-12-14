@@ -13,10 +13,11 @@ PAIRS = {
     "XETHZUSD": {"altname": "ETHUSD", "wsname": "ETH/USD", "base": "XETH", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "0.002", "costmin": "0.5", "status": "online"},
     "XDGUSD": {"altname": "XDGUSD", "wsname": "XDG/USD", "base": "XXDG", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "40", "costmin": "0.5", "status": "online"},
     "SOLUSD": {"altname": "SOLUSD", "wsname": "SOL/USD", "base": "SOL", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "0.02", "costmin": "0.5", "status": "online"},
+    "BONKUSD": {"altname": "BONKUSD", "wsname": "BONK/USD", "base": "BONK", "quote": "ZUSD", "lot_decimals": 5, "ordermin": "100000", "costmin": "0.5", "status": "online"},
     "USDCUSD": {"altname": "USDCUSD", "wsname": "USDC/USD", "base": "USDC", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "5", "costmin": "0.5", "status": "online"},
     "XXBTZEUR": {"altname": "XBTEUR", "wsname": "XBT/EUR", "base": "XXBT", "quote": "ZEUR", "lot_decimals": 8, "ordermin": "0.00005", "status": "online"},
 }
-PRICE = {"XXBTZUSD": 90_000.0, "XETHZUSD": 3_000.0, "XDGUSD": .2, "SOLUSD": 150.0, "USDCUSD": 1.0}
+PRICE = {"XXBTZUSD": 90_000.0, "XETHZUSD": 3_000.0, "XDGUSD": .2, "SOLUSD": 150.0, "BONKUSD": .00002, "USDCUSD": 1.0}
 ALT = {v["altname"]: k for k, v in PAIRS.items()}
 
 
@@ -202,20 +203,91 @@ def crypto_rules(ex):
     return ex
 
 
-def test_meme_mode_buys_only_memes_even_in_a_downtrend(tmp_path, fake):
+def meme_sig(sym, px):
+    plan = {"stop": px * .9, "target": px * 1.15, "risk_per_share": px * .1, "max_days": 10, "entry": px, "risk_on": False, "mom_rank": .9}
+    return Signal(sym, "buy", px, "test", plan=plan, odds={"target_first": .5, "stop_first": .3, "n": 100})
+
+
+def test_meme_mode_buys_only_solana_memes_even_in_a_downtrend(tmp_path, fake):
     ex = crypto_rules(make(tmp_path, fake))
-    plan = {"stop": 0.18, "target": 0.23, "risk_per_share": 0.02, "max_days": 10, "entry": 0.2, "risk_on": False, "mom_rank": 0.9}
-    def sig(sym, px):
-        return Signal(sym, "buy", px, "test", plan={**plan, "stop": px * .9, "target": px * 1.15, "risk_per_share": px * .1, "entry": px},
-                      odds={"target_first": .5, "stop_first": .3, "n": 100})
-    blocked = ex.handle_signal(sig("DOGE/USD", 0.2), approved=True, ai_done=True)
+    blocked = ex.handle_signal(meme_sig("BONK/USD", .00002), approved=True, ai_done=True)
     assert "Market trend" in blocked                      # normal rules: no buys while Bitcoin falls
     assert "Meme mode on" in ex.set_meme_mode(True)
-    assert ex.handle_signal(sig("SOL/USD", 150.0), approved=True, ai_done=True) == "Meme mode: only meme coins are bought."
-    msg = ex.handle_signal(sig("DOGE/USD", 0.2), approved=True, ai_done=True)
-    assert "Market trend" not in str(msg), msg
+    assert ex.handle_signal(meme_sig("SOL/USD", 150.0), approved=True, ai_done=True) == "Meme mode: only Solana meme coins are bought."
+    assert ex.handle_signal(meme_sig("DOGE/USD", .2), approved=True, ai_done=True) == "Meme mode: only Solana meme coins are bought."
+    assert ex.handle_signal(meme_sig("BONK/USD", .00002), approved=True, ai_done=True) == "Buy BONK/USD sent."
     assert ex.snapshot()["playbook"]["meme_mode"] is True
     again = make(tmp_path, fake)                          # survives a restart
     assert again.meme_mode is True
     again.set_meme_mode(False)
     assert make(tmp_path, fake).meme_mode is False
+
+
+# ---- whale watch (Birdeye stand-in) ----
+def birdeye(traders_by_mint, names=None, status=200):
+    import urllib.error
+    def http(url, headers, timeout=15):
+        assert headers["X-API-KEY"] == "BKEY" and headers["x-chain"] == "solana"
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
+        if status != 200:
+            raise urllib.error.HTTPError(url, status, "Unauthorized", {}, None)
+        if "meta-data" in url:
+            return {"success": True, "data": {"address": q["address"], "symbol": (names or {}).get(q["address"], "?")}}
+        assert q["time_frame"] == "24h" and q["sort_by"] == "volume"
+        return {"success": True, "data": {"items": traders_by_mint.get(q["address"], [])}}
+    return http
+
+
+def whale(buy, sell, tags=None):
+    return {"owner": "W", "volumeBuy": buy, "volumeSell": sell, "tags": tags or []}
+
+
+def test_whales_buying_selling_and_bots_ignored():
+    from bot.whales import judge, read_traders
+    buying = read_traders({"success": True, "data": {"items": [whale(90, 10)] * 6 + [whale(5, 50)] * 2 + [whale(10**9, 0, ["arbitrage-bot"])]}})
+    j = judge(buying)
+    assert j["state"] == "buying" and j["whales"] == 8 and j["buyers"] == 6      # the tagged bot is left out
+    assert judge(read_traders({"data": {"items": [whale(10, 90)] * 5}}))["state"] == "selling"
+    assert judge(read_traders({"data": {"items": [whale(50, 50)] * 5}}))["state"] == "mixed"
+    assert judge([])["state"] == "unknown"
+    with pytest.raises(RuntimeError):
+        read_traders({"success": False, "message": "Your plan doesn't include this API"})
+
+
+def test_meme_mode_follows_the_whales(tmp_path, fake, monkeypatch):
+    from bot import whales as wh
+    monkeypatch.setattr(wh.time, "sleep", lambda s: None)
+    monkeypatch.setenv("BIRDEYE_API_KEY", "BKEY")
+    bonk = wh.SOLANA_MEMES["BONK"]
+    traders = {bonk: [whale(5, 50)] * 6}                   # whales dumping BONK
+    monkeypatch.setattr(wh, "_http", birdeye(traders))
+    monkeypatch.setattr(wh.WhaleWatch, "start", lambda self: None)   # refreshed by hand below, no background thread
+    ex = crypto_rules(make(tmp_path, fake))
+    ex.set_meme_mode(True)
+    ex.whales.refresh()
+    msg = ex.handle_signal(meme_sig("BONK/USD", .00002), approved=True, ai_done=True)
+    assert "Whales" in msg and "selling" in msg, msg     # no buying while whales sell
+    traders[bonk] = [whale(90, 10)] * 6                    # whales start buying
+    ex.whales.refresh()
+    assert ex.handle_signal(meme_sig("BONK/USD", .00002), approved=True, ai_done=True) == "Buy BONK/USD sent."
+    assert "BONK/USD" in ex.positions()
+    traders[bonk] = [whale(5, 80)] * 6                     # whales dump: the bot sells early
+    ex.whales.refresh()
+    ex.risk_sweep()
+    assert "BONK/USD" not in ex.positions() and ex.recent_trades[0]["reason"] == "whales are selling"
+    snap = ex.snapshot()["whales"]
+    assert snap["on"] and any(c["coin"] == "BONK" and c["state"] == "selling" for c in snap["coins"])
+
+
+def test_unconfirmed_coin_addresses_are_skipped_and_bad_keys_explained(monkeypatch):
+    from bot import whales as wh
+    monkeypatch.setattr(wh.time, "sleep", lambda s: None)
+    pengu = wh.SOLANA_MEMES["PENGU"]
+    monkeypatch.setattr(wh, "_http", birdeye({pengu: [whale(90, 10)] * 6}, names={pengu: "NOTPENGU"}))
+    w = wh.WhaleWatch("BKEY", {"PENGU": pengu, "BONK": wh.SOLANA_MEMES["BONK"]})
+    w.refresh()
+    assert "couldn't be confirmed" in w.signal("PENGU/USD")["why"]      # address didn't match: never followed
+    monkeypatch.setattr(wh, "_http", birdeye({}, status=401))
+    w2 = wh.WhaleWatch("BKEY", {"BONK": wh.SOLANA_MEMES["BONK"]})
+    w2.refresh()
+    assert w2.signal("BONK/USD")["state"] == "unknown" and "BIRDEYE_API_KEY" in w2.snapshot()["error"]
