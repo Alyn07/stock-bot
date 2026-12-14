@@ -364,6 +364,9 @@ dialog.calsheet.closing{animation:sheetDown .26s ease-in forwards}dialog.calshee
 .badge.s{color:#e3c4ff;background:color-mix(in srgb,var(--neon2) 12%,transparent);border:1px solid color-mix(in srgb,var(--neon2) 35%,transparent)}
 @media (prefers-reduced-motion:reduce){.cal *,.calsheet,.calsheet *{animation:none!important}.cal .draw,.scurve .draw{stroke-dashoffset:0}
  .cal .fill,.scurve .fill{opacity:1}.sbar i{width:var(--w)}.swin .arc{stroke-dasharray:var(--len) var(--c)}}
+.calstreak{display:flex;justify-content:space-between;gap:8px;margin-top:10px;font-size:12px;color:var(--muted)}
+.calstreak b{font-family:var(--mono);color:var(--ink)}
+.calstreak .hot{color:#ffb347;text-shadow:0 0 10px rgba(255,150,60,.6);animation:twinkle 2.4s ease-in-out infinite}
 
 #mind{position:relative}
 #strikeBadge{position:absolute;left:50%;top:12px;z-index:6;pointer-events:none;display:flex;align-items:center;gap:8px;white-space:nowrap;
@@ -2964,6 +2967,7 @@ function calHTML() {
       <div><span>Best day</span><b class="up">${best && best[2].pnl > 0 ? calShort(best[2].pnl) : "—"}</b></div>
       <div><span>Worst day</span><b class="down">${worst && worst[2].pnl < 0 ? calShort(worst[2].pnl) : "—"}</b></div>
     </div>
+    ${calStreak()}
     ${calMonthCurve(days)}
   </div>`;
   h += `<div class="calgrid calwk">${"SMTWTFS".split("").map(c => `<span>${c}</span>`).join("")}</div><div class="calgrid">`;
@@ -2986,6 +2990,16 @@ function calHTML() {
   return h;
 }
 
+function calStreak() {   // green days in a row (now, and the best ever)
+  const ks = Object.keys(CAL.sum).sort().filter(k => k <= CAL.today);
+  let cur = 0, best = 0, run = 0;
+  for (const k of ks) { const p = CAL.sum[k].pnl; if (p > 0) { run++; best = Math.max(best, run); } else if (p < 0) run = 0; }
+  for (let i = ks.length - 1; i >= 0; i--) { const p = CAL.sum[ks[i]].pnl;
+    if (ks[i] === CAL.today && p <= 0) continue;   // today isn't over yet
+    if (p > 0) cur++; else break; }
+  if (!best) return "";
+  return `<div class="calstreak"><span class="${cur >= 3 ? "hot" : ""}">${cur >= 3 ? "🔥" : "✦"} <b>${cur}</b> green day${cur === 1 ? "" : "s"} in a row</span><span>Best streak <b>${best}</b></span></div>`;
+}
 function calMonthCurve(days) {   // running total through the month
   let run = 0; const pts = [[0, 0]];
   days.forEach(([d, , s]) => { if (s) { run += s.pnl; pts.push([d, run]); } });

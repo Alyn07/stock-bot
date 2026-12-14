@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stock Bot: 5 new looks</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#05060a;color:#e9eef7;font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;padding:28px 18px 60px}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+h1{font-size:28px;letter-spacing:.02em;text-align:center;background:linear-gradient(90deg,#fff,#7fdcff,#ff5fd2);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{max-width:760px;margin:8px auto 22px;text-align:center;color:#98a3b6}
+.pick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:26px}
+.pick button{font:inherit;font-weight:700;padding:10px 16px;border-radius:999px;border:1px solid #2a3346;background:#0d121d;color:#cfd7e6;cursor:pointer}
+.pick button.on{background:linear-gradient(90deg,#7fdcff33,#ff5fd233);border-color:#7fdcff;color:#fff;box-shadow:0 0 20px #7fdcff44}
+.concept{display:none;grid-template-columns:390px minmax(0,440px);gap:34px;justify-content:center;align-items:start}
+.concept.on{display:grid;animation:fade .5s}
+@keyframes fade{from{opacity:0;transform:translateY(10px)}}
+@media (max-width:900px){.concept.on{grid-template-columns:1fr;justify-items:center}}
+.phone{width:390px;height:844px;border-radius:48px;overflow:hidden;position:relative;border:10px solid #15171d;box-shadow:0 30px 90px rgba(0,0,0,.7),0 0 0 1px #2a2d36;flex-shrink:0}
+.phone::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:110px;height:30px;border-radius:20px;background:#000;z-index:50}
+.notes h2{font-size:24px;margin-bottom:4px}.notes .tag{color:#98a3b6;margin-bottom:16px}
+.notes h3{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#7fdcff;margin:18px 0 8px}
+.notes ul{padding-left:18px}.notes li{margin:6px 0;color:#cfd7e6}
+.notes .fit{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px}.notes .fit b{color:#fff}
+.up{color:#3ee07a}.down{color:#ff5a4e}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* ============ 1. MISSION CONTROL ============ */
+.mc{background:radial-gradient(circle at 50% 30%,#0b1a2c,#02050b 70%);height:100%;padding:52px 16px 0;color:#bfe9ff}
+.mc .top{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.2em}
+.mc .top b{color:#fff}
+.radar{position:relative;width:300px;height:300px;margin:18px auto 6px;border-radius:50%;
+ background:repeating-radial-gradient(circle,transparent 0 36px,rgba(127,220,255,.14) 37px 38px),radial-gradient(circle,#0c2740,#03101c);
+ box-shadow:0 0 0 1px rgba(127,220,255,.4),0 0 60px rgba(127,220,255,.2) inset}
+.radar::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(127,220,255,.35),transparent 70deg);animation:spin 4s linear infinite}
+.radar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(127,220,255,.25);box-shadow:150px 0 0 transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
+.radar .sun{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:radial-gradient(circle,#fff6d0,#ffb02e 55%,#ff6a00);box-shadow:0 0 40px #ffa200;animation:beat 2s ease-in-out infinite}
+@keyframes beat{50%{transform:scale(1.08)}}
+.blip{position:absolute;width:9px;height:9px;border-radius:50%;margin:-4.5px;animation:blip 4s linear infinite}
+.blip.b{background:#3ee07a;box-shadow:0 0 12px #3ee07a}.blip.s{background:#ff5a4e;box-shadow:0 0 12px #ff5a4e}
+.blip i{position:absolute;left:12px;top:-5px;font:700 9px/1 ui-monospace,Menlo,monospace;color:#fff;font-style:normal;white-space:nowrap}
+@keyframes blip{0%,100%{opacity:.35}8%{opacity:1;transform:scale(1.6)}20%{transform:scale(1)}}
+.gauges{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.ga{text-align:center;font-size:9px;letter-spacing:.14em}
+.ga svg{width:70px;height:70px;transform:rotate(-90deg)}
+.ga circle{fill:none;stroke-width:6}.ga .t{stroke:rgba(127,220,255,.12)}.ga .v{stroke:#7fdcff;stroke-linecap:round;filter:drop-shadow(0 0 4px #7fdcff);stroke-dasharray:0 200;animation:gfill 1.6s .3s forwards}
+@keyframes gfill{to{stroke-dasharray:var(--v) 200}}
+.ga b{display:block;font:800 15px ui-monospace,Menlo,monospace;color:#fff;margin-top:-46px;margin-bottom:30px}
+.log{margin-top:6px;border:1px solid rgba(127,220,255,.25);border-radius:12px;padding:10px 12px;font:11px/1.7 ui-monospace,Menlo,monospace;background:rgba(0,20,35,.6);height:128px;overflow:hidden;position:relative}
+.log p{white-space:nowrap;animation:logup 9s linear infinite}
+@keyframes logup{to{transform:translateY(-50%)}}
+.dock{position:absolute;left:12px;right:12px;bottom:14px;display:flex;justify-content:space-around;padding:10px;border-radius:22px;background:rgba(10,24,40,.85);border:1px solid rgba(127,220,255,.3);box-shadow:0 0 30px rgba(127,220,255,.15)}
+.dock span{display:flex;flex-direction:column;align-items:center;font-size:9px;letter-spacing:.12em;gap:3px}
+.dock span b{font-size:20px}.dock span.on{color:#fff;text-shadow:0 0 10px #7fdcff}
+.mc .bal{text-align:center;font:800 30px ui-monospace,Menlo,monospace;color:#fff;text-shadow:0 0 20px #7fdcff}
+.mc .bal small{display:block;font-size:11px;color:#3ee07a;letter-spacing:.1em}
+
+/* ============ 2. HOLO CARDS ============ */
+.hc{height:100%;background:linear-gradient(180deg,#120a2a,#05030c);padding:56px 0 0;overflow:hidden;position:relative}
+.hc .orb{position:absolute;border-radius:50%;filter:blur(40px);opacity:.55;animation:orb 12s ease-in-out infinite alternate}
+@keyframes orb{to{transform:translate(40px,60px) scale(1.2)}}
+.hc header{display:flex;justify-content:space-between;align-items:center;padding:0 22px;position:relative}
+.hc header b{font-size:22px}.hc header span{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#ff5fd2,#7fdcff)}
+.stack{position:relative;height:430px;margin-top:22px;perspective:1100px}
+.hcard{position:absolute;left:28px;right:28px;height:380px;border-radius:30px;padding:24px;
+ background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.22);
+ backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 30px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.3);overflow:hidden}
+.hcard::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 45%,transparent 60%);background-size:250% 100%;animation:sheen 5s ease-in-out infinite}
+@keyframes sheen{0%,60%{background-position:150% 0}100%{background-position:-60% 0}}
+.hcard.c3{transform:translateY(-34px) scale(.86) rotateX(8deg);opacity:.45}
+.hcard.c2{transform:translateY(-17px) scale(.93) rotateX(4deg);opacity:.7}
+.hcard.c1{animation:float 6s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-6px) rotateX(2deg) rotateY(-3deg)}}
+.hcard small{font-size:11px;letter-spacing:.18em;text-transform:uppercase;opacity:.7}
+.hcard .big{font:800 46px/1.05 -apple-system,system-ui;letter-spacing:-.03em;margin:8px 0 2px}
+.hcard .chip{display:inline-block;padding:5px 12px;border-radius:999px;background:rgba(62,224,122,.18);color:#5cf39a;font-weight:700;font-size:13px}
+.hcard svg{width:100%;height:120px;margin-top:18px}
+.hcard .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.hcard .row3 div{background:rgba(0,0,0,.2);border-radius:14px;padding:9px;text-align:center;font-size:11px;opacity:.9}
+.hcard .row3 b{display:block;font-size:17px}
+.dots{display:flex;justify-content:center;gap:7px;margin-top:4px}.dots i{width:7px;height:7px;border-radius:9px;background:rgba(255,255,255,.3)}.dots i.on{width:22px;background:#fff}
+.hc .pills{display:flex;gap:10px;padding:18px 22px;overflow:hidden}
+.hc .pills div{flex:0 0 auto;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);min-width:120px}
+.hc .pills small{font-size:10px;opacity:.6;letter-spacing:.1em}.hc .pills b{display:block;font-size:16px}
+
+/* ============ 3. TERMINAL ============ */
+.tm{height:100%;background:#020403;color:#38ff9c;padding:50px 10px 0;font:11px/1.45 ui-monospace,"SF Mono",Menlo,monospace;position:relative}
+.tm::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+.tm .bar{display:flex;justify-content:space-between;color:#ffb000;border-bottom:1px solid #0f3a25;padding-bottom:5px}
+.tm .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.tm .pane{border:1px solid #0f3a25;padding:6px;border-radius:4px;background:rgba(0,40,20,.25)}
+.tm .pane h4{color:#ffb000;font-size:10px;letter-spacing:.1em;margin-bottom:3px}
+.tm .wide{grid-column:1/3}
+.tm .q{display:grid;grid-template-columns:44px 1fr 52px 48px;gap:4px;align-items:center}
+.tm .sb{height:6px;background:linear-gradient(90deg,#38ff9c var(--w),#0f3a25 0)}
+.tm .sb.n{background:linear-gradient(90deg,#ff4d4d var(--w),#0f3a25 0)}
+.tm .flash{animation:tflash 1.8s steps(1) infinite}
+@keyframes tflash{50%{background:#38ff9c;color:#020403}}
+.tm .big{font-size:24px;color:#fff;text-shadow:0 0 12px #38ff9c}
+.tm .mini{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}.tm .mini i{height:13px}
+.tm .cmd{position:absolute;left:10px;right:10px;bottom:16px;border:1px solid #38ff9c;padding:9px;border-radius:4px;background:#031109;color:#fff}
+.tm .cmd::after{content:"▋";color:#38ff9c;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.tm .dn{color:#ff4d4d}.tm .am{color:#ffb000}
+
+/* ============ 4. ORBIT OS ============ */
+.oo{height:100%;background:radial-gradient(circle at 50% 42%,#1b1440,#05030f 65%);position:relative;overflow:hidden}
+.oo .stars{position:absolute;inset:0;background-image:radial-gradient(1px 1px at 20% 30%,#fff,transparent),radial-gradient(1px 1px at 70% 20%,#fff,transparent),radial-gradient(1.5px 1.5px at 40% 70%,#cfe,transparent),radial-gradient(1px 1px at 85% 60%,#fff,transparent),radial-gradient(1px 1px at 10% 80%,#fff,transparent),radial-gradient(1px 1px at 55% 45%,#fff,transparent);opacity:.8}
+.oo .glass{position:absolute;top:56px;left:16px;right:16px;display:flex;gap:8px}
+.oo .glass div{flex:1;padding:10px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(10px)}
+.oo .glass small{font-size:9px;letter-spacing:.14em;opacity:.65}.oo .glass b{display:block;font:800 16px ui-monospace,Menlo,monospace}
+.oo .core{position:absolute;left:50%;top:44%;width:64px;height:64px;margin:-32px;border-radius:50%;background:radial-gradient(circle,#fff8d8,#ffb52e 50%,#ff5a00);box-shadow:0 0 60px #ff9a00,0 0 120px #ff6a0066}
+.oo .ring{position:absolute;left:50%;top:44%;border-radius:50%;border:1px solid rgba(180,160,255,.25);transform:translate(-50%,-50%) rotateX(62deg)}
+.oo .menu{position:absolute;left:50%;top:44%;width:250px;height:250px;margin:-125px;animation:spin 40s linear infinite}
+.oo .menu span{position:absolute;width:52px;height:52px;margin:-26px;border-radius:50%;display:grid;place-items:center;font-size:20px;
+ background:rgba(30,22,70,.8);border:1px solid rgba(180,160,255,.5);box-shadow:0 0 18px rgba(150,120,255,.5);animation:spin 40s linear infinite reverse}
+.oo .menu span em{position:absolute;top:56px;font-size:9px;font-style:normal;letter-spacing:.1em;white-space:nowrap;color:#cbbcff}
+.oo .sheet{position:absolute;left:0;right:0;bottom:0;height:240px;border-radius:28px 28px 0 0;background:rgba(14,10,32,.92);border-top:1px solid rgba(180,160,255,.35);padding:10px 18px;box-shadow:0 -20px 60px rgba(120,80,255,.25)}
+.oo .sheet .grab{width:40px;height:5px;border-radius:5px;background:rgba(255,255,255,.3);margin:0 auto 12px}
+.oo .sheet h5{font-size:11px;letter-spacing:.16em;color:#cbbcff;margin-bottom:8px}
+.oo .tr{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.oo .comet{position:absolute;width:6px;height:6px;border-radius:50%;background:#3ee07a;box-shadow:0 0 12px #3ee07a,-14px 0 10px rgba(62,224,122,.4),-26px 0 8px rgba(62,224,122,.2);animation:comet 3s ease-in infinite}
+@keyframes comet{from{left:12%;top:24%;opacity:0}20%{opacity:1}to{left:50%;top:44%;opacity:0}}
+
+/* ============ 5. PULSE FEED ============ */
+.pf{height:100%;background:#000;position:relative;overflow:hidden}
+.pf .story{position:absolute;inset:0;padding:60px 22px 0;display:flex;flex-direction:column;background:radial-gradient(circle at 70% 25%,#0f5a3a,#02130c 70%)}
+.pf .prog{display:flex;gap:4px;position:absolute;top:52px;left:14px;right:14px}
+.pf .prog i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}
+.pf .prog i.done{background:#fff}.pf .prog i.now::after{content:"";display:block;height:100%;background:#fff;animation:prog 6s linear infinite}
+@keyframes prog{from{width:0}to{width:100%}}
+.pf .who{display:flex;align-items:center;gap:10px;margin-top:16px;font-weight:700}
+.pf .who i{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle,#fff6d0,#ffae2e);box-shadow:0 0 16px #ffae2e}
+.pf .who small{display:block;font-weight:400;opacity:.6;font-size:12px}
+.pf .emoji{font-size:110px;text-align:center;margin-top:40px;animation:bob 3s ease-in-out infinite;filter:drop-shadow(0 10px 30px rgba(62,224,122,.5))}
+@keyframes bob{50%{transform:translateY(-10px) rotate(-4deg)}}
+.pf .head{font:800 34px/1.1 -apple-system,system-ui;letter-spacing:-.02em;margin-top:18px}
+.pf .head em{font-style:normal;color:#5cf39a}
+.pf .sub{opacity:.75;margin-top:10px;padding-right:64px}
+.pf .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-right:64px}
+.pf .chips span{padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.1);font-size:13px;font-weight:600}
+.pf .acts{position:absolute;right:14px;bottom:110px;display:flex;flex-direction:column;gap:18px;align-items:center;font-size:11px}
+.pf .acts b{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.12);font-size:22px;margin-bottom:3px}
+.pf .cta{position:absolute;left:18px;right:18px;bottom:34px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pf .cta span{padding:16px;border-radius:18px;text-align:center;font-weight:800;font-size:16px}
+.pf .cta .no{background:rgba(255,255,255,.12)}.pf .cta .yes{background:#3ee07a;color:#02130c;box-shadow:0 0 30px rgba(62,224,122,.6)}
+.pf .peek{position:absolute;left:22px;right:22px;bottom:-30px;height:20px;border-radius:20px 20px 0 0;background:#1a1240}
+</style>
+</head>
+<body>
+<h1>5 new looks for your bot</h1>
+<p class="lead">Each one is a complete new layout, not just new colors. Tap through them. Everything uses sample numbers. Pick one (or mix parts) and I'll build it for real on both the stock and crypto sides.</p>
+<div class="pick">
+  <button class="on" data-c="1">1 · Mission Control</button><button data-c="2">2 · Holo Cards</button>
+  <button data-c="3">3 · Quant Terminal</button><button data-c="4">4 · Orbit OS</button><button data-c="5">5 · Pulse Feed</button>
+</div>
+
+<!-- 1 -->
+<section class="concept on" id="c1">
+  <div class="phone"><div class="mc">
+    <div class="top"><span>MISSION CONTROL</span><b>● LIVE</b></div>
+    <div class="bal mono" style="margin-top:14px">$102,486<small>▲ +$412.20 TODAY · +0.40%</small></div>
+    <div class="radar"><div class="sun"></div>
+      <span class="blip b" style="left:72%;top:28%;animation-delay:.4s"><i>NVDA</i></span>
+      <span class="blip s" style="left:22%;top:62%;animation-delay:1.6s"><i>TSLA</i></span>
+      <span class="blip b" style="left:64%;top:78%;animation-delay:2.6s"><i>AAPL</i></span>
+      <span class="blip b" style="left:30%;top:22%;animation-delay:3.3s"><i>META</i></span></div>
+    <div class="gauges">
+      <div class="ga"><svg viewBox="0 0 70 70"><circle class="t" cx="35" cy="35" r="28"/><circle class="v" cx="35" cy="35" r="28" style="--v:112"/></svg><b>64%</b>WIN RATE</div>
+      <div class="ga"><svg viewBox="0 0 70 70"><circle class="t" cx="35" cy="35" r="28"/><circle class="v" cx="35" cy="35" r="28" style="--v:70;stroke:#ffcf5a;filter:drop-shadow(0 0 4px #ffcf5a)"/></svg><b>40%</b>CASH USED</div>
+      <div class="ga"><svg viewBox="0 0 70 70"><circle class="t" cx="35" cy="35" r="28"/><circle class="v" cx="35" cy="35" r="28" style="--v:35;stroke:#3ee07a;filter:drop-shadow(0 0 4px #3ee07a)"/></svg><b>LOW</b>RISK</div>
+      <div class="ga"><svg viewBox="0 0 70 70"><circle class="t" cx="35" cy="35" r="28"/><circle class="v" cx="35" cy="35" r="28" style="--v:150;stroke:#ff5fd2;filter:drop-shadow(0 0 4px #ff5fd2)"/></svg><b>8/8</b>BOTS</div>
+    </div>
+    <div class="log"><p>09:31:04 ▸ SCAN 512 stocks · 8 bots online<br>09:31:09 ▸ <span class="up">BUY NVDA 3 @ 131.20</span> pullback · odds 64%<br>09:44:51 ▸ AI veto: skip SNAP (earnings)<br>10:02:13 ▸ <span class="down">SELL TSLA</span> stop −1.8%<br>10:15:40 ▸ <span class="up">SELL AMD +$84.10</span> target hit<br>10:21:02 ▸ trail raised: NVDA stop 128.90<br>09:31:04 ▸ SCAN 512 stocks · 8 bots online<br>09:31:09 ▸ <span class="up">BUY NVDA 3 @ 131.20</span> pullback · odds 64%<br>09:44:51 ▸ AI veto: skip SNAP (earnings)<br>10:02:13 ▸ <span class="down">SELL TSLA</span> stop −1.8%<br>10:15:40 ▸ <span class="up">SELL AMD +$84.10</span> target hit<br>10:21:02 ▸ trail raised: NVDA stop 128.90</p></div>
+    <div class="dock"><span class="on"><b>◎</b>RADAR</span><span><b>▤</b>TRADES</span><span><b>▦</b>CALENDAR</span><span><b>⚙</b>RISK</span><span><b>⛔</b>STOP</span></div>
+  </div></div>
+  <div class="notes"><h2>1 · Mission Control</h2><p class="tag">A spaceship cockpit. Everything important on one screen, no scrolling.</p>
+    <h3>Big ideas</h3><ul>
+      <li><b>Radar</b> replaces the galaxy on the home screen: a sweep circles and every stock the bots are watching blips as it passes. Buys blink green, sells red.</li>
+      <li><b>Four gauges</b>: win rate, cash in use, risk level, bots online. They fill up when you open the app.</li>
+      <li><b>Live mission log</b>: every scan, buy, AI veto and stop scrolls past like a flight recorder.</li>
+      <li><b>Dock</b> at the bottom with a big red STOP that pauses everything in one tap.</li>
+      <li>The full 3D galaxy is still one tap away (tap the radar).</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Serious, high-tech, "I'm in command"</span><b>Phone</b><span>Excellent: fits one screen</span><b>Computer</b><span>Radar center, log and gauges as side panels</span></div></div>
+</section>
+
+<!-- 2 -->
+<section class="concept" id="c2">
+  <div class="phone"><div class="hc">
+    <div class="orb" style="width:260px;height:260px;background:#ff5fd2;left:-80px;top:120px"></div>
+    <div class="orb" style="width:240px;height:240px;background:#4f7bff;right:-90px;top:380px;animation-delay:-5s"></div>
+    <header><b>Good morning ✦</b><span></span></header>
+    <div class="stack">
+      <div class="hcard c3"></div><div class="hcard c2"></div>
+      <div class="hcard c1"><small>Account</small><div class="big">$102,486</div><span class="chip">▲ $412 today</span>
+        <svg viewBox="0 0 300 120" preserveAspectRatio="none"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+          <path d="M0 90 C30 80 50 95 80 70 S130 60 160 66 S210 30 240 40 S280 15 300 10 L300 120 L0 120Z" fill="url(#hg)"/>
+          <path d="M0 90 C30 80 50 95 80 70 S130 60 160 66 S210 30 240 40 S280 15 300 10" fill="none" stroke="#fff" stroke-width="3"/></svg>
+        <div class="row3"><div><b>12</b>positions</div><div><b>64%</b>wins</div><div><b>3</b>trades today</div></div></div>
+    </div>
+    <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+    <div class="pills"><div><small>BEST TODAY</small><b class="up">NVDA +3.1%</b></div><div><small>WORST</small><b class="down">TSLA −1.8%</b></div><div><small>NEXT CHECK</small><b>2 min</b></div></div>
+  </div></div>
+  <div class="notes"><h2>2 · Holo Cards</h2><p class="tag">Soft, glassy and calm, like a luxury banking app from the future.</p>
+    <h3>Big ideas</h3><ul>
+      <li><b>Swipe a stack of glass cards</b>: Account → Today → Positions → Calendar → Galaxy. One idea per card, huge numbers.</li>
+      <li>Cards <b>float and tilt</b> with your phone's motion and a light sheen slides across them.</li>
+      <li>Glowing colored orbs drift in the background; colors shift with how your day is going (pink-blue when up, amber when down).</li>
+      <li><b>Pills</b> under the cards: best and worst stock today, and when the bots check next.</li>
+      <li>A morning greeting with a one-line summary of your night.</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Premium, simple, beautiful</span><b>Phone</b><span>Excellent: made for swiping</span><b>Computer</b><span>Cards fan out side by side</span></div></div>
+</section>
+
+<!-- 3 -->
+<section class="concept" id="c3">
+  <div class="phone"><div class="tm">
+    <div class="bar"><span>QUANT/TERM v2</span><span>NYSE ● OPEN 4h12m</span></div>
+    <div class="grid">
+      <div class="pane wide"><h4>EQUITY</h4><span class="big">$102,486.12</span> <span>+412.20 (+0.40%)</span></div>
+      <div class="pane wide"><h4>WATCH · MOMENTUM RANK</h4>
+        <div class="q"><b>NVDA</b><div class="sb" style="--w:92%"></div><span>131.20</span><span class="flash">+3.1%</span></div>
+        <div class="q"><b>AVGO</b><div class="sb" style="--w:86%"></div><span>182.44</span><span>+1.9%</span></div>
+        <div class="q"><b>META</b><div class="sb" style="--w:80%"></div><span>612.10</span><span>+1.2%</span></div>
+        <div class="q"><b>AAPL</b><div class="sb" style="--w:61%"></div><span>228.02</span><span>+0.4%</span></div>
+        <div class="q"><b>TSLA</b><div class="sb n" style="--w:40%"></div><span class="dn">242.18</span><span class="dn">-1.8%</span></div>
+        <div class="q"><b>INTC</b><div class="sb n" style="--w:22%"></div><span class="dn">20.31</span><span class="dn">-2.4%</span></div></div>
+      <div class="pane"><h4>FILLS</h4>10:15 <span>S AMD +84.10</span><br>10:02 <span class="dn">S TSLA -41.20</span><br>09:31 B NVDA 3@131<br>09:30 B META 1@604</div>
+      <div class="pane"><h4>RISK</h4>CAP &nbsp;$5,000<br>USED $2,014 <span class="am">40%</span><br>DAY LOSS LIM -3%<br>BOTS 8/8 <span>OK</span></div>
+      <div class="pane"><h4>DEC P&amp;L</h4><div class="mini">
+        <i style="background:#0f3a25"></i><i style="background:#38ff9c"></i><i style="background:#1a8f55"></i><i style="background:#ff4d4d"></i><i style="background:#38ff9c"></i><i style="background:#0f3a25"></i><i style="background:#0f3a25"></i>
+        <i style="background:#1a8f55"></i><i style="background:#ff4d4d"></i><i style="background:#38ff9c"></i><i style="background:#38ff9c"></i><i style="background:#1a8f55"></i><i style="background:#0f3a25"></i><i style="background:#0f3a25"></i>
+        <i style="background:#38ff9c;outline:1px solid #fff"></i></div></div>
+      <div class="pane"><h4>AI DESK</h4>CLAUDE: BUY 7/10<br>GROK: SKIP 4/10<br><span class="am">VETO MODE ON</span></div>
+    </div>
+    <div class="cmd">&gt; buy nvda 2 </div>
+  </div></div>
+  <div class="notes"><h2>3 · Quant Terminal</h2><p class="tag">A pro trading terminal: dense, fast, every number visible, green on black.</p>
+    <h3>Big ideas</h3><ul>
+      <li><b>Everything on one dense screen</b>: equity, watchlist ranked by momentum (with strength bars), fills, risk, mini P&amp;L calendar and the AI desk.</li>
+      <li><b>Command bar</b>: type "pause", "sell tsla", "calendar", "why nvda" and it does it (every trade still asks for your yes).</li>
+      <li>Prices <b>flash</b> when they tick; a retro scanline screen and blinking cursor.</li>
+      <li>Keyboard shortcuts on a computer (P = pause, C = calendar, / = search).</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Hacker / Wall Street pro</span><b>Phone</b><span>Good: small text, lots of info</span><b>Computer</b><span>Excellent: a full multi-panel terminal</span></div></div>
+</section>
+
+<!-- 4 -->
+<section class="concept" id="c4">
+  <div class="phone"><div class="oo"><div class="stars"></div>
+    <div class="glass"><div><small>ACCOUNT</small><b>$102,486</b></div><div><small>TODAY</small><b class="up">+$412</b></div><div><small>BOTS</small><b>8/8</b></div></div>
+    <div class="ring" style="width:150px;height:150px"></div><div class="ring" style="width:250px;height:250px"></div><div class="ring" style="width:340px;height:340px"></div>
+    <div class="core"></div><span class="comet"></span>
+    <div class="menu">
+      <span style="left:50%;top:0">▤<em>TRADES</em></span><span style="left:100%;top:50%">▦<em>CALENDAR</em></span>
+      <span style="left:50%;top:100%">⚙<em>RISK</em></span><span style="left:0;top:50%">₿<em>CRYPTO</em></span></div>
+    <div class="sheet"><div class="grab"></div><h5>LATEST · SWIPE UP FOR MORE</h5>
+      <div class="tr"><span>🟢 Bought <b>NVDA</b></span><span class="mono">3 @ $131.20</span></div>
+      <div class="tr"><span>💰 Sold <b>AMD</b></span><span class="mono up">+$84.10</span></div>
+      <div class="tr"><span>🔻 Sold <b>TSLA</b></span><span class="mono down">−$41.20</span></div></div>
+  </div></div>
+  <div class="notes"><h2>4 · Orbit OS</h2><p class="tag">The galaxy becomes the whole app, like an operating system from space.</p>
+    <h3>Big ideas</h3><ul>
+      <li><b>Full-screen galaxy</b> is home. No page to scroll: the numbers float on glass pills at the top.</li>
+      <li><b>An orbiting ring menu</b> circles the sun: Trades, Calendar, Risk and Crypto are moons you tap to open.</li>
+      <li><b>One bottom sheet</b> for everything: pull it up for lists, swipe down to return to space.</li>
+      <li>Switching to crypto <b>warps</b> to the other galaxy.</li>
+      <li>Each trade fires its bolt into the sun right in front of you (the animation you liked, center stage).</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Immersive, playful, the most "wow"</span><b>Phone</b><span>Excellent: like an app, not a website</span><b>Computer</b><span>Galaxy fills the screen, sheet docks on the right</span></div></div>
+</section>
+
+<!-- 5 -->
+<section class="concept" id="c5">
+  <div class="phone"><div class="pf"><div class="story">
+    <div class="prog"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i></div>
+    <div class="who"><i></i><div>The Sun (trading bot)<small>10:15 AM · 3 of 5 today</small></div></div>
+    <div class="emoji">💰</div>
+    <div class="head">Sold AMD for <em>+$84.10</em></div>
+    <div class="sub">It hit the target 2 days after the bot bought it on a pullback. That's your 3rd winning sale this week.</div>
+    <div class="chips"><span>+6.2%</span><span>held 2 days</span><span>odds were 64%</span></div>
+    <div class="acts"><span><b>📈</b>chart</span><span><b>🤖</b>why</span><span><b>📅</b>day</span></div>
+    <div class="cta"><span class="no">Skip</span><span class="yes">Next story ›</span></div>
+  </div><div class="peek"></div></div></div>
+  <div class="notes"><h2>5 · Pulse Feed</h2><p class="tag">Your day told as stories, like Instagram: one thing at a time, full screen.</p>
+    <h3>Big ideas</h3><ul>
+      <li><b>Stories</b>: "Bought NVDA", "Sold AMD +$84", "AI said skip SNAP", "You're up $412 today". Tap to go to the next one.</li>
+      <li>Each story explains <b>why</b> in plain words, with buttons for the chart, the bot's reasoning and the day in the calendar.</li>
+      <li><b>Approve trades by swiping</b>: when "approve every buy" is on, a buy appears as a story with Skip / Approve.</li>
+      <li>A morning recap story and an end-of-day story with your score.</li>
+      <li>The galaxy and full lists are still there, one swipe down.</li></ul>
+    <h3>Best for</h3><div class="fit"><b>Feel</b><span>Friendly, easy, fun to check</span><b>Phone</b><span>Excellent: one thumb</span><b>Computer</b><span>Story column next to the galaxy</span></div></div>
+</section>
+
+<script>
+document.querySelector(".pick").addEventListener("click", e => {
+  const b = e.target.closest("[data-c]"); if (!b) return;
+  document.querySelectorAll(".pick button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".concept").forEach(c => c.classList.toggle("on", c.id === "c" + b.dataset.c));
+});
+</script>
+</body>
+</html>
