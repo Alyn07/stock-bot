@@ -1,0 +1,11 @@
+# Railway: runs Options City (python -m city) from the repo's Dockerfile.
+# Add a Volume mounted at /app/state in Railway so the Schwab sign-in and open positions survive restarts.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+startCommand = "python -m city"
+healthcheckPath = "/healthz"
+healthcheckTimeout = 120
+restartPolicyType = "ALWAYS"

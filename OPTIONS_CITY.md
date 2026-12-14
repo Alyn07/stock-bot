@@ -22,18 +22,54 @@ Schwab has no paper account, which is why PAPER is simulated fills on real quote
 live settings is missing, it falls back to PAPER and the badge says so. In LIVE mode the page opens
 straight to today, and it won't start without `DASHBOARD_PASSWORD`.
 
-## Setting up real-money trading
+## Setting up real-money trading (on Railway)
 
-1. **Schwab app.** At developer.schwab.com, in the app you already made for the stock bot, add the
-   callback URL `https://<options-city service>.onrender.com/schwab/callback`. If Schwab won't take a
-   second URL on that app, create a second app (Trader API, Individual) with this URL.
-2. **Render.** Approve the `options-city` service in the Blueprint, then set:
-   `SCHWAB_APP_KEY`, `SCHWAB_APP_SECRET`, `SCHWAB_CALLBACK_URL` (the URL above), `DASHBOARD_PASSWORD`,
-   `MAX_CAPITAL` (for example `1000`) and `CONFIRM_LIVE_TRADING=yes`. `BOT_MODE` is already `live`.
-3. **Sign in.** Open the city, press **CONNECT SCHWAB**, log in at Schwab and allow access. The badge
-   turns red **LIVE**. Schwab makes you sign in again every 7 days; the button comes back as
-   "RECONNECT SCHWAB · 1.2d left" before it runs out.
-4. **Options approval.** Your Schwab account needs options trading approved for buying calls and puts.
+The repo has a `railway.toml`, so Railway knows how to build and start the city.
+
+**1. Create the service**
+1. Go to **railway.com**, sign in with GitHub, and pick a plan (Hobby is about $5/month plus usage).
+2. Click **New Project** → **Deploy from GitHub repo** → **stock-bot**. If Railway asks, allow it to
+   see the repo.
+3. Railway starts building right away. If you're asked for a branch, choose **main**.
+
+**2. Add a volume** (keeps the Schwab sign-in and open positions across restarts)
+1. In the project, right-click the service (or use **+ Create** / **⌘K**) → **Add Volume**.
+2. Set the **Mount path** to `/app/state`.
+
+**3. Get a web address**
+1. Open the service → **Settings** → **Networking** → **Generate Domain**.
+2. You get something like `https://stock-bot-production-abcd.up.railway.app`.
+
+**4. Add the callback URL to your Schwab app**
+1. At developer.schwab.com, open **Dashboard** → **Apps** → your app → **Modify**.
+2. Add `https://<your railway address>/schwab/callback` to **Callback URL**. Keep the old URL, separated
+   by a comma, or make a second app if it won't take two.
+3. Wait for **Ready for use**, and note the **App Key** and **Secret**.
+
+**5. Set the variables.** Open the service → **Variables** → **+ New Variable** (or **Raw Editor** to
+paste them all):
+
+```
+BOT_MODE=live
+SCHWAB_APP_KEY=<your App Key>
+SCHWAB_APP_SECRET=<your Secret>
+SCHWAB_CALLBACK_URL=https://<your railway address>/schwab/callback
+DASHBOARD_PASSWORD=<a long password you make up>
+MAX_CAPITAL=500
+CONFIRM_LIVE_TRADING=yes
+```
+
+Railway redeploys on its own when you save.
+
+**6. Connect Schwab**
+1. Open your Railway address and sign in as `bot` with your `DASHBOARD_PASSWORD`.
+2. Press **CONNECT SCHWAB**, log in at Schwab, pick the account, and click **Allow**.
+3. The badge turns red **LIVE**. If it says PAPER, hover over it to see which setting is missing.
+
+Schwab makes you sign in again every 7 days. The button comes back as
+"RECONNECT SCHWAB · 1.2d left" before it runs out.
+
+**Options approval:** the Schwab account needs options trading approved for buying calls and puts.
 
 **STOP ALL** (red button, top right) sells every position the bots hold and stops them until the next
 trading day, even across restarts. Positions you opened yourself are never touched.
@@ -50,7 +86,7 @@ trading day, even across restarts. Positions you opened yourself are never touch
   (sources below). Same-day options lose value fast, and the bid/ask spread is a big slice of a cheap
   option. Watch the real results, not the replay.
 - **The bots only sell what they bought.** If the service is down at 3:50 pm, a 0DTE position can expire.
-  The Render plan stays always on and positions are saved, but check the Schwab app on days you know
+  Railway keeps it running and positions are saved, but check the Schwab app on days you know
   something went wrong.
 
 ## The five workers
@@ -146,4 +182,5 @@ city/
   server.py       web server: /api/status, /api/replay, /api/live, /api/stop-all, /schwab/connect
   static/         the 3D city (three.js bundled in vendor/, MIT license)
 tests/test_city.py   includes a fake Schwab that answers like the real API
+railway.toml         how Railway builds and starts it
 ```
