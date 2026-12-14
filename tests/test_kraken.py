@@ -337,10 +337,40 @@ def test_hunter_buys_the_top_mover_across_the_whole_exchange(tmp_path, fake):
     ex = crypto_rules(make(tmp_path, fake))
     assert ex.hunt() is None                                   # off unless No limits is on
     ex.set_no_limits(True); ex._last_hunt = 0
-    assert ex.hunt() == "Buy DOGE/USD sent."
+    assert "Buy DOGE/USD sent." in ex.hunt()
     plan = ex.plans["DOGE/USD"]
     assert abs(plan["stop"] / plan["entry"] - .88) < 1e-9 and abs(plan["target"] / plan["entry"] - 1.25) < 1e-9
     assert ex.hunt() is None                                   # waits 10 minutes between hunts
     ex._last_hunt = 0
-    assert ex.hunt() == "Buy ETH/USD sent."                    # DOGE held: next best
+    assert "Buy ETH/USD sent." in ex.hunt()                    # DOGE held: next best
     assert "No-limits hunter" in ex.recent_trades[0]["reason"]
+
+
+
+def test_hunter_with_little_money_skips_coins_it_cant_afford(tmp_path, fake):
+    """Like the live account: about $5. DOGE (min order $8) and ETH ($6) can't be bought; BTC ($4.50) can."""
+    fake.CHANGE = {"XDGUSD": .25, "XETHZUSD": .09, "XXBTZUSD": .02}
+    fake.bal.update(ZUSD=5.0, XETH=0.0)
+    ex = crypto_rules(make(tmp_path, fake))
+    ex.set_no_limits(True)
+    msg = ex.hunt()
+    assert "Buy BTC/USD sent." in msg, msg
+    h = ex.snapshot()["hunter"]
+    assert h["ok"] and [t["symbol"] for t in h["tried"]] == ["DOGE/USD", "ETH/USD"]
+    assert "minimum order $8.00" in h["tried"][0]["why"]
+    assert ex.notices[0]["text"].startswith("Hunter: bought BTC/USD")
+    assert ex.broker.cash_available() >= 0
+
+
+def test_hunter_says_why_when_nothing_fits(tmp_path, fake):
+    fake.bal.update(ZUSD=1.0, XETH=0.0)
+    ex = crypto_rules(make(tmp_path, fake))
+    ex.set_no_limits(True)
+    assert ex.hunt() == "nothing bought this round"
+    assert "minimum order" in ex.snapshot()["hunter"]["tried"][0]["why"] and "Hunter: nothing bought" in ex.notices[0]["text"]
+
+
+def test_switches_come_back_after_a_restart_without_a_disk(tmp_path, fake, monkeypatch):
+    monkeypatch.setenv("CRYPTO_MEME_MODE", "on"); monkeypatch.setenv("CRYPTO_NO_LIMITS", "on")
+    ex = make(tmp_path, fake)
+    assert ex.meme_mode and ex.no_limits

@@ -218,8 +218,8 @@ class ExecutionBot:
     def _load_flag(self, name: str) -> bool:
         try:
             return bool(json.loads(self.meme_path.read_text()).get(name))
-        except Exception:
-            return False
+        except Exception:   # nothing saved (e.g. Render restarted without a disk): the Render setting decides
+            return os.getenv("CRYPTO_" + name.upper(), "").strip().lower() in ("on", "yes", "1", "true")
 
     def _save_meme(self) -> None:
         try:
@@ -238,6 +238,7 @@ class ExecutionBot:
         self.no_limits = bool(on)
         if on:
             self.meme_mode = True
+            self._last_hunt = 0   # hunt right away
         self._save_meme()
         log.warning("NO-LIMITS meme mode %s from phone", "ON" if on else "OFF")
         return ("No limits on: the crypto bot buys any coin it finds, including the hunter's pick of the coin rising most "
@@ -283,24 +284,34 @@ class ExecutionBot:
         self._last_hunt = time.time()
         held = self.positions()
         if len(held) >= self.NO_LIMITS_MAX:
-            return None
+            return self._hunt_report(f"holding {len(held)} coins already (the most at once)", [])
         recent = getattr(self, "_hunted", {})
+        live = self.cfg.broker == "kraken" and self.cfg.mode != "sim"
         try:
-            if self.cfg.broker == "kraken" and self.cfg.mode != "sim":
-                from .kraken import movers
-                ranked = movers()
+            if live:
+                from .kraken import movers, pairs
+                ranked, ps = movers(), pairs()
             else:   # practice: the coins the scanners watch, ranked by today's move
-                ranked = sorted(({"symbol": s, "change_pct": v["change_pct"], "price": v["price"]}
-                                 for s, v in self.stats.items() if v.get("change_pct") is not None and v.get("price")),
-                                key=lambda m: -m["change_pct"])
+                ranked, ps = sorted(({"symbol": s, "change_pct": v["change_pct"], "price": v["price"]}
+                                     for s, v in self.stats.items() if v.get("change_pct") is not None and v.get("price")),
+                                    key=lambda m: -m["change_pct"]), {}
+            spend = min(self.risk.budget(self.broker.equity()), self.broker.cash_available() * 0.98)
         except Exception as e:
             log.warning("hunter: %s", e)
-            return None
+            return self._hunt_report(f"couldn't read the market: {str(e)[:140]}", [])
+        tried = []
         for m in ranked:
-            sym = m["symbol"]
+            sym, p = m["symbol"], float(m["price"])
+            if len(tried) >= 12:
+                break
             if sym in held or m["change_pct"] <= 0 or time.time() - recent.get(sym, 0) < 6 * 3600:
                 continue
-            p = float(m["price"])
+            info = ps.get(sym)
+            if info:
+                need = max(info.get("ordermin", 0) * p, info.get("costmin", 0))
+                if need > spend:
+                    tried.append((sym, f"minimum order ${need:,.2f} is more than the ${spend:,.2f} available"))
+                    continue
             plan = {"entry": p, "stop": p * (1 - self.HUNT_STOP), "target": p * (1 + self.HUNT_TARGET),
                     "risk_per_share": p * self.HUNT_STOP, "reward_risk": self.HUNT_TARGET / self.HUNT_STOP, "max_days": self.HUNT_DAYS}
             sig = Signal(sym, "buy", p, f"No-limits hunter: rising most today (+{m['change_pct']:.1f}%)", -1,
@@ -309,10 +320,23 @@ class ExecutionBot:
             recent[sym] = time.time()
             self._hunted = recent
             self._note_signal(sig)
-            msg = self.handle_signal(sig)
+            msg = self.handle_signal(sig) or "waiting for your approval on the Plan tab"
             log.info("hunter: %s -> %s", sym, msg)
-            return msg
-        return None
+            if msg.startswith("Buy") or msg.startswith("waiting"):
+                return self._hunt_report(f"{sym} (+{m['change_pct']:.1f}% today): {msg}", tried, ok=True)
+            tried.append((sym, msg))
+        if not ranked:
+            return self._hunt_report("no coin is up today", tried)
+        return self._hunt_report("nothing bought this round", tried)
+
+    def _hunt_report(self, text: str, tried: list, ok: bool = False) -> str:
+        self.hunter = {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "ok": ok, "result": text,
+                       "tried": [{"symbol": s, "why": w[:160]} for s, w in tried[:8]]}
+        if ok or getattr(self, "_last_hunt_text", None) != text:   # tell the phone, without repeating itself
+            self._last_hunt_text = text
+            extra = "" if ok or not tried else " (tried " + "; ".join(f"{s}: {w[:70]}" for s, w in tried[:3]) + ")"
+            self.notice(f"Hunter: {'bought ' if ok else ''}{text}{extra}")
+        return text
 
     def set_meme_mode(self, on: bool) -> str:
         if self.desk != "crypto":
@@ -796,6 +820,7 @@ class ExecutionBot:
                 "ai": {"enabled": self.ai.enabled, "mode": self.ai.mode, "models": self.ai.names(),
                        "calls_today": self.ai.calls, "max_calls": self.ai.max_calls},
                 "whales": self.whales.snapshot() if self.whales else None,
+                "hunter": getattr(self, "hunter", None),
                 "playbook": {"approve_mode": self.approve_mode, "meme_mode": self.meme_mode, "no_limits": self.no_limits,
                              "buys_today": self.buys_today,
                              "ticket_minutes": self.pb.get("ticket_minutes", 15),

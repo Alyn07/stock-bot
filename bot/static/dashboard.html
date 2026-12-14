@@ -3550,6 +3550,13 @@ $("list").addEventListener("toggle", e => {
         ? "On: buys ANY coin, skipping the safety checks (market trend, odds, chasing, whales, trades per day, daily loss). Every 10 minutes the hunter also buys the coin rising most today across all of Kraken (about 500 coins), stop 12% below, target 25% above, out within 7 days. Up to 4 coins, about 30% of the budget each, only the money in your account."
         : "Off. Turn on to let the bots buy any coin on the exchange with none of the safety checks, including a hunter that buys whatever is rising most today. Losses are likely; it can only use the money in your account."}</small></span>
       <button class="switch${pb.no_limits ? " on" : ""}" id="nolimSw" aria-label="No limits" aria-pressed="${!!pb.no_limits}"></button></div>`;
+    if (DESK === "crypto" && pb.no_limits) {
+      const H = d.hunter, when = H ? new Date(H.time).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+      h += `<div class="sect">🎯 Hunter · buys today's biggest riser every 10 minutes</div>`;
+      h += H ? row(`${H.ok ? "✅" : "⏳"} ${esc(H.result)}`, `last run ${esc(when)}`, "", "", H.ok ? "up" : "")
+          + (H.tried || []).map(t => row(`· ${esc(t.symbol)}`, esc(t.why), "", "skipped", "")).join("")
+        : row("⏳ Starting", "first run within a minute of No limits going on", "", "", "");
+    }
     if (DESK === "crypto" && pb.meme_mode && d.whales) {
       const W = d.whales, icon = {buying: "🟢", selling: "🔴", mixed: "⚪", unknown: "…"};
       h += `<div class="sect">🐋 Whale watch · top 10 traders of each coin, last 24 hours</div>`;
