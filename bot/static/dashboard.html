@@ -845,6 +845,7 @@ function launchStrike(t) {
   const label = t.action === "buy" ? `BUY ${t.symbol}` : t.profit == null ? `SOLD ${t.symbol}`
     : `${t.profit >= 0 ? "+" : "−"}$${Math.abs(t.profit).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${t.symbol}`;
   if (s) s.heat = 1;
+  fleetSalute();
   const ang = Math.random() * Math.PI * 2;   // a moon we can't see: come in from the edge of space
   const from = s && (s.x || s.y) ? null : [SX + Math.cos(ang) * RX * 1.15, SY + Math.sin(ang) * RY * 1.15];
   strikes.push({s, from, kind, col: STRIKE_COL[kind], label, t: 0, trail: [], spin: Math.random() < .5 ? 1 : -1,
@@ -935,6 +936,237 @@ function drawStrikes(dt) {
     cv.style.transform = shake ? `translate(${((Math.random() - .5) * m).toFixed(1)}px,${((Math.random() - .5) * m).toFixed(1)}px)` : "";
   }
 }
+
+// ---- The fleet: spaceships patrol the system, dogfight, blast asteroids with lasers; and strange sightings in the sky ----
+const fleet = [], lasers = [], booms = [];
+let fleetT = 0, sighting = null, nextSighting = 7, sightN = 0, bgEvent = null;
+const SHIPS = [
+  {kind: "fighter", hull: "#d9dee8", trim: "#ff5a4e", glow: "90,200,255", speed: 95, size: 1},
+  {kind: "fighter", hull: "#c9d2e2", trim: "#3ee07a", glow: "120,255,190", speed: 100, size: .95},
+  {kind: "freighter", hull: "#a9a294", trim: "#ffbf47", glow: "255,170,80", speed: 42, size: 1.5},
+  {kind: "scout", hull: "#e8e2ff", trim: "#b58cff", glow: "200,150,255", speed: 130, size: .8},
+];
+function shipWaypoint() {   // somewhere in the system, never inside the sun
+  for (let k = 0; k < 8; k++) { const a = Math.random() * 6.283, d = .35 + Math.random() * .75;
+    const x = SX + Math.cos(a) * RX * d * 1.1, y = SY + Math.sin(a) * RY * d * 1.1;
+    if (x > 20 && x < W - 20 && y > 20 && y < H - 20) return [x, y]; }
+  return [SX + RX * .6, SY];
+}
+function spawnShip(type, x, y) {
+  const t = type || SHIPS[fleet.length % SHIPS.length], a = Math.random() * 6.283;
+  const s = {...t, x: x ?? SX + Math.cos(a) * RX * 1.2, y: y ?? SY + Math.sin(a) * RY * 1.2, h: Math.random() * 6.283, trail: [], wp: shipWaypoint(), cool: 1 + Math.random() * 3, bank: 0, hp: 1};
+  fleet.push(s); return s;
+}
+function steer(s, tx, ty, dt, turn = 2.2) {
+  const want = Math.atan2(ty - s.y, tx - s.x); let d = want - s.h; d = Math.atan2(Math.sin(d), Math.cos(d));
+  const r = Math.max(-turn * dt, Math.min(turn * dt, d)); s.h += r; s.bank += (r / dt * .25 - s.bank) * Math.min(1, dt * 4);
+}
+function drawShip(s, kz) {
+  const z = s.size * 1.6 * Math.max(1, SIZEK) / kz;
+  cx.save(); cx.translate(s.x, s.y); cx.rotate(s.h); cx.scale(z, z * (1 - Math.min(.45, Math.abs(s.bank) * .5)));
+  const fl = 5 + Math.random() * 4 + (s.boost || 0) * 10;   // engine flame
+  const g = cx.createLinearGradient(-6, 0, -6 - fl, 0); g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(.3, `rgba(${s.glow},.85)`); g.addColorStop(1, `rgba(${s.glow},0)`);
+  cx.fillStyle = g; cx.beginPath(); cx.moveTo(-5, -1.8); cx.lineTo(-6 - fl, 0); cx.lineTo(-5, 1.8); cx.fill();
+  const hull = cx.createLinearGradient(0, -6, 0, 6); hull.addColorStop(0, "#fff"); hull.addColorStop(.45, s.hull); hull.addColorStop(1, "#4a505c");
+  cx.fillStyle = hull; cx.strokeStyle = "rgba(0,0,0,.55)"; cx.lineWidth = .5;
+  if (s.kind === "freighter") {
+    cx.beginPath(); cx.roundRect ? cx.roundRect(-6, -3, 13, 6, 1.5) : cx.rect(-6, -3, 13, 6); cx.fill(); cx.stroke();
+    cx.fillStyle = "#6d6658"; for (let k = 0; k < 3; k++) cx.fillRect(-4 + k * 3.4, -4.2, 2.6, 8.4);
+    cx.fillStyle = s.trim; cx.fillRect(6, -1.5, 2.5, 3);
+  } else if (s.kind === "scout") {
+    cx.beginPath(); cx.moveTo(9, 0); cx.lineTo(-5, -5); cx.lineTo(-3, 0); cx.lineTo(-5, 5); cx.closePath(); cx.fill(); cx.stroke();
+    cx.fillStyle = s.trim; cx.fillRect(-4, -.6, 6, 1.2);
+  } else {   // fighter: nose, swept wings with colored tips, twin cannons
+    cx.beginPath(); cx.moveTo(10, 0); cx.lineTo(2, -2.2); cx.lineTo(-2, -7); cx.lineTo(-5, -7); cx.lineTo(-4, -2); cx.lineTo(-6, -1.6); cx.lineTo(-6, 1.6); cx.lineTo(-4, 2); cx.lineTo(-5, 7); cx.lineTo(-2, 7); cx.lineTo(2, 2.2); cx.closePath(); cx.fill(); cx.stroke();
+    cx.fillStyle = s.trim; cx.fillRect(-5, -7.2, 3, 1.4); cx.fillRect(-5, 5.8, 3, 1.4);
+    cx.fillStyle = "#59606c"; cx.fillRect(0, -5.6, 5, .9); cx.fillRect(0, 4.7, 5, .9);
+  }
+  const ck = cx.createRadialGradient(3, -.6, 0, 3, 0, 2.6); ck.addColorStop(0, "#e6fbff"); ck.addColorStop(1, `rgba(${s.glow},.9)`);   // cockpit glass
+  cx.fillStyle = ck; cx.beginPath(); cx.ellipse(s.kind === "freighter" ? 5 : 3, 0, 2.4, 1.3, 0, 0, 6.283); cx.fill();
+  if ((clock * 2 + s.size) % 1 < .5) { cx.fillStyle = "#ff453a"; cx.fillRect(-2, -7.5, 1.2, 1.2); cx.fillStyle = "#30d158"; cx.fillRect(-2, 6.3, 1.2, 1.2); }   // nav lights
+  cx.restore();
+}
+function fireLaser(s, tx, ty, col, target) {
+  const a = Math.atan2(ty - s.y, tx - s.x) + (Math.random() - .5) * .04, sp = 520;
+  for (const off of s.kind === "fighter" ? [-4, 4] : [0]) {
+    const ox = -Math.sin(s.h) * off * s.size, oy = Math.cos(s.h) * off * s.size;
+    if (lasers.length < 60) lasers.push({x: s.x + ox, y: s.y + oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: Math.hypot(tx - s.x, ty - s.y) / sp + .02, col, target, tx, ty});
+  }
+}
+function boom(x, y, col, big = 1) {
+  booms.push({x, y, t: 0, col, big});
+  burst(x, y, col, Math.round(14 * big), 60 * big, .8, 1.6);
+  burst(x, y, "255,240,200", Math.round(6 * big), 30 * big, .5, 1.2);
+}
+function shipSay(text) { if (typeof lastThought !== "undefined") lastThought = text; }
+
+// one-shot happenings, a new one every 15-30 seconds
+const SIGHTINGS = ["ufo", "mothership", "wormhole", "dogfight", "supernova", "ufo", "wormhole", "mothership"];
+function startSighting() {
+  const kind = SIGHTINGS[sightN++ % SIGHTINGS.length];
+  if (kind === "mothership" || kind === "supernova") { bgEvent = {kind, t: 0, x: Math.random() * W, y: H * (.08 + Math.random() * .25), dir: Math.random() < .5 ? 1 : -1};
+    shipSay(kind === "mothership" ? "🛸 Something <b>huge</b> is passing over the system…" : "💥 A star just exploded, far away");
+    return; }
+  if (kind === "dogfight") {
+    const a = fleet.find(s => s.kind === "fighter") || spawnShip(SHIPS[0]), b = fleet.find(s => s.kind === "fighter" && s !== a) || spawnShip(SHIPS[1]);
+    sighting = {kind, t: 0, a, b}; shipSay("⚔️ Dogfight near the sun!"); return;
+  }
+  if (kind === "wormhole") { const [x, y] = shipWaypoint(); sighting = {kind, t: 0, x, y, spawned: false}; shipSay("🌀 A wormhole is opening…"); return; }
+  const moons = (typeof bySym !== "undefined" ? Object.values(bySym) : []).filter(s => s.x && s.y && s.x > 50 && s.x < W - 50 && s.y > 110 && Math.hypot(s.x - SX, s.y - SY) > RX * .35);
+  const m = moons[Math.floor(Math.random() * moons.length)];
+  if (!m) return;
+  const fromL = Math.random() < .5;
+  sighting = {kind: "ufo", t: 0, m, x: fromL ? -40 : W + 40, y: H * .1, phase: "in"};
+  shipSay(`🛸 Unidentified object approaching <b>${xe(m.sym)}</b>`);
+}
+
+function drawSkyEvents(dt) {   // background layer (screen space, behind the planets)
+  if (still || !bgEvent || !W) return;   // W is 0 while the galaxy is off screen
+  const e = bgEvent; e.t += dt;
+  if (e.kind === "supernova") {
+    const k = e.t / 3.2; if (k >= 1) { bgEvent = null; return; }
+    const a = k < .08 ? k / .08 : 1 - (k - .08) / .92, r = 4 + k * 70;
+    cx.save(); cx.globalCompositeOperation = "lighter";
+    const g = cx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r); g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(.2, `rgba(160,200,255,${a * .6})`); g.addColorStop(1, "rgba(120,80,255,0)");
+    cx.fillStyle = g; cx.beginPath(); cx.arc(e.x, e.y, r, 0, 6.283); cx.fill();
+    cx.strokeStyle = `rgba(255,255,255,${a * .8})`; cx.lineWidth = 1;   // diffraction spikes
+    for (const [dx, dy] of [[1, 0], [0, 1], [.7, .7], [.7, -.7]]) { const L = (dx * dy ? 18 : 34) * (1 - k * .5); cx.beginPath(); cx.moveTo(e.x - dx * L, e.y - dy * L); cx.lineTo(e.x + dx * L, e.y + dy * L); cx.stroke(); }
+    cx.strokeStyle = `rgba(180,140,255,${a * .5})`; cx.beginPath(); cx.arc(e.x, e.y, r * 1.3, 0, 6.283); cx.stroke();
+    cx.restore(); return;
+  }
+  // the mothership: a vast dark hull drifting over, lit by rows of windows
+  const span = Math.min(W * .9, 520), dur = (W + span) / 48, k = e.t / dur;
+  if (k >= 1) { bgEvent = null; return; }
+  const x = e.dir > 0 ? -span * .3 + k * (W + span) : W + span * .3 - k * (W + span), y = Math.max(46, H * .15), h = span * .16;
+  cx.save(); cx.translate(x, y); if (e.dir < 0) cx.scale(-1, 1);
+  const body = cx.createLinearGradient(0, -h, 0, h); body.addColorStop(0, "rgba(70,78,96,.92)"); body.addColorStop(.5, "rgba(28,32,42,.95)"); body.addColorStop(1, "rgba(10,12,18,.95)");
+  cx.fillStyle = body; cx.strokeStyle = "rgba(150,170,200,.35)"; cx.lineWidth = 1;
+  cx.beginPath(); cx.moveTo(span * .5, 0); cx.lineTo(span * .1, -h * .8); cx.lineTo(-span * .45, -h * .55); cx.lineTo(-span * .5, 0); cx.lineTo(-span * .45, h * .6); cx.lineTo(span * .1, h * .7); cx.closePath(); cx.fill(); cx.stroke();
+  cx.fillStyle = "rgba(40,46,60,.95)"; cx.fillRect(-span * .2, -h * 1.05, span * .22, h * .35);   // bridge tower
+  cx.globalCompositeOperation = "lighter";
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 26; i++) {   // windows
+    const px = -span * .42 + i * span * .032, py = -h * .3 + row * h * .28; if (px > span * .05 + row * span * .06) continue;
+    if (((i * 7 + row * 13) % 5) === 0) continue;
+    cx.fillStyle = `rgba(255,${200 + row * 15},140,${.5 + .3 * Math.sin(clock * 2 + i)})`; cx.fillRect(px, py, 2.2, 1.4);
+  }
+  for (const ex of [-.5, -.5]) { const eg = cx.createRadialGradient(span * ex, 0, 0, span * ex, 0, h * .9); eg.addColorStop(0, "rgba(150,220,255,.8)"); eg.addColorStop(1, "rgba(80,140,255,0)"); cx.fillStyle = eg; cx.beginPath(); cx.arc(span * ex, 0, h * .9, 0, 6.283); cx.fill(); }
+  const bl = (clock % 1.2) < .15; if (bl) { cx.fillStyle = "rgba(255,60,60,.95)"; cx.beginPath(); cx.arc(span * .5, 0, 2.2, 0, 6.283); cx.fill(); }
+  cx.restore();
+}
+
+function drawFleet(dt) {   // foreground: ships, lasers, explosions, the UFO and wormholes
+  if (still || !W) return;
+  const hide = zoomed || (typeof focus !== "undefined" && focus != null);
+  if (!fleet.length && W) for (let i = 0; i < (W > 700 ? 4 : 3); i++) spawnShip();
+  if ((nextSighting -= dt) <= 0 && !sighting && !bgEvent) { startSighting(); nextSighting = 15 + Math.random() * 15; }
+  const kz = Math.max(1, cam.k * .6);
+  cx.save(); cx.lineCap = "round";
+  // ships fly between waypoints and now and then blast an asteroid in the belt
+  for (const s of fleet) {
+    if (s.chase) { steer(s, s.chase.x, s.chase.y, dt, 3); }
+    else { if (Math.hypot(s.wp[0] - s.x, s.wp[1] - s.y) < 30) s.wp = shipWaypoint(); steer(s, s.wp[0], s.wp[1], dt); }
+    const sp = s.speed * (1 + (s.boost || 0)); s.boost = Math.max(0, (s.boost || 0) - dt);
+    s.x += Math.cos(s.h) * sp * dt; s.y += Math.sin(s.h) * sp * dt;
+    if (Math.hypot(s.x - SX, (s.y - SY) / TILT) < 40 * SIZEK) { s.h += Math.PI * .6 * dt * 4; }   // too close to the sun: veer off
+    s.trail.unshift([s.x, s.y]); if (s.trail.length > 18) s.trail.pop();
+    if ((s.cool -= dt) <= 0 && s.kind !== "freighter" && !s.chase) {
+      s.cool = 3 + Math.random() * 5;
+      const ta = Math.random() * 6.283, tx = SX + Math.cos(ta) * RX * .638, ty = SY + Math.sin(ta) * RY * .638;
+      if (Math.hypot(tx - s.x, ty - s.y) < 260) fireLaser(s, tx, ty, s.kind === "scout" ? "200,150,255" : "255,70,70", "rock");
+    }
+  }
+  if (!hide) {
+    cx.globalCompositeOperation = "lighter";
+    for (const s of fleet) for (let j = 1; j < s.trail.length; j++) {   // ion trails
+      cx.strokeStyle = `rgba(${s.glow},${(1 - j / s.trail.length) * .35})`; cx.lineWidth = (2.2 - j * .1) * s.size / kz;
+      cx.beginPath(); cx.moveTo(...s.trail[j - 1]); cx.lineTo(...s.trail[j]); cx.stroke();
+    }
+    cx.globalCompositeOperation = "source-over";
+    for (const s of fleet) drawShip(s, kz);
+  }
+  // laser bolts
+  cx.globalCompositeOperation = "lighter";
+  for (let i = lasers.length - 1; i >= 0; i--) {
+    const L = lasers[i]; L.life -= dt; L.x += L.vx * dt; L.y += L.vy * dt;
+    if (L.life <= 0) {
+      if (L.target === "rock") boom(L.x, L.y, "255,190,120", .7);
+      else if (L.target === "sun") { sunHeat = 1; burst(SX, SY, L.col, 6, 50, .6); }
+      else if (L.target && L.target.x) { if (Math.random() < .35) { boom(L.target.x, L.target.y, "255,140,60", .6); L.target.boost = 1.2; } }
+      lasers.splice(i, 1); continue;
+    }
+    if (hide) continue;
+    const d = Math.hypot(L.vx, L.vy), ux = L.vx / d, uy = L.vy / d, len = 13 / kz;
+    cx.strokeStyle = `rgba(${L.col},.35)`; cx.lineWidth = 5 / kz; cx.beginPath(); cx.moveTo(L.x, L.y); cx.lineTo(L.x - ux * len, L.y - uy * len); cx.stroke();
+    cx.strokeStyle = `rgba(${L.col},.95)`; cx.lineWidth = 2 / kz; cx.beginPath(); cx.moveTo(L.x, L.y); cx.lineTo(L.x - ux * len, L.y - uy * len); cx.stroke();
+    cx.strokeStyle = "rgba(255,255,255,.95)"; cx.lineWidth = .8 / kz; cx.beginPath(); cx.moveTo(L.x, L.y); cx.lineTo(L.x - ux * len * .6, L.y - uy * len * .6); cx.stroke();
+  }
+  for (let i = booms.length - 1; i >= 0; i--) {   // explosion flash + shock ring
+    const b = booms[i]; b.t += dt * 2.2; if (b.t >= 1) { booms.splice(i, 1); continue; }
+    if (hide) continue;
+    const r = (3 + b.t * 16) * b.big / kz, g = cx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 1.4);
+    g.addColorStop(0, `rgba(255,255,230,${(1 - b.t) * .9})`); g.addColorStop(.4, `rgba(${b.col},${(1 - b.t) * .6})`); g.addColorStop(1, `rgba(${b.col},0)`);
+    cx.fillStyle = g; cx.beginPath(); cx.arc(b.x, b.y, r * 1.4, 0, 6.283); cx.fill();
+    cx.strokeStyle = `rgba(${b.col},${(1 - b.t) * .7})`; cx.lineWidth = 1 / kz; cx.beginPath(); cx.arc(b.x, b.y, r * 1.8, 0, 6.283); cx.stroke();
+  }
+  cx.globalCompositeOperation = "source-over";
+  if (sighting) drawSighting(dt, kz, hide);
+  cx.restore();
+}
+
+function drawSighting(dt, kz, hide) {
+  const e = sighting; e.t += dt;
+  if (e.kind === "dogfight") {   // b chases a and opens fire; a jinks and boosts away
+    e.b.chase = e.a; e.a.wp = e.a.wp || shipWaypoint();
+    if (Math.random() < dt * 1.2) e.a.wp = shipWaypoint();
+    if ((e.cool = (e.cool || 0) - dt) <= 0 && Math.hypot(e.a.x - e.b.x, e.a.y - e.b.y) < 220) { e.cool = .35; fireLaser(e.b, e.a.x + Math.cos(e.a.h) * 14, e.a.y + Math.sin(e.a.h) * 14, "120,255,160", e.a); }
+    if (e.t > 7) { e.b.chase = null; e.a.boost = 1; sighting = null; }
+    return;
+  }
+  if (e.kind === "wormhole") {   // a spinning tunnel opens, a ship shoots out, it snaps shut
+    const k = e.t / 3.4; if (k >= 1) { sighting = null; return; }
+    const open = k < .3 ? k / .3 : k > .75 ? (1 - k) / .25 : 1, R = 28 * open * SIZEK / kz;
+    if (!e.spawned && k > .45) { e.spawned = true; const s = spawnShip(SHIPS[Math.floor(Math.random() * SHIPS.length)], e.x, e.y); s.boost = 1.5; s.h = Math.random() * 6.283;
+      if (fleet.length > 6) { const old = fleet.shift(); boom(old.x, old.y, "150,200,255", .5); } burst(e.x, e.y, "150,120,255", 30, 90, 1); shipSay("🚀 A ship came out of the wormhole!"); }
+    if (hide || R < .5) return;
+    cx.save(); cx.translate(e.x, e.y); cx.globalCompositeOperation = "lighter";
+    const g = cx.createRadialGradient(0, 0, 0, 0, 0, R * 1.6); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(.35, "rgba(120,80,255,.5)"); g.addColorStop(.7, "rgba(80,200,255,.35)"); g.addColorStop(1, "rgba(80,200,255,0)");
+    cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, R * 1.6, 0, 6.283); cx.fill();
+    for (let i = 0; i < 7; i++) { cx.rotate(clock * 2.5 + i * .9); cx.strokeStyle = `rgba(${i % 2 ? "170,130,255" : "120,220,255"},${.5 * open})`; cx.lineWidth = 1.4 / kz;
+      cx.beginPath(); cx.arc(0, 0, R * (.35 + i * .1), 0, 2.2); cx.stroke(); }
+    cx.globalCompositeOperation = "source-over"; cx.fillStyle = "rgba(0,0,0,.85)"; cx.beginPath(); cx.arc(0, 0, R * .3, 0, 6.283); cx.fill();
+    cx.restore(); return;
+  }
+  // UFO: flies in, hovers over a moon, beams it, then zips away at impossible speed
+  const m = e.m, hx = m.x, hy = m.y - 58 * SIZEK;
+  if (e.phase === "in") { e.x += (hx - e.x) * Math.min(1, dt * 1.6); e.y += (hy - e.y) * Math.min(1, dt * 1.6); if (Math.hypot(hx - e.x, hy - e.y) < 3) { e.phase = "beam"; e.t = 0; } }
+  else if (e.phase === "beam") { e.x = hx + Math.sin(e.t * 3) * 2; e.y = hy + Math.sin(e.t * 5) * 1.5; m.heat = 1; if (e.t > 2.8) { e.phase = "out"; e.t = 0; e.vx = (Math.random() < .5 ? -1 : 1) * 900; shipSay(`🛸 It left at impossible speed. <b>${xe(m.sym)}</b> seems fine.`); burst(e.x, e.y, "160,255,200", 16, 60, .7); } }
+  else { e.x += e.vx * dt; e.y -= 260 * dt; if (e.x < -80 || e.x > W + 80 || e.y < -80) { sighting = null; return; } }
+  if (hide) return;
+  const z = 1.8 * SIZEK / kz;
+  cx.save(); cx.translate(e.x, e.y);
+  if (e.phase === "out") { cx.globalCompositeOperation = "lighter"; cx.strokeStyle = "rgba(160,255,200,.35)"; cx.lineWidth = 6 * z; cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(-e.vx * .05, 13); cx.stroke(); cx.globalCompositeOperation = "source-over"; }
+  if (e.phase === "beam") {   // tractor beam
+    const a = .55 + .2 * Math.sin(e.t * 12), bm = cx.createLinearGradient(0, 0, 0, 32 * z);
+    bm.addColorStop(0, `rgba(170,255,210,${a})`); bm.addColorStop(1, "rgba(170,255,210,0)");
+    cx.fillStyle = bm; cx.beginPath(); cx.moveTo(-4 * z, 2 * z); cx.lineTo(4 * z, 2 * z); cx.lineTo(12 * z, 32 * z); cx.lineTo(-12 * z, 32 * z); cx.closePath(); cx.fill();
+    for (let i = 0; i < 3; i++) { const yy = ((e.t * 30 + i * 12) % 36) * z; cx.strokeStyle = `rgba(200,255,225,${.4 * (1 - yy / 36 / z)})`; cx.lineWidth = .8 * z; cx.beginPath(); cx.ellipse(0, 38 * z - yy, 3 + yy / z * .3 * z, (1 + yy / z * .1) * z, 0, 0, 6.283); cx.stroke(); }
+  }
+  cx.scale(z, z);
+  const disc = cx.createLinearGradient(0, -3, 0, 4); disc.addColorStop(0, "#f4f7fb"); disc.addColorStop(.5, "#9aa3b2"); disc.addColorStop(1, "#3d4350");
+  cx.fillStyle = disc; cx.beginPath(); cx.ellipse(0, 0, 13, 3.6, 0, 0, 6.283); cx.fill();
+  const dome = cx.createRadialGradient(-1.5, -5, 0, 0, -3, 6); dome.addColorStop(0, "rgba(230,255,245,.95)"); dome.addColorStop(1, "rgba(80,200,160,.55)");
+  cx.fillStyle = dome; cx.beginPath(); cx.ellipse(0, -2.4, 5.6, 4.4, 0, Math.PI, 0); cx.fill();
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283 + clock * 3, px = Math.cos(a) * 10.5, py = Math.sin(a) * 2.2 + .6; if (Math.sin(a) < -.2) continue;
+    cx.fillStyle = ["#ff453a", "#ffd60a", "#30d158", "#64d2ff"][i % 4]; cx.beginPath(); cx.arc(px, py, 1.1, 0, 6.283); cx.fill(); }
+  cx.restore();
+}
+// every trade: the nearest fighter peels off and fires a salvo into the sun alongside the bolt
+function fleetSalute() {
+  const f = fleet.filter(s => s.kind !== "freighter").sort((a, b) => Math.hypot(a.x - SX, a.y - SY) - Math.hypot(b.x - SX, b.y - SY))[0];
+  if (!f) return; f.cool = 2;
+  for (let k = 0; k < 3; k++) setTimeout(() => fireLaser(f, SX, SY, "255,210,90", "sun"), k * 140);
+}
+window.__sky = k => { sightN = Math.max(0, SIGHTINGS.indexOf(k)); sighting = null; bgEvent = null; nextSighting = 0; };   // for testing
 
 function celebrate() {   // golden fireworks when the account reaches a new high
   if (still || !W) return;
@@ -2211,6 +2443,7 @@ function frame(now) {
     if (Math.random() < .5 * K.f && parts.length < 420) parts.push({x: c.x, y: c.y, vx: (Math.random() - .5) * 12, vy: (Math.random() - .5) * 12, life: 1.2, max: 1.2, c: "200,235,255", s: 1});
     if (c.x < -120 || c.x > W + 120 || c.y > H + 60) bigComet = null;
   }
+  drawSkyEvents(dt);
   // an occasional shooting star
   if (!still && !shooting && Math.random() < .004 * K.f) shooting = {x: Math.random() * W, y: Math.random() * H * .4, t: 0};
   if (shooting) {
@@ -2328,6 +2561,7 @@ function frame(now) {
     const dot = dots.get(RGB[q.action]) || makeDot(RGB[q.action]);
     cx.drawImage(dot, hx - 7, hy - 7, 14, 14);
   }
+  drawFleet(dt);
   drawStrikes(dt);
   // sparks and dust (additive glow)
   cx.globalCompositeOperation = "lighter";
