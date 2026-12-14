@@ -23,7 +23,10 @@ FAMILIES = {
     "Meme": ["DOGE", "SHIB", "PEPE", "BONK", "WIF", "TRUMP", "POPCAT", "PENGU", "FARTCOIN", "MEW", "BOME", "PNUT",
              "GOAT", "MOODENG", "AI16Z", "MELANIA", "GIGA", "FWOG",   # BONK to FWOG: Solana meme coins (Meme mode)
              "FLOKI", "TURBO", "BRETT", "MOG", "NEIRO", "SPX", "PONKE", "SLERF", "MYRO", "WEN", "TREMP", "MICHI",
-             "SUNDOG", "DOG", "BABYDOGE", "CHILLGUY", "PUMP", "DOGS"],   # more meme coins for No-limits mode
+             "SUNDOG", "DOG", "BABYDOGE", "CHILLGUY", "PUMP", "DOGS", "ACT", "ZEREBRO", "GRIFFAIN", "ARC",
+             "SWARMS", "VINE", "USELESS", "TROLL", "ANIME", "KEKIUS", "PORK", "APU", "COQ", "KEYCAT", "NPC",
+             "BODEN", "MOTHER", "RETARDIO", "HPOS10I", "LADYS", "SHIB2", "PEOPLE", "MEME", "BAN", "LUCE", "PEPECOIN"],
+             # meme coins for No-limits mode; only the ones your exchange lists are traded
 }
 
 PROFILES = {

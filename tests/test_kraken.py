@@ -14,10 +14,14 @@ PAIRS = {
     "XDGUSD": {"altname": "XDGUSD", "wsname": "XDG/USD", "base": "XXDG", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "40", "costmin": "0.5", "status": "online"},
     "SOLUSD": {"altname": "SOLUSD", "wsname": "SOL/USD", "base": "SOL", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "0.02", "costmin": "0.5", "status": "online"},
     "BONKUSD": {"altname": "BONKUSD", "wsname": "BONK/USD", "base": "BONK", "quote": "ZUSD", "lot_decimals": 5, "ordermin": "100000", "costmin": "0.5", "status": "online"},
+    "WIFUSD": {"altname": "WIFUSD", "wsname": "WIF/USD", "base": "WIF", "quote": "ZUSD", "lot_decimals": 5, "ordermin": "4", "costmin": "0.5", "status": "online"},
+    "PEPEUSD": {"altname": "PEPEUSD", "wsname": "PEPE/USD", "base": "PEPE", "quote": "ZUSD", "lot_decimals": 1, "ordermin": "2000000", "costmin": "0.5", "status": "online"},
+    "POPCATUSD": {"altname": "POPCATUSD", "wsname": "POPCAT/USD", "base": "POPCAT", "quote": "ZUSD", "lot_decimals": 5, "ordermin": "3", "costmin": "0.5", "status": "online"},
     "USDCUSD": {"altname": "USDCUSD", "wsname": "USDC/USD", "base": "USDC", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "5", "costmin": "0.5", "status": "online"},
     "XXBTZEUR": {"altname": "XBTEUR", "wsname": "XBT/EUR", "base": "XXBT", "quote": "ZEUR", "lot_decimals": 8, "ordermin": "0.00005", "status": "online"},
 }
-PRICE = {"XXBTZUSD": 90_000.0, "XETHZUSD": 3_000.0, "XDGUSD": .2, "SOLUSD": 150.0, "BONKUSD": .00002, "USDCUSD": 1.0}
+PRICE = {"XXBTZUSD": 90_000.0, "XETHZUSD": 3_000.0, "XDGUSD": .2, "SOLUSD": 150.0, "BONKUSD": .00002,
+         "WIFUSD": 1.5, "PEPEUSD": .00001, "POPCATUSD": .5, "USDCUSD": 1.0}
 ALT = {v["altname"]: k for k, v in PAIRS.items()}
 
 
@@ -296,28 +300,6 @@ def test_unconfirmed_coin_addresses_are_skipped_and_bad_keys_explained(monkeypat
     assert w2.signal("BONK/USD")["state"] == "unknown" and "BIRDEYE_API_KEY" in w2.snapshot()["error"]
 
 
-def test_no_limits_buys_any_meme_coin_skipping_checks(tmp_path, fake):
-    ex = crypto_rules(make(tmp_path, fake))
-    bad = meme_sig("BONK/USD", .00002)
-    bad.plan.update(risk_on=False, mom_rank=.01, stretch_atr=9, rsi=95, day_change=.5)   # fails every normal check
-    bad.odds = {"target_first": .05, "stop_first": .9, "n": 100}
-    assert "Blocked" in ex.handle_signal(bad, approved=True, ai_done=True)
-    assert "No limits on" in ex.set_no_limits(True) and ex.meme_mode
-    assert ex.handle_signal(bad) == "Buy BONK/USD sent."                     # same idea, now bought
-    assert ex.handle_signal(meme_sig("DOGE/USD", .2)) == "Buy DOGE/USD sent."  # any meme coin, not just Solana ones
-    pos = ex.positions()
-    assert set(pos) == {"BONK/USD", "DOGE/USD"}
-    assert ex.handle_signal(meme_sig("ETH/USD", 3000.0)) == "Buy ETH/USD sent."   # any coin at all
-    assert ex.handle_signal(meme_sig("BTC/USD", 90000.0)) == "Buy BTC/USD sent."
-    assert ex.handle_signal(meme_sig("XRP/USD", 1.0)) == "No-limits mode: already holding 4 coins."
-    assert all(p.market_value <= 500 * .3 + 1 for p in pos.values())         # 30% slices of the budget
-    assert ex.broker.cash_available() >= 0                                    # never borrows
-    again = make(tmp_path, fake)
-    assert again.no_limits and again.meme_mode                                 # survives a restart
-    ex.set_meme_mode(False)
-    assert not ex.no_limits
-
-
 def test_no_limits_with_approve_mode_waits_for_your_tap(tmp_path, fake):
     ex = crypto_rules(make(tmp_path, fake))
     ex.set_no_limits(True); ex.approve_mode = True
@@ -328,49 +310,64 @@ def test_no_limits_with_approve_mode_waits_for_your_tap(tmp_path, fake):
 
 
 
-def test_hunter_buys_the_top_mover_across_the_whole_exchange(tmp_path, fake):
-    fake.CHANGE = {"XETHZUSD": .09, "XDGUSD": .25, "SOLUSD": .40, "BONKUSD": -.05}
-    fake.bal["ZUSD"] = 10_000
-    ms = kraken.movers()
-    assert [m["symbol"] for m in ms][:3] == ["DOGE/USD", "ETH/USD", "BTC/USD"]   # SOL left out: under $25k traded
-    assert all(m["symbol"] != "USDC/USD" for m in ms)                              # no stablecoins
-    ex = crypto_rules(make(tmp_path, fake))
-    assert ex.hunt() is None                                   # off unless No limits is on
-    ex.set_no_limits(True); ex._last_hunt = 0
-    assert "Buy DOGE/USD sent." in ex.hunt()
-    plan = ex.plans["DOGE/USD"]
-    assert abs(plan["stop"] / plan["entry"] - .88) < 1e-9 and abs(plan["target"] / plan["entry"] - 1.25) < 1e-9
-    assert ex.hunt() is None                                   # waits 10 minutes between hunts
-    ex._last_hunt = 0
-    assert "Buy ETH/USD sent." in ex.hunt()                    # DOGE held: next best
-    assert "No-limits hunter" in ex.recent_trades[0]["reason"]
-
-
-
-def test_hunter_with_little_money_skips_coins_it_cant_afford(tmp_path, fake):
-    """Like the live account: about $5. DOGE (min order $8) and ETH ($6) can't be bought; BTC ($4.50) can."""
-    fake.CHANGE = {"XDGUSD": .25, "XETHZUSD": .09, "XXBTZUSD": .02}
-    fake.bal.update(ZUSD=5.0, XETH=0.0)
-    ex = crypto_rules(make(tmp_path, fake))
-    ex.set_no_limits(True)
-    msg = ex.hunt()
-    assert "Buy BTC/USD sent." in msg, msg
-    h = ex.snapshot()["hunter"]
-    assert h["ok"] and [t["symbol"] for t in h["tried"]] == ["DOGE/USD", "ETH/USD"]
-    assert "minimum order $8.00" in h["tried"][0]["why"]
-    assert ex.notices[0]["text"].startswith("Hunter: bought BTC/USD")
-    assert ex.broker.cash_available() >= 0
-
-
-def test_hunter_says_why_when_nothing_fits(tmp_path, fake):
-    fake.bal.update(ZUSD=1.0, XETH=0.0)
-    ex = crypto_rules(make(tmp_path, fake))
-    ex.set_no_limits(True)
-    assert ex.hunt() == "nothing bought this round"
-    assert "minimum order" in ex.snapshot()["hunter"]["tried"][0]["why"] and "Hunter: nothing bought" in ex.notices[0]["text"]
-
-
 def test_switches_come_back_after_a_restart_without_a_disk(tmp_path, fake, monkeypatch):
     monkeypatch.setenv("CRYPTO_MEME_MODE", "on"); monkeypatch.setenv("CRYPTO_NO_LIMITS", "on")
     ex = make(tmp_path, fake)
     assert ex.meme_mode and ex.no_limits
+
+
+
+def test_no_limits_buys_any_meme_coin_it_can_afford_no_cap(tmp_path, fake):
+    fake.bal["ZUSD"] = 10_000
+    ex = crypto_rules(make(tmp_path, fake))
+    bad = meme_sig("BONK/USD", .00002)
+    bad.plan.update(risk_on=False, mom_rank=.01, stretch_atr=9, rsi=95, day_change=.5)   # fails every normal check
+    bad.odds = {"target_first": .05, "stop_first": .9, "n": 100}
+    assert "Blocked" in ex.handle_signal(bad, approved=True, ai_done=True)
+    assert "No limits on" in ex.set_no_limits(True) and ex.meme_mode
+    assert ex.handle_signal(meme_sig("SOL/USD", 150.0)) == "No-limits mode: only meme coins are bought."
+    for sym, px in [("BONK/USD", .00002), ("DOGE/USD", .2), ("WIF/USD", 1.5), ("PEPE/USD", .00001), ("POPCAT/USD", .5)]:
+        assert ex.handle_signal(meme_sig(sym, px)) == f"Buy {sym} sent."             # no cap on how many
+    assert len(ex.positions()) == 5 and ex.broker.cash_available() >= 0
+    again = make(tmp_path, fake)
+    assert again.no_limits and again.meme_mode
+    ex.set_meme_mode(False)
+    assert not ex.no_limits
+
+
+def test_no_limits_buys_the_minimum_when_money_is_short(tmp_path, fake):
+    """About $24, like the live account: buys max(30% slice, Kraken's minimum) and explains what it can't afford."""
+    fake.bal.update(ZUSD=24.0, XETH=0.0)
+    ex = crypto_rules(make(tmp_path, fake)); ex.set_no_limits(True)
+    assert ex.handle_signal(meme_sig("WIF/USD", 1.5)) == "Buy WIF/USD sent."
+    wif = ex.positions()["WIF/USD"].qty * 1.5
+    assert 6 <= wif <= 7.5                                                       # max(30% slice, minimum)
+    pepe = ex.handle_signal(meme_sig("PEPE/USD", .00001))                         # minimum $20.60, about $16 left
+    assert pepe.startswith("Can't afford PEPE/USD: its minimum order is about $20.60"), pepe
+    assert ex.handle_signal(meme_sig("POPCAT/USD", .5)) == "Buy POPCAT/USD sent."  # $1.50 minimum: fine
+    assert ex.broker.cash_available() >= 0
+
+
+def test_hunter_buys_meme_coins_every_2_minutes_until_the_money_runs_out(tmp_path, fake):
+    fake.CHANGE = {"XDGUSD": .25, "XETHZUSD": .5, "BONKUSD": -.05, "WIFUSD": .1, "POPCATUSD": .03, "PEPEUSD": .2}
+    fake.bal.update(ZUSD=24.0, XETH=0.0)
+    ms = kraken.movers()
+    assert all(m["symbol"] != "USDC/USD" for m in ms) and any(m["symbol"] == "SOL/USD" for m in kraken.movers(min_volume_usd=0))
+    ex = crypto_rules(make(tmp_path, fake))
+    assert ex.hunt() is None                                   # off unless No limits is on
+    ex.set_no_limits(True)
+    first = ex.hunt()
+    assert "Buy DOGE/USD sent." in first, first                # biggest meme move today (ETH is bigger but not a meme)
+    assert ex.hunt() is None                                   # waits 2 minutes
+    bought = ["DOGE/USD"]
+    for _ in range(6):
+        ex._last_hunt = 0
+        r = ex.hunt()
+        if "Buy" not in r:
+            break
+        bought.append(r.split("Buy ")[1].split(" sent")[0])
+    assert "BONK/USD" in bought or "POPCAT/USD" in bought      # falling or flat coins are fair game too
+    assert set(ex.positions()) == set(bought) and ex.broker.cash_available() >= 0
+    h = ex.snapshot()["hunter"]
+    assert not h["ok"] and h["result"] in ("nothing affordable this round", "already holding every meme coin it can find")
+    assert ex.notices[0]["text"].startswith("Hunter:")

@@ -3547,12 +3547,12 @@ $("list").addEventListener("toggle", e => {
         : "Off. Turn on to trade Solana meme coins and follow the whales, even in a falling market. In tests on 2021-2026 prices, meme coins on the bot's rules lost a little (about 3-7%), mostly to Kraken's fees."}</small></span>
       <button class="switch${pb.meme_mode ? " on" : ""}" id="memeSw" aria-label="Meme mode" aria-pressed="${!!pb.meme_mode}"></button></div>`;
     if (DESK === "crypto") h += `<div class="toggle"><span><b>🔥 No limits</b><small>${pb.no_limits
-        ? "On: buys ANY coin, skipping the safety checks (market trend, odds, chasing, whales, trades per day, daily loss). Every 10 minutes the hunter also buys the coin rising most today across all of Kraken (about 500 coins), stop 12% below, target 25% above, out within 7 days. Up to 4 coins, about 30% of the budget each, only the money in your account."
-        : "Off. Turn on to let the bots buy any coin on the exchange with none of the safety checks, including a hunter that buys whatever is rising most today. Losses are likely; it can only use the money in your account."}</small></span>
+        ? "On: buys any meme coin it can afford, as many as the money allows, with no safety checks. Every 2 minutes the hunter buys another meme coin (biggest move today first). Each buy is 30% of the budget or the exchange's minimum order, whichever is bigger. Sells at +25%, at -12%, or after 7 days."
+        : "Off. Turn on to let the bots buy any meme coin they can afford, with no safety checks and no limit on how many. Losses are likely; it can only use the money in your account."}</small></span>
       <button class="switch${pb.no_limits ? " on" : ""}" id="nolimSw" aria-label="No limits" aria-pressed="${!!pb.no_limits}"></button></div>`;
     if (DESK === "crypto" && pb.no_limits) {
       const H = d.hunter, when = H ? new Date(H.time).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
-      h += `<div class="sect">🎯 Hunter · buys today's biggest riser every 10 minutes</div>`;
+      h += `<div class="sect">🎯 Hunter · buys a meme coin every 2 minutes while there's money</div>`;
       h += H ? row(`${H.ok ? "✅" : "⏳"} ${esc(H.result)}`, `last run ${esc(when)}`, "", "", H.ok ? "up" : "")
           + (H.tried || []).map(t => row(`· ${esc(t.symbol)}`, esc(t.why), "", "skipped", "")).join("")
         : row("⏳ Starting", "first run within a minute of No limits going on", "", "", "");
@@ -3616,7 +3616,7 @@ $("list").addEventListener("toggle", e => {
   $("list").addEventListener("click", async e => {
     if (!e.target.closest("#nolimSw")) return;
     const on = !(data.playbook || {}).no_limits;
-    if (on && !confirm("NO LIMITS: the bot will buy any coin with real money, including whatever is rising most today, and skip every safety check (market trend, odds, chasing, whales, daily loss limit). It can lose everything in your Kraken account. Turn it on?")) return;
+    if (on && !confirm("NO LIMITS: the bot will buy every meme coin it can afford with real money, as many as the money allows, and skip every safety check (market trend, odds, chasing, whales, daily loss limit). It can lose everything in your Kraken account. Turn it on?")) return;
     const r = await sendJSON(API + "/no-limits", {on}); toast(r && r.message || ""); refresh();
   });
   $("list").addEventListener("click", async e => {
