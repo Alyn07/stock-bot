@@ -195,6 +195,8 @@ html.cinema .desks,html.cinema #tickets{visibility:hidden}
 .emergency{margin:16px 0 4px;padding:14px;border-radius:14px;border:1px solid rgba(255,90,78,.45);background:rgba(255,90,78,.08)}
 .emergency b{color:#ff8a80}.emergency p{margin:6px 0 12px;font-size:13.5px;color:var(--muted);line-height:1.45}
 .emergency button{width:100%;min-height:46px;border-radius:12px;font-weight:700}
+.ktest{margin:16px 0 4px;padding:14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--neon) 40%,transparent);background:color-mix(in srgb,var(--neon) 7%,transparent)}
+.ktest p{margin:6px 0 12px;font-size:13.5px;color:var(--muted);line-height:1.45}.ktest button{width:100%;min-height:46px;border-radius:12px;font-weight:700}
 
 /* ---- computer screens ---- */
 @media (min-width: 1000px) {
@@ -572,10 +574,10 @@ button{position:relative;overflow:hidden}
 {
 // Two galaxies on one page: /  = stocks, /crypto = crypto (its own bots, budget and API).
 const DESK = location.pathname.startsWith("/crypto") ? "crypto" : "stocks", API = DESK === "crypto" ? "/api/crypto" : "/api";
-// Crypto: one planet per coin family; families sit on Earth, Jupiter, Mars, Neptune and Saturn's orbits.
-const CRYPTO_PLANETS = [2, 4, 3, 7, 5], UNIT = DESK === "crypto" ? "coins" : "stocks";
+// Crypto: one planet per coin family: Layer 1 on Earth's orbit, Payments, DeFi, Web3, then Meme on Neptune's.
+const CRYPTO_PLANETS = [2, 3, 4, 5, 7], UNIT = DESK === "crypto" ? "coins" : "stocks";
 if (DESK === "crypto") { document.getElementById("tabStocks").textContent = "Coins"; document.getElementById("q").placeholder = "Search coins, e.g. BTC"; }
-const LOBES = DESK === "crypto" ? ["", "", "Layer 1", "Payments", "DeFi", "Meme", "", "Web3"].map((n, i) => n || ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"][i])
+const LOBES = DESK === "crypto" ? ["", "", "Layer 1", "Payments", "DeFi", "Web3", "", "Meme"].map((n, i) => n || ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"][i])
   : ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"];   // one planet per scanner bot
 const $ = id => document.getElementById(id);
 const money = n => n.toLocaleString("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 0});
@@ -630,7 +632,7 @@ const SECTOR_COL = {
   "Consumer Staples": [230, 214, 176], "Energy": [240, 120, 96], "Utilities": [120, 224, 236],
   "Real Estate": [244, 160, 186], "Materials": [204, 196, 128]};
 const OTHER_COL = [228, 232, 240];
-Object.assign(SECTOR_COL, {"Layer 1": [255, 196, 90], "Payments": [120, 224, 236], "DeFi": [206, 176, 255], "Web3": [160, 236, 200], "Meme": [255, 150, 190]});
+Object.assign(SECTOR_COL, {"Layer 1": [255, 196, 90], "Payments": [120, 224, 236], "DeFi": [206, 176, 255], "Web3": [160, 236, 200], "Meme": [255, 150, 190], "AI": [120, 200, 255], "Layer 2": [255, 120, 120], "Gaming": [190, 255, 120]});
 const profOf = sym => (typeof PROFILES === "object" && PROFILES && PROFILES[sym]) || null;
 const colOf = sym => SECTOR_COL[(profOf(sym) || {}).sector] || OTHER_COL;
 {
@@ -3651,11 +3653,21 @@ $("list").addEventListener("toggle", e => {
       <li>Grok: get an API key at console.x.ai → set <code>XAI_API_KEY</code> on Render.</li>
       <li>Every buy that passes the risk check is shown to them with the numbers and headlines. In <i>veto</i> mode a confident SKIP stops the buy; they can never force one. <code>AI_MODE=advisor</code> only shows their answers.</li>
       <li>At most ${esc((data.ai || {}).max_calls ?? 60)} reviews a day (about one to two cents each). Change with <code>AI_MAX_CALLS_PER_DAY</code>.</li></ol></details>`;
+    if (DESK === "crypto") h += `<div class="ktest"><b>🧪 Test Kraken</b><p>Buys about $10 of Bitcoin on Kraken, then sells it back after 1 minute, so you can see real orders go through. Costs about $0.16 in Kraken fees. Works once crypto runs on Kraken in live mode.</p>
+      <button id="kTest">Test Kraken: buy $10 of Bitcoin</button></div>`;
     h += `<div class="emergency"><b>🚨 Emergency</b><p>Sells every ${DESK === "crypto" ? "coin" : "stock"} this desk holds at market price and pauses buying. You'll be asked to confirm.</p>
       <button class="danger" id="sellBtn2">Sell everything</button></div>`;
     return h;
   }
   $("list").addEventListener("click", e => { if (e.target.closest("#sellBtn2")) $("confirm").showModal(); });
+  $("list").addEventListener("click", async e => {
+    const b = e.target.closest("#kTest"); if (!b) return;
+    if (!confirm("Buy about $10 of Bitcoin on Kraken with real money, and sell it back in 1 minute?")) return;
+    b.disabled = true; b.textContent = "Sending to Kraken…";
+    const r = await sendJSON(API + "/test-trade", {});
+    toast(r && r.message || "Done"); refresh();
+    setTimeout(() => { b.disabled = false; b.textContent = "Test Kraken: buy $10 of Bitcoin"; }, 4000);
+  });
   $("banner").addEventListener("click", () => { if ($("banner").classList.contains("link")) document.querySelector('[data-tab=broker]').click(); });
   $("mode").addEventListener("click", () => document.querySelector('[data-tab=broker]').click());
 

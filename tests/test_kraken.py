@@ -167,3 +167,27 @@ def test_setup_checks(tmp_path, fake, monkeypatch):
     fake.key_ok = False
     c = desk_config(cfg)
     assert c.mode == "sim" and "key or secret is wrong" in c.issues[0]
+
+
+def test_phone_test_trade_buys_10_dollars_and_sells_it_back(tmp_path, fake, monkeypatch):
+    import threading
+    ex = make(tmp_path, fake)
+    later = []
+    monkeypatch.setattr(threading, "Timer", lambda secs, fn, args=(): type("T", (), {"start": lambda self: later.append((fn, args))})())
+    msg = ex.test_trade()
+    assert msg.startswith("Bought") and "sells back automatically" in msg, msg
+    buy = [f for p, f in fake.calls if p == "/0/private/AddOrder"][0]
+    assert buy["type"] == "buy" and buy["pair"] == "XBTUSD" and 9.5 < float(buy["volume"]) * 90_000 < 10.01
+    assert "BTC/USD" in ex.positions()
+    assert ex.test_trade().startswith("One test trade every 10 minutes")
+    fn, args = later[0]; fn(*args)                       # a minute later
+    sell = [f for p, f in fake.calls if p == "/0/private/AddOrder"][1]
+    assert sell["type"] == "sell" and ex.positions() == {} and fake.bal["XETH"] == 2.0   # the user's own ETH untouched
+    assert ex.recent_trades[0]["action"] == "sell" and ex.recent_trades[1]["action"] == "buy"
+    assert "Buying and selling both work" in ex.notices[0]["text"]
+
+
+def test_test_trade_explains_when_not_on_kraken(tmp_path):
+    from bot.bots import ExecutionBot
+    cfg = load_config("config.yaml"); cfg.root, cfg.mode, cfg.desk = tmp_path, "sim", "crypto"
+    assert "CRYPTO_BROKER=kraken" in ExecutionBot(cfg).test_trade()

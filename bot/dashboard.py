@@ -227,6 +227,9 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
             if self.headers.get("X-Stock-Bot") != "1":
                 return self._send(b"forbidden", "text/plain", 403)
             ex, path = self._desk()
+            if path == "/api/test-trade":   # Kraken: buy $10 of Bitcoin, sell it back a minute later
+                msg = ex.test_trade()
+                return self._send(json.dumps({"ok": True, "message": msg}).encode(), "application/json")
             if path == "/api/backtest":
                 msg = ex.start_backtest()
                 return self._send(json.dumps({"ok": True, "message": msg}).encode(), "application/json")

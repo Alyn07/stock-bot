@@ -521,6 +521,71 @@ class ExecutionBot:
                 f"{len(self.health)}/{self.cfg.num_scanner_bots} scanners up, {tracked} stocks with data"
                 + (" | HALTED" if self.risk.halted else ""))
 
+    # ---- a small test trade on Kraken, from the phone: proves buying and selling both work -------------
+    TEST_DOLLARS = 10.0
+
+    def test_trade(self) -> str:
+        if self.desk != "crypto" or self.cfg.broker != "kraken" or self.cfg.mode != "live":
+            return ("The test trade works once crypto runs on Kraken in live mode: set CRYPTO_BROKER=kraken, the Kraken keys "
+                    "and CRYPTO_MAX_CAPITAL on Render (the Broker tab shows what's missing).")
+        if time.time() - getattr(self, "_last_test", 0) < 600:
+            return "One test trade every 10 minutes. The last one is still running or just finished."
+        from .kraken import tickers
+        sym = "BTC/USD"
+        try:
+            price = tickers([sym])[sym]["last"]
+            if self.broker.cash_available() < self.TEST_DOLLARS * 1.02:
+                return f"Not enough US dollars on Kraken for a ${self.TEST_DOLLARS:.0f} test."
+            qty = self.broker.tradable_qty(sym, self.TEST_DOLLARS / price)
+            if qty <= 0:
+                return "Kraken's minimum Bitcoin order is bigger than the test amount right now."
+        except Exception as e:
+            return f"Couldn't reach Kraken: {str(e)[:140]}"
+        self._last_test = time.time()
+        res = self._test_fill(Signal(sym, "buy", price, "test trade from the phone"), qty, None)
+        if not res.startswith("Bought"):
+            return res
+        threading.Timer(60, self._test_sell, args=(sym, qty, price)).start()
+        return f"{res} It sells back automatically in 1 minute; watch the Trades tab."
+
+    def _test_sell(self, sym: str, qty: float, entry: float) -> None:
+        from .kraken import tickers
+        try:
+            price = tickers([sym])[sym]["last"]
+        except Exception:
+            price = entry
+        held = self.positions().get(sym)
+        qty = min(qty, held.qty) if held else qty
+        msg = self._test_fill(Signal(sym, "sell", price, "test trade: selling it back"), qty, entry)
+        self.notice("Kraken test trade: " + msg)
+        self.pnl.push("Kraken test trade done", msg, "white_check_mark" if msg.startswith("Sold") else "warning")
+
+    def _test_fill(self, sig: Signal, qty: float, entry: float | None) -> str:
+        with self.lock:
+            try:
+                oid = self.broker.market_order(sig.symbol, qty, sig.action, sig.price)
+            except Exception as e:
+                self._record(sig, qty, "", f"failed: {e}")
+                return f"Kraken refused the test {sig.action}: {str(e)[:160]}"
+            self.n_trades += 1
+            profit = round((sig.price - entry) * qty, 2) if entry else None
+            self.pnl.on_trade(sig.action, qty, sig.price, entry)
+            self._record(sig, qty, oid, "submitted")
+            self._note_signal(sig)
+            self.recent_trades.appendleft({
+                "time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "symbol": sig.symbol, "action": sig.action,
+                "qty": qty, "price": px(sig.price), "reason": sig.reason, "score": None, "notes": [], "profit": profit,
+                "setup": None, "plan": None, "odds": None, "ai": None, "source": "risk manager"})
+            try:
+                start, now, _ = self.day_numbers()
+                self.calendar.on_trade(self.recent_trades[0], now, start)
+            except Exception as e:
+                log.warning("calendar: %s", e)
+            log.info("TEST %s %s x%s @ ~%.2f (Kraken order %s)", sig.action.upper(), sig.symbol, qty, sig.price, oid)
+        cost = qty * sig.price
+        return (f"Bought {qty:g} BTC (about ${cost:,.2f}) on Kraken, order {oid}." if sig.action == "buy"
+                else f"Sold {qty:g} BTC (about ${cost:,.2f}) on Kraken, order {oid}. Buying and selling both work.")
+
     def sell_all(self) -> None:
         for p in self.positions().values():
             self.handle_signal(Signal(p.symbol, "sell", p.current_price, "sell-all from phone", -1))
