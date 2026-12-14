@@ -191,3 +191,31 @@ def test_test_trade_explains_when_not_on_kraken(tmp_path):
     from bot.bots import ExecutionBot
     cfg = load_config("config.yaml"); cfg.root, cfg.mode, cfg.desk = tmp_path, "sim", "crypto"
     assert "CRYPTO_BROKER=kraken" in ExecutionBot(cfg).test_trade()
+
+
+def crypto_rules(ex):
+    from bot.risk import RiskManager
+    c = load_config("config.yaml").crypto
+    ex.cfg.risk.update(c["risk"]); ex.cfg.risk["max_capital"] = 500
+    ex.pb.update(c["playbook"]); ex.pb.update(entry_window=False, approve_trades=False)
+    ex.risk = RiskManager(ex.cfg.risk)
+    return ex
+
+
+def test_meme_mode_buys_only_memes_even_in_a_downtrend(tmp_path, fake):
+    ex = crypto_rules(make(tmp_path, fake))
+    plan = {"stop": 0.18, "target": 0.23, "risk_per_share": 0.02, "max_days": 10, "entry": 0.2, "risk_on": False, "mom_rank": 0.9}
+    def sig(sym, px):
+        return Signal(sym, "buy", px, "test", plan={**plan, "stop": px * .9, "target": px * 1.15, "risk_per_share": px * .1, "entry": px},
+                      odds={"target_first": .5, "stop_first": .3, "n": 100})
+    blocked = ex.handle_signal(sig("DOGE/USD", 0.2), approved=True, ai_done=True)
+    assert "Market trend" in blocked                      # normal rules: no buys while Bitcoin falls
+    assert "Meme mode on" in ex.set_meme_mode(True)
+    assert ex.handle_signal(sig("SOL/USD", 150.0), approved=True, ai_done=True) == "Meme mode: only meme coins are bought."
+    msg = ex.handle_signal(sig("DOGE/USD", 0.2), approved=True, ai_done=True)
+    assert "Market trend" not in str(msg), msg
+    assert ex.snapshot()["playbook"]["meme_mode"] is True
+    again = make(tmp_path, fake)                          # survives a restart
+    assert again.meme_mode is True
+    again.set_meme_mode(False)
+    assert make(tmp_path, fake).meme_mode is False

@@ -15,6 +15,7 @@ import json
 import math
 import logging
 import multiprocessing as mp
+import os
 import queue
 import threading
 import time
@@ -173,6 +174,8 @@ class ExecutionBot:
         self.buys_today = 0
         self.blocked: deque = deque(maxlen=30)
         self.approve_mode = bool(self.pb.get("approve_trades"))
+        self.meme_path = cfg.root / "state" / "meme_mode.json"
+        self.meme_mode = self._load_meme_mode()
         self.tickets: dict[str, dict] = {}
         self.ticket_seq = 0
         self.news = None      # set by main.py (paper/live)
@@ -195,6 +198,33 @@ class ExecutionBot:
         self.calendar = PnLCalendar(cfg.root / "state" / ("calendar_crypto.json" if crypto else "calendar.json"))
         if not crypto:   # one Alpaca account: its daily history belongs on the stock desk's calendar
             self.calendar.backfill(self.broker)
+
+    # ---- Meme mode (crypto desk): buy only meme coins, even while Bitcoin is in a downtrend ----------------
+    def _load_meme_mode(self) -> bool:
+        if getattr(self.cfg, "desk", "stocks") != "crypto":
+            return False
+        try:
+            return bool(json.loads(self.meme_path.read_text()).get("on"))
+        except Exception:
+            return os.getenv("CRYPTO_MEME_MODE", "").strip().lower() in ("on", "yes", "1", "true")
+
+    def set_meme_mode(self, on: bool) -> str:
+        if self.desk != "crypto":
+            return "Meme mode is for the crypto desk."
+        self.meme_mode = bool(on)
+        try:
+            self.meme_path.parent.mkdir(exist_ok=True)
+            self.meme_path.write_text(json.dumps({"on": self.meme_mode}))
+        except Exception as e:
+            log.warning("meme mode: couldn't save: %s", e)
+        log.info("meme mode %s from phone", "ON" if on else "OFF")
+        return ("Meme mode on: the crypto bot now buys only meme coins, even in a falling market. Stops and budgets still apply."
+                if on else "Meme mode off: back to normal crypto rules (no buys while Bitcoin is below its 200-day average).")
+
+    @staticmethod
+    def is_meme(symbol: str) -> bool:
+        from .crypto import FAMILIES
+        return symbol.split("/")[0] in FAMILIES.get("Meme", [])
 
     def _note_signal(self, sig: Signal) -> None:
         self.signal_seq += 1
@@ -365,6 +395,8 @@ class ExecutionBot:
             return "Buying is paused."
         if sig.action == "buy" and sig.symbol in positions:
             return f"Already own {sig.symbol}."
+        if sig.action == "buy" and self.meme_mode and not self.is_meme(sig.symbol):
+            return "Meme mode: only meme coins are bought."
         qty, why = self.risk.size(sig, equity, positions)
         if qty <= 0:
             log.debug("skip %s %s: %s", sig.action, sig.symbol, why)
@@ -378,7 +410,8 @@ class ExecutionBot:
             q_risk, _ = size_by_risk(budget, sig.plan, self.pb)
             qty = min(qty, math.floor(q_risk * 10_000) / 10_000 if self.cfg.risk.get("fractional_shares", True)
                       else math.floor(q_risk))
-            checks = pre_trade_checks(qty=qty, plan=sig.plan, odds=sig.odds, limits=self.pb, budget=budget,
+            limits = {**self.pb, "require_market_uptrend": False} if self.meme_mode and self.is_meme(sig.symbol) else self.pb
+            checks = pre_trade_checks(qty=qty, plan=sig.plan, odds=sig.odds, limits=limits, budget=budget,
                                       buys_today=self.buys_today + (0 if approved else len(self.tickets)), halted=self.risk.halted,
                                       check_window=self.cfg.mode != "sim" and self.pb.get("entry_window", True))
             names = {c["name"] for c in checks}   # (re-checked after an AI review: replace, don't repeat)
@@ -627,7 +660,7 @@ class ExecutionBot:
                 "bar_timeframe": self.cfg.strategy.get("bar_timeframe", "1Day"),
                 "ai": {"enabled": self.ai.enabled, "mode": self.ai.mode, "models": self.ai.names(),
                        "calls_today": self.ai.calls, "max_calls": self.ai.max_calls},
-                "playbook": {"approve_mode": self.approve_mode, "buys_today": self.buys_today,
+                "playbook": {"approve_mode": self.approve_mode, "meme_mode": self.meme_mode, "buys_today": self.buys_today,
                              "ticket_minutes": self.pb.get("ticket_minutes", 15),
                              "max_trades_per_day": self.pb.get("max_trades_per_day", 20),
                              "max_loss_per_trade": round(self.risk.budget(eq) * float(self.pb.get("max_loss_per_trade_pct", 0.005)), 2),

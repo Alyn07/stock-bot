@@ -233,7 +233,7 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
             if path == "/api/backtest":
                 msg = ex.start_backtest()
                 return self._send(json.dumps({"ok": True, "message": msg}).encode(), "application/json")
-            if path in ("/api/ticket", "/api/approve-mode"):
+            if path in ("/api/ticket", "/api/approve-mode", "/api/meme-mode"):
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                     body = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
@@ -242,6 +242,8 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
                 with ex.lock:
                     if path == "/api/ticket":
                         msg = ex.decide_ticket(str(body.get("id", "")), bool(body.get("approve")))
+                    elif path == "/api/meme-mode":
+                        msg = ex.set_meme_mode(bool(body.get("on")))
                     else:
                         ex.approve_mode = bool(body.get("on"))
                         msg = ("Every buy now waits for your yes." if ex.approve_mode
