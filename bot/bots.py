@@ -184,6 +184,11 @@ class ExecutionBot:
             self.trades_path = cfg.root / "logs" / "trades_crypto.csv"
             self.plans_path = cfg.root / "state" / "plans_crypto.json"
             self.plans = self._load_plans()
+        from .pnl_calendar import PnLCalendar
+        crypto = getattr(cfg, "desk", "stocks") == "crypto"
+        self.calendar = PnLCalendar(cfg.root / "state" / ("calendar_crypto.json" if crypto else "calendar.json"))
+        if not crypto:   # one Alpaca account: its daily history belongs on the stock desk's calendar
+            self.calendar.backfill(self.broker)
 
     def _note_signal(self, sig: Signal) -> None:
         self.signal_seq += 1
@@ -260,6 +265,8 @@ class ExecutionBot:
         self.risk = RiskManager(cfg.risk)
         self.day, self.day_start_equity = None, self.broker.last_equity()
         self.health.clear()
+        if self.desk == "stocks" and not self.calendar.backfilled:
+            self.calendar.backfill(self.broker)
 
     def schwab_status(self) -> dict | None:
         if self.cfg.broker != "schwab":
@@ -443,6 +450,10 @@ class ExecutionBot:
                 "score": sig.score, "notes": sig.notes, "profit": profit,
                 "setup": sig.setup, "plan": sig.plan, "odds": sig.odds, "ai": sig.ai,
                 "source": "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"})
+            try:
+                self.calendar.on_trade(self.recent_trades[0], self.broker.equity(), self.day_start_equity)
+            except Exception as e:
+                log.warning("calendar: %s", e)
             src = "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"
             log.info("%s %s x%s @ ~%.2f  (%s, from %s)",
                      sig.action.upper(), sig.symbol, qty, sig.price, sig.reason, src)
@@ -478,6 +489,7 @@ class ExecutionBot:
             sig.bot_id = -1  # executor-generated
             self.handle_signal(sig)
         self.pnl.tick(self.broker.equity(), self.day_start_equity, self.positions(), self._market_open())
+        self.calendar.update(self.broker.equity(), self.day_start_equity, today)
 
     def status(self) -> str:
         pos = self.positions()

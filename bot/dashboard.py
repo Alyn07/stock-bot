@@ -17,6 +17,7 @@ import logging
 import os
 import struct
 import threading
+from datetime import date, datetime, timezone
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -138,6 +139,17 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
                     return self._send(b'{"error":"unknown stock"}', "application/json", 404)
                 info["news"] = ex.news.get(info["symbol"]) if ex.news else None   # outside the lock
                 return self._send(json.dumps(info).encode(), "application/json")
+            if path == "/api/calendar":   # every day's profit or loss (Calendar tab)
+                return self._send(json.dumps({"days": ex.calendar.month_summary(),
+                                              "today": datetime.now(timezone.utc).date().isoformat()}).encode(), "application/json")
+            if path.startswith("/api/calendar/"):   # tap a day: the details
+                key = path[len("/api/calendar/"):][:10]
+                try:
+                    date.fromisoformat(key)
+                except ValueError:
+                    return self._send(b'{"error":"bad date"}', "application/json", 400)
+                d = ex.calendar.detail(key, ex.broker)
+                return self._send(json.dumps(d or {"date": key, "empty": True}).encode(), "application/json")
             if path == "/api/status":
                 return self._send(json.dumps(ex.snapshot()).encode(), "application/json")
             if self.path.startswith("/schwab/"):

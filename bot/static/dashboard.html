@@ -212,6 +212,158 @@ html.cinema .desks,html.cinema #tickets{visibility:hidden}
   header h1{font-size:30px}
 }
 @media (min-width: 1500px) { body{grid-template-columns:minmax(0,1.7fr) minmax(440px,1fr)} }
+/* ---- Futuristic theme: neon HUD glass, monospace numbers, motion ---- */
+:root{--neon:#7fdcff;--neon2:#b58cff;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+body{background:transparent!important}
+html{background:radial-gradient(1200px 600px at 85% -10%,rgba(80,120,255,.13),transparent 60%),
+ radial-gradient(900px 500px at -10% 30%,rgba(150,80,255,.09),transparent 60%),#04060b;background-attachment:fixed;min-height:100%}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+ background-image:linear-gradient(rgba(120,200,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(120,200,255,.045) 1px,transparent 1px);
+ background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 0%,#000 10%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse at 50% 0%,#000 10%,transparent 75%)}
+h1{letter-spacing:.06em}
+.card{position:relative;background:linear-gradient(165deg,rgba(22,30,48,.82),rgba(10,14,24,.88));border:1px solid rgba(120,200,255,.11);
+ box-shadow:0 10px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(170,220,255,.08);
+ background-image:linear-gradient(165deg,rgba(22,30,48,.82),rgba(10,14,24,.88)),
+  linear-gradient(var(--neon),var(--neon)),linear-gradient(var(--neon),var(--neon)),linear-gradient(var(--neon),var(--neon)),linear-gradient(var(--neon),var(--neon));
+ background-size:100% 100%,14px 1.5px,1.5px 14px,14px 1.5px,1.5px 14px;
+ background-position:0 0,8px 0,0 8px,calc(100% - 8px) 100%,100% calc(100% - 8px);background-repeat:no-repeat}
+.lbl,.stats span,.caprow,.speed{text-transform:uppercase;letter-spacing:.12em;font-size:11px}
+.equity{font-family:var(--mono);font-weight:800;letter-spacing:-.04em;background:linear-gradient(100deg,#fff 20%,var(--neon) 60%,var(--neon2));
+ -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px rgba(127,220,255,.28))}
+.chg,.stats b,.right,#captext,.pill{font-family:var(--mono)}
+.stats>div{background:rgba(255,255,255,.025);border:1px solid rgba(120,200,255,.08);border-radius:12px;padding:8px 10px}
+.pill{letter-spacing:.1em;border:1px solid rgba(120,200,255,.2);background:rgba(120,200,255,.08);color:var(--neon)}
+button{transition:transform .15s,box-shadow .25s,background .25s}
+button:not(:disabled):active{transform:scale(.97);opacity:1}
+.buttons button{border:1px solid rgba(120,200,255,.14);background:linear-gradient(180deg,rgba(30,40,62,.9),rgba(14,19,32,.9));letter-spacing:.03em}
+@media (hover:hover){.buttons button:hover,.calnav:hover{box-shadow:0 0 18px rgba(127,220,255,.25)}}
+.tabs{border:1px solid rgba(120,200,255,.12);background:rgba(10,14,24,.8);overflow-x:auto;scrollbar-width:none;gap:2px;scroll-snap-type:x proximity}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:1 0 auto;padding:0 12px;letter-spacing:.04em;position:relative;scroll-snap-align:center;white-space:nowrap}
+.tabs button.on{background:linear-gradient(180deg,rgba(127,220,255,.16),rgba(181,140,255,.1));color:#fff;box-shadow:inset 0 0 0 1px rgba(127,220,255,.3),0 0 16px rgba(127,220,255,.18)}
+.tabs button.on::after{content:"";position:absolute;left:22%;right:22%;bottom:3px;height:2px;border-radius:2px;background:var(--neon);box-shadow:0 0 8px var(--neon);animation:tabLine .35s ease}
+@keyframes tabLine{from{left:50%;right:50%}}
+.tabs button[data-tab=cal]::before{content:"◆ ";color:var(--neon2);font-size:9px;vertical-align:2px}
+#list.fade>*{animation:listIn .38s cubic-bezier(.2,.8,.2,1) both}
+#list.fade>*:nth-child(2){animation-delay:.03s}#list.fade>*:nth-child(3){animation-delay:.06s}#list.fade>*:nth-child(4){animation-delay:.09s}
+#list.fade>*:nth-child(5){animation-delay:.12s}#list.fade>*:nth-child(6){animation-delay:.15s}#list.fade>*:nth-child(n+7){animation-delay:.18s}
+@keyframes listIn{from{opacity:0;transform:translateY(8px)}}
+.row{border-bottom-color:rgba(120,200,255,.07);transition:background .2s}
+@media (hover:hover){.row:hover{background:linear-gradient(90deg,transparent,rgba(127,220,255,.05),transparent)}}
+.hint{letter-spacing:.02em}
+dialog{border:1px solid rgba(120,200,255,.18);box-shadow:0 20px 70px rgba(0,0,0,.6),0 0 40px rgba(127,220,255,.12)}
+footer{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+@media (prefers-reduced-motion:reduce){#list.fade>*,.tabs button.on::after{animation:none}}
+@media (min-width:1000px){.tabs{flex-wrap:wrap;overflow:visible}.tabs button{padding:0 10px}}
+/* ---- Calendar tab ---- */
+.cal{--cell:clamp(40px,12vw,64px)}
+.calhead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.calttl{flex:1;text-align:center}.calttl b{display:block;font-size:18px;letter-spacing:.04em}
+.calttl small{color:var(--muted);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.calnav{min-height:40px;width:44px;flex:0 0 44px;border-radius:12px;font-size:22px;line-height:1;background:rgba(120,200,255,.07);
+ border:1px solid rgba(120,200,255,.18);color:var(--neon)}
+.calnav:disabled{opacity:.25}
+.calsum{border-radius:14px;padding:12px;margin-bottom:12px;background:linear-gradient(160deg,rgba(90,180,255,.08),rgba(170,90,255,.05));border:1px solid rgba(120,200,255,.12)}
+.calbig{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.calbig span{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.calbig b{font:700 26px/1.1 var(--mono);text-shadow:0 0 18px currentColor}
+.calchips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.calchips div{background:rgba(0,0,0,.25);border-radius:10px;padding:7px 8px;border:1px solid rgba(255,255,255,.04)}
+.calchips span{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.calchips b{font:600 14px var(--mono);color:var(--ink)}.calchips em{font-style:normal}
+.calcurve{width:100%;height:54px;display:block;margin-top:10px;overflow:visible}
+.calcurve .zero,.scurve .zero{stroke:rgba(255,255,255,.18);stroke-dasharray:3 4;stroke-width:1;vector-effect:non-scaling-stroke}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.calwk{margin-bottom:5px}.calwk span{text-align:center;font-size:10px;letter-spacing:.14em;color:var(--muted)}
+.cd{position:relative;min-height:var(--cell);aspect-ratio:1/1.05;border-radius:11px;padding:5px 4px 4px;display:flex;flex-direction:column;
+ justify-content:space-between;align-items:center;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.05);color:var(--ink);
+ font-weight:600;overflow:hidden;transition:transform .18s,box-shadow .25s}
+.cd i{font-style:normal;font-size:11px;color:var(--muted);align-self:flex-start;line-height:1}
+.cd em{font:700 clamp(9px,2.7vw,12.5px)/1 var(--mono);font-style:normal;letter-spacing:-.02em;white-space:nowrap}
+.cd u{position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--neon);box-shadow:0 0 8px var(--neon);font-size:0}
+.cd.up{background:linear-gradient(160deg,rgba(62,224,122,calc(var(--a)*.9)),rgba(62,224,122,calc(var(--a)*.35)));border-color:rgba(62,224,122,calc(var(--a)*.9));
+ box-shadow:0 0 calc(var(--a)*22px) rgba(62,224,122,calc(var(--a)*.55)),inset 0 1px 0 rgba(255,255,255,.12)}
+.cd.up em{color:#d9ffe6;text-shadow:0 0 8px rgba(62,224,122,.9)}
+.cd.down{background:linear-gradient(160deg,rgba(255,90,78,calc(var(--a)*.9)),rgba(255,90,78,calc(var(--a)*.35)));border-color:rgba(255,90,78,calc(var(--a)*.9));
+ box-shadow:0 0 calc(var(--a)*22px) rgba(255,90,78,calc(var(--a)*.5)),inset 0 1px 0 rgba(255,255,255,.12)}
+.cd.down em{color:#ffe1de;text-shadow:0 0 8px rgba(255,90,78,.9)}
+.cd.up i,.cd.down i{color:rgba(255,255,255,.75)}
+.cd.flat em{color:var(--muted)}
+.cd.none,.cd.future{opacity:.45}.cd.closed{opacity:.2}.cd.blank{background:none;border:0;min-height:0}
+.cd.today{outline:1.5px solid var(--neon);outline-offset:1px;animation:todayPulse 2.4s ease-in-out infinite}
+@keyframes todayPulse{50%{box-shadow:0 0 18px rgba(120,220,255,.65)}}
+.cd[data-cal-day]{cursor:pointer}
+@media (hover:hover){.cd[data-cal-day]:hover{transform:translateY(-2px) scale(1.04);z-index:1}}
+.cd.tap{animation:cdTap .35s ease}
+@keyframes cdTap{40%{transform:scale(.9)}}
+.cal.anim .cd:not(.blank){animation:cdIn .5s cubic-bezier(.2,.9,.3,1.25) both;animation-delay:calc(var(--i)*14ms)}
+.cal.anim .cd.today{animation:cdIn .5s cubic-bezier(.2,.9,.3,1.25) both,todayPulse 2.4s ease-in-out .8s infinite;animation-delay:calc(var(--i)*14ms),.8s}
+@keyframes cdIn{from{opacity:0;transform:translateY(10px) scale(.6) rotateX(50deg)}}
+.cal.anim.fromR .calsum,.cal.anim.fromR .calttl{animation:slideR .4s ease both}
+.cal.anim.fromL .calsum,.cal.anim.fromL .calttl{animation:slideL .4s ease both}
+@keyframes slideR{from{opacity:0;transform:translateX(30px)}}@keyframes slideL{from{opacity:0;transform:translateX(-30px)}}
+.cal.anim .draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.2s .25s ease-out forwards}
+.cal.anim .fill{opacity:0;animation:fadeIn .8s .9s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes fadeIn{to{opacity:1}}
+.calload{display:flex;align-items:center;justify-content:center;gap:6px;padding:26px 0;color:var(--muted);font-size:13px}
+.calload i{width:7px;height:7px;border-radius:50%;background:var(--neon);animation:dots 1s ease-in-out infinite;box-shadow:0 0 10px var(--neon)}
+.calload i:nth-child(2){animation-delay:.15s}.calload i:nth-child(3){animation-delay:.3s}.calload span{margin-left:6px}
+@keyframes dots{50%{transform:translateY(-6px);opacity:.4}}
+
+/* the day sheet */
+dialog.calsheet{position:fixed;inset:auto 0 0 0;margin:0 auto;max-width:560px;width:100%;max-height:88vh;overflow-y:auto;overscroll-behavior:contain;
+ border-radius:24px 24px 0 0;padding:8px 18px calc(22px + env(safe-area-inset-bottom));
+ background:linear-gradient(180deg,rgba(18,26,44,.97),rgba(8,11,20,.98));border:1px solid rgba(120,200,255,.2);border-bottom:0;
+ box-shadow:0 -10px 60px rgba(60,160,255,.25),inset 0 1px 0 rgba(160,220,255,.25);animation:sheetUp .42s cubic-bezier(.2,.9,.25,1)}
+dialog.calsheet::backdrop{background:rgba(2,4,10,.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);animation:fadeIn .3s both}
+dialog.calsheet.closing{animation:sheetDown .26s ease-in forwards}dialog.calsheet.closing::backdrop{opacity:0;transition:opacity .26s}
+@keyframes sheetUp{from{transform:translateY(100%)}}@keyframes sheetDown{to{transform:translateY(100%)}}
+@media (min-width:700px){dialog.calsheet{inset:0;margin:auto;border-radius:22px;border-bottom:1px solid rgba(120,200,255,.2);max-height:86vh;animation:sheetPop .38s cubic-bezier(.2,.9,.3,1.15)}
+ dialog.calsheet.closing{animation:sheetFade .22s ease-in forwards}}
+@keyframes sheetPop{from{opacity:0;transform:scale(.9) translateY(20px)}}@keyframes sheetFade{to{opacity:0;transform:scale(.95)}}
+.calsheet .grab{width:40px;height:4px;border-radius:9px;background:rgba(255,255,255,.25);margin:4px auto 10px}
+.calsheet .shead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.calsheet .shead small{display:block;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--neon)}
+.calsheet .shead b{font-size:19px}
+.calsheet .shead button{min-height:36px;width:36px;border-radius:50%;background:rgba(255,255,255,.07);font-size:14px}
+.sbig{text-align:center;margin:14px 0 6px;animation:rise .5s both}
+.sbig b{display:block;font:800 clamp(34px,10vw,46px)/1.05 var(--mono);letter-spacing:-.03em;text-shadow:0 0 28px currentColor}
+.spct{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:99px;font:700 13px var(--mono);background:color-mix(in srgb,currentColor 15%,transparent)}
+.sbig small{display:block;color:var(--muted);font-size:12px;margin-top:6px;letter-spacing:.06em}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.scurve{margin:10px 0 4px}.scurve svg{width:100%;height:110px;display:block;overflow:visible}
+.scurve .draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.3s .15s ease-out forwards;filter:drop-shadow(0 0 4px currentColor)}
+.scurve .fill{opacity:0;animation:fadeIn .7s .9s forwards}
+.saxis{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);letter-spacing:.05em;margin-top:3px}
+.sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.sgrid div{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:9px 11px;animation:rise .45s both}
+.sgrid div:nth-child(2){animation-delay:.05s}.sgrid div:nth-child(3){animation-delay:.1s}.sgrid div:nth-child(4){animation-delay:.15s}
+.sgrid div:nth-child(5){animation-delay:.2s}.sgrid div:nth-child(6){animation-delay:.25s}
+.sgrid span{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.sgrid b{font:600 15px var(--mono)}
+.swin{display:flex;align-items:center;gap:14px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);animation:rise .45s .25s both}
+.swin svg{width:58px;height:58px;flex:0 0 58px;transform:rotate(-90deg)}
+.swin .trk{fill:none;stroke:rgba(255,90,78,.35);stroke-width:7}
+.swin .arc{fill:none;stroke:var(--green);stroke-width:7;stroke-linecap:round;stroke-dasharray:0 var(--c);animation:ring 1.1s .35s cubic-bezier(.2,.8,.2,1) forwards;filter:drop-shadow(0 0 4px var(--green))}
+@keyframes ring{to{stroke-dasharray:var(--len) var(--c)}}
+.swin b{font:700 20px var(--mono)}.swin small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.ssec{margin:16px 0 8px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--neon)}
+.sbar{display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:10px;padding:5px 0;animation:rise .4s both;animation-delay:calc(.3s + var(--i)*45ms)}
+.sbar span{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbar div{height:8px;border-radius:9px;background:rgba(255,255,255,.05);overflow:hidden}
+.sbar i{display:block;height:100%;width:0;border-radius:9px;animation:grow .9s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.4s + var(--i)*45ms)}
+.sbar i.up{background:linear-gradient(90deg,rgba(62,224,122,.4),var(--green));box-shadow:0 0 10px rgba(62,224,122,.6)}
+.sbar i.down{background:linear-gradient(90deg,rgba(255,90,78,.4),var(--red));box-shadow:0 0 10px rgba(255,90,78,.6)}
+@keyframes grow{to{width:var(--w)}}
+.sbar b{font:600 13px var(--mono)}
+.str{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);animation:rise .4s both;animation-delay:calc(.35s + var(--i)*35ms)}
+.str:last-child{border-bottom:0}.str>b{font:600 14px var(--mono);flex-shrink:0}
+.stm{flex:1;min-width:0}.stm b{font-size:15px}.stm small{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font:800 10px var(--mono);letter-spacing:.1em;padding:4px 7px;border-radius:7px;flex-shrink:0}
+.badge.b{color:#9fe8ff;background:rgba(90,200,255,.12);border:1px solid rgba(90,200,255,.35)}
+.badge.s{color:#e3c4ff;background:rgba(180,110,255,.12);border:1px solid rgba(180,110,255,.35)}
+@media (prefers-reduced-motion:reduce){.cal *,.calsheet,.calsheet *{animation:none!important}.cal .draw,.scurve .draw{stroke-dashoffset:0}
+ .cal .fill,.scurve .fill{opacity:1}.sbar i{width:var(--w)}.swin .arc{stroke-dasharray:var(--len) var(--c)}}
 </style>
 <body>
 <header><h1 id="title">Stock Bot</h1><span class="right"><span class="mclock" id="mclock"></span><span class="pill" id="mode">…</span></span></header>
@@ -280,6 +432,7 @@ html.cinema .desks,html.cinema #tickets{visibility:hidden}
   <button data-tab="positions" class="on">Positions</button>
   <button data-tab="trades">Trades</button>
   <button data-tab="pnl">P&amp;L</button>
+  <button data-tab="cal">Calendar</button>
   <button data-tab="plan">Plan</button>
   <button data-tab="bots">Bots</button>
   <button data-tab="stocks" id="tabStocks">Stocks</button>
@@ -2528,6 +2681,187 @@ document.querySelectorAll("[data-tab]").forEach(x => x.addEventListener("click",
   const el = $("list"); el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade");
 }));
 // Re-rendering keeps open trades open.
+// ---- Calendar tab: every day's profit (green) or loss (red); tap a day for the full story ----
+const CAL = {sum: null, at: 0, loading: false, y: null, m: null, animKey: "", dir: 0, today: null};
+const calCrypto = typeof DESK !== "undefined" && DESK === "crypto";
+const calKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const calShort = v => { const a = Math.abs(v), s = v < 0 ? "-" : "+";
+  return a >= 1e6 ? `${s}$${(a / 1e6).toFixed(2)}M` : a >= 1e4 ? `${s}$${(a / 1e3).toFixed(1)}k` : a >= 1000 ? `${s}$${(a / 1e3).toFixed(2)}k` : `${s}$${a.toFixed(a >= 100 ? 0 : 2)}`; };
+const calMoney = v => (v < 0 ? "-" : "+") + "$" + Math.abs(v).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const calPlain = v => v == null ? "—" : "$" + (+v).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const calEsc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+const calSource = {list: () => getJSON(API + "/calendar"), day: k => getJSON(API + "/calendar/" + k)};
+
+
+function calLoad(force) {
+  if (CAL.loading || (!force && CAL.sum && Date.now() - CAL.at < 30000)) return;
+  CAL.loading = true;
+  Promise.resolve(calSource.list()).then(r => {
+    CAL.sum = r.days || {}; CAL.today = r.today || calKey(new Date()); CAL.at = Date.now();
+    if (CAL.y == null) { const t = new Date(CAL.today + "T12:00:00"); CAL.y = t.getFullYear(); CAL.m = t.getMonth(); }
+  }).catch(() => { CAL.sum = CAL.sum || {}; }).finally(() => { CAL.loading = false; if (tab === "cal") setList(calHTML()); });
+}
+function calTab() { calLoad(false); return calHTML(); }
+
+function calHTML() {
+  if (!CAL.sum) return `<div class="calload"><i></i><i></i><i></i><span>Loading your calendar…</span></div>`;
+  const y = CAL.y, m = CAL.m, first = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate(), lead = first.getDay();
+  const days = [];
+  for (let d = 1; d <= n; d++) { const k = calKey(new Date(y, m, d)); days.push([d, k, CAL.sum[k]]); }
+  const traded = days.filter(x => x[2]), vals = traded.map(x => x[2].pnl);
+  const total = vals.reduce((a, b) => a + b, 0), max = Math.max(1, ...vals.map(Math.abs));
+  const green = vals.filter(v => v > 0).length, red = vals.filter(v => v < 0).length;
+  const best = traded.reduce((b, x) => !b || x[2].pnl > b[2].pnl ? x : b, null);
+  const worst = traded.reduce((b, x) => !b || x[2].pnl < b[2].pnl ? x : b, null);
+  const key = `${y}-${m}`, anim = CAL.animKey !== key; CAL.animKey = key;
+  const months = Object.keys(CAL.sum).sort(), firstM = months[0], lastM = CAL.today;
+  const canBack = firstM && `${y}-${String(m + 1).padStart(2, "0")}` > firstM.slice(0, 7);
+  const canFwd = `${y}-${String(m + 1).padStart(2, "0")}` < lastM.slice(0, 7);
+  let h = `<div class="cal${anim ? " anim" : ""}${anim && CAL.dir ? (CAL.dir > 0 ? " fromR" : " fromL") : ""}">`;
+  h += `<div class="calhead"><button class="calnav" data-cal-nav="-1" aria-label="Previous month"${canBack ? "" : " disabled"}>‹</button>
+    <div class="calttl"><b>${MONTHS[m]} ${y}</b><small>${traded.length ? `${traded.length} trading day${traded.length > 1 ? "s" : ""}` : "No trading yet this month"}</small></div>
+    <button class="calnav" data-cal-nav="1" aria-label="Next month"${canFwd ? "" : " disabled"}>›</button></div>`;
+  h += `<div class="calsum">
+    <div class="calbig ${total >= 0 ? "up" : "down"}"><span>Month P&amp;L</span><b data-count="${total}">${calMoney(total)}</b></div>
+    <div class="calchips">
+      <div><span>Green days</span><b><em class="up">${green}</em> / ${green + red}</b></div>
+      <div><span>Best day</span><b class="up">${best && best[2].pnl > 0 ? calShort(best[2].pnl) : "—"}</b></div>
+      <div><span>Worst day</span><b class="down">${worst && worst[2].pnl < 0 ? calShort(worst[2].pnl) : "—"}</b></div>
+    </div>
+    ${calMonthCurve(days)}
+  </div>`;
+  h += `<div class="calgrid calwk">${"SMTWTFS".split("").map(c => `<span>${c}</span>`).join("")}</div><div class="calgrid">`;
+  for (let i = 0; i < lead; i++) h += `<span class="cd blank"></span>`;
+  days.forEach(([d, k, s], i) => {
+    const fut = k > CAL.today, isToday = k === CAL.today;
+    const wk = new Date(y, m, d).getDay(), weekend = !calCrypto && (wk === 0 || wk === 6);
+    let cls = "cd", body = "";
+    if (s) {
+      cls += s.pnl > 0 ? " up" : s.pnl < 0 ? " down" : " flat";
+      body = `<em>${s.pnl === 0 ? "$0" : calShort(s.pnl)}</em>`;
+    } else cls += fut ? " future" : weekend ? " closed" : " none";
+    if (isToday) cls += " today";
+    const a = s ? (.18 + .62 * Math.min(1, Math.abs(s.pnl) / max)).toFixed(2) : 0;
+    h += `<button class="${cls}" ${s || isToday ? `data-cal-day="${k}"` : "disabled"} style="--i:${i};--a:${a}" aria-label="${MONTHS[m]} ${d}${s ? ": " + calMoney(s.pnl) : ""}">
+      <i>${d}</i>${body}${isToday ? `<u title="Today"></u>` : ""}</button>`;
+  });
+  h += `</div><div class="hint">Tap a day to see exactly what you made or lost, trade by trade.${calCrypto ? "" : " Weekends and holidays are dimmed."}</div></div>`;
+  return h;
+}
+
+function calMonthCurve(days) {   // running total through the month
+  let run = 0; const pts = [[0, 0]];
+  days.forEach(([d, , s]) => { if (s) { run += s.pnl; pts.push([d, run]); } });
+  if (pts.length < 3) return "";
+  const W = 320, H = 54, xs = days.length, lo = Math.min(0, ...pts.map(p => p[1])), hi = Math.max(0, ...pts.map(p => p[1])), r = hi - lo || 1;
+  const X = d => (d / xs) * W, Y = v => H - 4 - ((v - lo) / r) * (H - 8);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
+  const up = run >= 0, c = up ? "var(--green)" : "var(--red)";
+  return `<svg class="calcurve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Running total this month">
+    <defs><linearGradient id="cgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" class="zero"/>
+    <path d="${line} L${X(pts[pts.length - 1][0]).toFixed(1)} ${H} L0 ${H} Z" fill="url(#cgrad)" class="fill"/>
+    <path d="${line}" fill="none" stroke="${c}" stroke-width="2" pathLength="1" class="draw" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+// --- tap a day: a sheet slides up with everything about it ---
+function calSheet() {
+  let d = document.getElementById("calSheet");
+  if (!d) {
+    d = document.createElement("dialog"); d.id = "calSheet"; d.className = "calsheet"; document.body.appendChild(d);
+    d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-cal-close]")) calClose(); });
+    d.addEventListener("cancel", e => { e.preventDefault(); calClose(); });
+    let sy = null;   // swipe down to close
+    d.addEventListener("touchstart", e => { sy = d.scrollTop <= 0 ? e.touches[0].clientY : null; }, {passive: true});
+    d.addEventListener("touchend", e => { if (sy != null && e.changedTouches[0].clientY - sy > 90) calClose(); sy = null; }, {passive: true});
+  }
+  return d;
+}
+function calClose() { const d = calSheet(); d.classList.add("closing"); setTimeout(() => { d.close(); d.classList.remove("closing"); }, 260); }
+async function calOpen(k) {
+  const d = calSheet(), dt = new Date(k + "T12:00:00");
+  const title = dt.toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", year: "numeric"});
+  d.innerHTML = `<div class="grab"></div><div class="shead"><div><small>${calEsc(title.split(", ")[0])}</small><b>${calEsc(title.split(", ").slice(1).join(", "))}</b></div><button data-cal-close aria-label="Close">✕</button></div>
+    <div class="calload"><i></i><i></i><i></i><span>Reading the day…</span></div>`;
+  if (!d.open) d.showModal();
+  let r; try { r = await calSource.day(k); } catch (e) { r = null; }
+  if (!d.open) return;
+  d.querySelector(".calload").outerHTML = calDayHTML(r, k);
+  calAnimate(d);
+}
+function calDayHTML(r, k) {
+  if (!r || r.empty) return `<div class="empty">No trading on this day.</div>`;
+  const up = r.pnl >= 0, trades = r.trades || [], closed = (r.wins || 0) + (r.losses || 0);
+  const winPct = closed ? Math.round(r.wins / closed * 100) : null, C = 2 * Math.PI * 26;
+  let h = `<div class="sbig ${up ? "up" : "down"}"><b data-count="${r.pnl}">${calMoney(r.pnl)}</b>
+    <span class="spct">${up ? "▲" : "▼"} ${Math.abs(r.pct || 0).toFixed(2)}%</span><small>${up ? "Profit" : "Loss"} for the day${k === CAL.today ? " so far" : ""}</small></div>`;
+  h += calDayCurve(r);
+  h += `<div class="sgrid">
+    <div><span>Started at</span><b>${calPlain(r.start)}</b></div><div><span>Ended at</span><b>${calPlain(r.end)}</b></div>
+    ${r.high != null ? `<div><span>Day high</span><b class="up">${calPlain(r.high)}</b></div><div><span>Day low</span><b class="down">${calPlain(r.low)}</b></div>` : ""}
+    ${r.realized != null ? `<div><span>Locked in by sells</span><b class="${r.realized >= 0 ? "up" : "down"}">${calMoney(r.realized)}</b></div>` : ""}
+    ${r.unrealized != null ? `<div><span>From stocks still held</span><b class="${r.unrealized >= 0 ? "up" : "down"}">${calMoney(r.unrealized)}</b></div>` : ""}
+  </div>`;
+  if (closed) h += `<div class="swin"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" class="trk"/>
+      <circle cx="32" cy="32" r="26" class="arc" style="--len:${(C * winPct / 100).toFixed(1)};--c:${C.toFixed(1)}"/></svg>
+      <div><b>${winPct}%</b> of sells made money<small>${r.wins} win${r.wins === 1 ? "" : "s"} · ${r.losses} loss${r.losses === 1 ? "" : "es"}${r.best ? ` · best ${calEsc(r.best.symbol)} ${calMoney(r.best.profit)}` : ""}${r.worst && r.worst.profit < 0 ? ` · worst ${calEsc(r.worst.symbol)} ${calMoney(r.worst.profit)}` : ""}</small></div></div>`;
+  const bs = r.by_symbol || [];
+  if (bs.length) {
+    const mx = Math.max(...bs.map(x => Math.abs(x[1])), 1);
+    h += `<div class="ssec">Profit by ${calCrypto ? "coin" : "stock"}</div><div class="sbars">` + bs.map(([s, v], i) =>
+      `<div class="sbar" style="--i:${i}"><span>${calEsc(s)}</span><div><i class="${v >= 0 ? "up" : "down"}" style="--w:${(Math.abs(v) / mx * 100).toFixed(1)}%"></i></div><b class="${v >= 0 ? "up" : "down"}">${calMoney(v)}</b></div>`).join("") + `</div>`;
+  }
+  h += `<div class="ssec">${trades.length} trade${trades.length === 1 ? "" : "s"}</div>`;
+  h += trades.length ? `<div class="strades">` + trades.slice().reverse().map((t, i) => {
+    const tm = t.time ? new Date(t.time).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+    return `<div class="str" style="--i:${i}"><span class="badge ${t.action === "buy" ? "b" : "s"}">${t.action === "buy" ? "BUY" : "SELL"}</span>
+      <div class="stm"><b>${calEsc(t.symbol)}</b><small>${calEsc(tm)} · ${(+t.qty).toLocaleString("en-US", {maximumFractionDigits: 6})} @ ${calPlain(t.price)}${t.reason ? " · " + calEsc(t.reason) : ""}</small></div>
+      <b class="${t.profit == null ? "" : t.profit >= 0 ? "up" : "down"}">${t.profit == null ? calPlain(t.qty * t.price) : calMoney(t.profit)}</b></div>`;
+  }).join("") + `</div>` : `<div class="empty">No buys or sells this day: the change came from ${calCrypto ? "coins" : "stocks"} already held.</div>`;
+  if (r.source === "broker") h += `<div class="hint">From your Alpaca account history. Days the bot was running show the full detail.</div>`;
+  return h;
+}
+function calDayCurve(r) {
+  const c = r.curve || [];
+  if (c.length < 2) return "";
+  const W = 340, H = 110, t0 = c[0][0], t1 = c[c.length - 1][0] || t0 + 1, vs = c.map(p => p[1]).concat([r.start]);
+  const lo = Math.min(...vs), hi = Math.max(...vs), rg = hi - lo || 1;
+  const X = t => ((t - t0) / ((t1 - t0) || 1)) * W, Y = v => H - 6 - ((v - lo) / rg) * (H - 12);
+  const line = c.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
+  const col = r.pnl >= 0 ? "var(--green)" : "var(--red)";
+  const lbl = t => new Date(t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  return `<div class="scurve"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="sgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".4"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="0" x2="${W}" y1="${Y(r.start).toFixed(1)}" y2="${Y(r.start).toFixed(1)}" class="zero"/>
+    <path d="${line} L${W} ${H} L0 ${H} Z" fill="url(#sgrad)" class="fill"/>
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="2.2" pathLength="1" class="draw" vector-effect="non-scaling-stroke"/></svg>
+    <div class="saxis"><span>${lbl(t0)}</span><span>Account value through the day</span><span>${lbl(t1)}</span></div></div>`;
+}
+function calAnimate(root) {   // numbers count up from zero
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  root.querySelectorAll("[data-count]").forEach(el => {
+    const to = +el.dataset.count, t0 = performance.now();
+    const step = now => { const k = Math.min((now - t0) / 900, 1), e = 1 - (1 - k) ** 4; el.textContent = calMoney(to * e); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+}
+document.getElementById("list").addEventListener("click", e => {
+  const nav = e.target.closest("[data-cal-nav]");
+  if (nav && !nav.disabled) { const dlt = +nav.dataset.calNav; CAL.dir = dlt; CAL.m += dlt;
+    if (CAL.m < 0) { CAL.m = 11; CAL.y--; } if (CAL.m > 11) { CAL.m = 0; CAL.y++; }
+    setList(calHTML()); calAnimate(document.getElementById("list")); return; }
+  const day = e.target.closest("[data-cal-day]");
+  if (day) { day.classList.add("tap"); calOpen(day.dataset.calDay); }
+});
+document.addEventListener("click", e => {   // capture: runs before the tab switch renders
+  if (!e.target.closest || !e.target.closest('[data-tab="cal"]')) return;
+  CAL.animKey = ""; CAL.dir = 0; if (CAL.sum) CAL.at = 0;
+  setTimeout(() => calAnimate(document.getElementById("list")), 0);
+}, true);
+setInterval(() => { if (tab === "cal" && !document.hidden) calLoad(true); }, 60000);
+
 function setList(html) {
   const el = $("list");
   if (el.dataset.last === html) return;
@@ -2587,6 +2921,8 @@ $("list").addEventListener("toggle", e => {
         + (data.pnl_reports.length ? "" : `<div class="empty">The first report arrives ${data.pnl_every_minutes} minutes after the bot starts (while the market is open).</div>`)
         + `<div class="hint">${data.notifications ? "Hourly reports are also sent to your iPhone." :
             "To get these on your iPhone every hour, set NTFY_TOPIC (see the README)."}</div>`;
+    } else if (tab === "cal") {
+      html = calTab();
     } else if (tab === "broker") {
       html = brokerTab(data);
     } else if (tab === "plan") {

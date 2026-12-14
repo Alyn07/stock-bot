@@ -63,6 +63,14 @@ From studying other bots (Freqtrade, Jesse, Lumibot, QuantConnect LEAN) and the 
 Honest limits: nobody can know ahead of time which stocks will be very profitable. These rules tilt the odds
 using decades of evidence, but backtests overstate live results, so paper-trade first.
 
+### The P&L calendar
+
+The **Calendar** tab shows every day of the month in green (profit) or red (loss) with the dollar amount;
+the brighter the square, the bigger the day. Tap a day to see the account value through the day, the high and
+low, what was locked in by sells versus still riding on open positions, the win rate, profit by stock, and
+every buy and sell. Days are saved in `state/calendar.json`. With Alpaca, past days (and days the server was
+restarting) are filled in from Alpaca's own account history.
+
 ### The crypto galaxy
 
 A second desk trades coins 24/7 through Alpaca, with its own galaxy on the phone (tap **₿ Crypto** at the top,
