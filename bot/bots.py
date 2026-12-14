@@ -240,8 +240,9 @@ class ExecutionBot:
             self.meme_mode = True
         self._save_meme()
         log.warning("NO-LIMITS meme mode %s from phone", "ON" if on else "OFF")
-        return ("No limits on: the crypto bot buys any meme coin Kraken lists, skipping the safety checks. It can only spend "
-                "the money in your Kraken account (and CRYPTO_MAX_CAPITAL), and each trade still has its stop and target."
+        return ("No limits on: the crypto bot buys any coin it finds, including the hunter's pick of the coin rising most "
+                "today across the whole exchange, skipping the safety checks. It can only spend the money in your account "
+                "(and CRYPTO_MAX_CAPITAL), and each trade still has its stop and target."
                 if on else "No limits off: Meme mode's normal checks are back.")
 
     @staticmethod
@@ -250,10 +251,8 @@ class ExecutionBot:
         return symbol.split("/")[0] in FAMILIES.get("Meme", [])
 
     def _no_limits_buy(self, sig: Signal, positions: dict, equity: float, approved: bool) -> str | None:
-        if not self.is_any_meme(sig.symbol):
-            return "No-limits mode: only meme coins are bought."
         if len(positions) >= self.NO_LIMITS_MAX:
-            return f"No-limits mode: already holding {self.NO_LIMITS_MAX} meme coins."
+            return f"No-limits mode: already holding {self.NO_LIMITS_MAX} coins."
         try:
             budget, cash = self.risk.budget(equity), self.broker.cash_available()
             qty = 0.0
@@ -271,6 +270,49 @@ class ExecutionBot:
             self._ticket(sig, qty, [])
             return None
         return self._place(sig, qty, positions)
+
+    # ---- the hunter: in No limits, buy the coin rising most today across the whole exchange -----------------
+    HUNT_EVERY = 600
+    HUNT_STOP, HUNT_TARGET, HUNT_DAYS = 0.12, 0.25, 7
+
+    def hunt(self) -> str | None:
+        if not (self.no_limits and self.desk == "crypto") or self.paused:
+            return None
+        if time.time() - getattr(self, "_last_hunt", 0) < self.HUNT_EVERY:
+            return None
+        self._last_hunt = time.time()
+        held = self.positions()
+        if len(held) >= self.NO_LIMITS_MAX:
+            return None
+        recent = getattr(self, "_hunted", {})
+        try:
+            if self.cfg.broker == "kraken" and self.cfg.mode != "sim":
+                from .kraken import movers
+                ranked = movers()
+            else:   # practice: the coins the scanners watch, ranked by today's move
+                ranked = sorted(({"symbol": s, "change_pct": v["change_pct"], "price": v["price"]}
+                                 for s, v in self.stats.items() if v.get("change_pct") is not None and v.get("price")),
+                                key=lambda m: -m["change_pct"])
+        except Exception as e:
+            log.warning("hunter: %s", e)
+            return None
+        for m in ranked:
+            sym = m["symbol"]
+            if sym in held or m["change_pct"] <= 0 or time.time() - recent.get(sym, 0) < 6 * 3600:
+                continue
+            p = float(m["price"])
+            plan = {"entry": p, "stop": p * (1 - self.HUNT_STOP), "target": p * (1 + self.HUNT_TARGET),
+                    "risk_per_share": p * self.HUNT_STOP, "reward_risk": self.HUNT_TARGET / self.HUNT_STOP, "max_days": self.HUNT_DAYS}
+            sig = Signal(sym, "buy", p, f"No-limits hunter: rising most today (+{m['change_pct']:.1f}%)", -1,
+                         notes=[f"⚠ No-limits hunter: +{m['change_pct']:.1f}% today" + (f", ${m['volume_usd']:,} traded in 24h" if m.get("volume_usd") else "")],
+                         plan=plan)
+            recent[sym] = time.time()
+            self._hunted = recent
+            self._note_signal(sig)
+            msg = self.handle_signal(sig)
+            log.info("hunter: %s -> %s", sym, msg)
+            return msg
+        return None
 
     def set_meme_mode(self, on: bool) -> str:
         if self.desk != "crypto":
@@ -613,6 +655,10 @@ class ExecutionBot:
             sig.bot_id = -1  # executor-generated
             exiting.add(sig.symbol)
             self.handle_signal(sig)
+        try:
+            self.hunt()
+        except Exception as e:
+            log.warning("hunter: %s", e)
         if self.meme_mode and self.whales:   # follow the whales out: sell a meme coin early when they're selling
             for sym, p in held.items():
                 if sym not in exiting and self.is_meme(sym) and self.whales.signal(sym).get("state") == "selling":

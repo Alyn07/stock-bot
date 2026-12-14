@@ -132,6 +132,26 @@ def tickers(symbols: list[str]) -> dict[str, dict]:
     return out
 
 
+def movers(min_volume_usd: float = 25_000) -> list[dict]:
+    """Every coin Kraken trades against US dollars, biggest gain today first (one request for the whole market).
+    Leaves out stablecoins and coins with under min_volume_usd traded in 24 hours."""
+    ps = pairs()
+    by_key = {p["key"]: s for s, p in ps.items()} | {p["alt"]: s for s, p in ps.items()}
+    out = []
+    for k, t in public("Ticker").items():
+        sym = by_key.get(k)
+        if not sym or not ps[sym]["online"] or sym.split("/")[0] in STABLE:
+            continue
+        try:
+            last, open_, vol, vwap = float(t["c"][0]), float(t["o"]), float(t["v"][1]), float(t["p"][1])
+        except (KeyError, ValueError, IndexError, TypeError):
+            continue
+        if last <= 0 or open_ <= 0 or vol * vwap < min_volume_usd:
+            continue
+        out.append({"symbol": sym, "change_pct": round((last / open_ - 1) * 100, 2), "volume_usd": round(vol * vwap), "price": last})
+    return sorted(out, key=lambda m: -m["change_pct"])
+
+
 # ---- price bars for the scanner bots ----------------------------------------------------------
 class KrakenData:
     """Daily coin bars from Kraken. Full history is re-read every 15 minutes (Kraken asks for about one

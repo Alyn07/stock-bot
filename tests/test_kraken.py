@@ -42,11 +42,14 @@ class FakeKraken:
 
     # public
     def AssetPairs(self, q): return PAIRS
+    CHANGE = {}   # today's move per pair key (default +2%)
     def Ticker(self, q):
         out = {}
-        for alt in q["pair"].split(","):
-            k = ALT[alt]; p = PRICE[k]
-            out[k] = {"c": [str(p), "1"], "o": str(p * .98), "h": [str(p * 1.01), "0"], "l": [str(p * .97), "0"]}
+        keys = [ALT[a] for a in q["pair"].split(",")] if q.get("pair") else [k for k in PRICE]
+        for k in keys:
+            p = PRICE[k]; o = p / (1 + self.CHANGE.get(k, .02))
+            out[k] = {"c": [str(p), "1"], "o": str(o), "h": [str(p * 1.01), "0"], "l": [str(p * .97), "0"],
+                      "v": ["1", str(1e9 / max(p, 1e-9) if k != "SOLUSD" else 10)], "p": [str(p), str(p)]}
         return out
     def OHLC(self, q):
         k = ALT[q["pair"]]; p = PRICE[k]
@@ -300,11 +303,13 @@ def test_no_limits_buys_any_meme_coin_skipping_checks(tmp_path, fake):
     bad.odds = {"target_first": .05, "stop_first": .9, "n": 100}
     assert "Blocked" in ex.handle_signal(bad, approved=True, ai_done=True)
     assert "No limits on" in ex.set_no_limits(True) and ex.meme_mode
-    assert ex.handle_signal(meme_sig("SOL/USD", 150.0)) == "No-limits mode: only meme coins are bought."
     assert ex.handle_signal(bad) == "Buy BONK/USD sent."                     # same idea, now bought
     assert ex.handle_signal(meme_sig("DOGE/USD", .2)) == "Buy DOGE/USD sent."  # any meme coin, not just Solana ones
     pos = ex.positions()
     assert set(pos) == {"BONK/USD", "DOGE/USD"}
+    assert ex.handle_signal(meme_sig("ETH/USD", 3000.0)) == "Buy ETH/USD sent."   # any coin at all
+    assert ex.handle_signal(meme_sig("BTC/USD", 90000.0)) == "Buy BTC/USD sent."
+    assert ex.handle_signal(meme_sig("XRP/USD", 1.0)) == "No-limits mode: already holding 4 coins."
     assert all(p.market_value <= 500 * .3 + 1 for p in pos.values())         # 30% slices of the budget
     assert ex.broker.cash_available() >= 0                                    # never borrows
     again = make(tmp_path, fake)
@@ -320,3 +325,22 @@ def test_no_limits_with_approve_mode_waits_for_your_tap(tmp_path, fake):
     tid = next(iter(ex.tickets))
     ex.decide_ticket(tid, True)
     assert "BONK/USD" in ex.positions()
+
+
+
+def test_hunter_buys_the_top_mover_across_the_whole_exchange(tmp_path, fake):
+    fake.CHANGE = {"XETHZUSD": .09, "XDGUSD": .25, "SOLUSD": .40, "BONKUSD": -.05}
+    fake.bal["ZUSD"] = 10_000
+    ms = kraken.movers()
+    assert [m["symbol"] for m in ms][:3] == ["DOGE/USD", "ETH/USD", "BTC/USD"]   # SOL left out: under $25k traded
+    assert all(m["symbol"] != "USDC/USD" for m in ms)                              # no stablecoins
+    ex = crypto_rules(make(tmp_path, fake))
+    assert ex.hunt() is None                                   # off unless No limits is on
+    ex.set_no_limits(True); ex._last_hunt = 0
+    assert ex.hunt() == "Buy DOGE/USD sent."
+    plan = ex.plans["DOGE/USD"]
+    assert abs(plan["stop"] / plan["entry"] - .88) < 1e-9 and abs(plan["target"] / plan["entry"] - 1.25) < 1e-9
+    assert ex.hunt() is None                                   # waits 10 minutes between hunts
+    ex._last_hunt = 0
+    assert ex.hunt() == "Buy ETH/USD sent."                    # DOGE held: next best
+    assert "No-limits hunter" in ex.recent_trades[0]["reason"]
