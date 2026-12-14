@@ -48,3 +48,30 @@ services:
         sync: false
       - key: CONFIRM_LIVE_TRADING   # set to yes (with BOT_MODE=live) only when you want real money
         sync: false
+
+  # Options City: five bots day trading SPY/QQQ/IWM options, shown as a 3D city (see OPTIONS_CITY.md).
+  # A second service: approve it in Render only if you want it running.
+  - type: web
+    name: options-city
+    runtime: docker
+    dockerCommand: python -m city
+    plan: starter            # always on: a sleeping service can't manage open positions
+    healthCheckPath: /healthz
+    disk:                    # the bots' open positions and trade log survive restarts
+      name: city-state
+      mountPath: /app/state
+      sizeGB: 1
+    autoDeploy: true
+    envVars:
+      - key: BOT_MODE              # auto (paper once Alpaca keys are set, else sim), sim, paper, or live
+        value: auto
+      - key: ALPACA_API_KEY        # paper keys first
+        sync: false
+      - key: ALPACA_SECRET_KEY
+        sync: false
+      - key: DASHBOARD_PASSWORD    # sign in as "bot"
+        sync: false
+      - key: MAX_CAPITAL           # most premium held at once across all five bots (required for live)
+        sync: false
+      - key: CONFIRM_LIVE_TRADING  # set to yes (with BOT_MODE=live) only when you want real money
+        sync: false

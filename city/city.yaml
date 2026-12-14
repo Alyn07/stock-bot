@@ -1,0 +1,41 @@
+# Options City: the five workers and the city-wide rules.
+# Every number here is a starting point, not a promise. Change them, then hit Replay to see the effect.
+
+city:
+  replay_days: 23            # trading days in a replay (the video shows 23)
+  city_daily_target: 6000    # city-wide profit lock: every worker stops once the city is up this much today
+  city_daily_max_loss: 2500  # and once it is down this much
+  spread_pct: 0.03           # replay fills: pay the ask, sell the bid (3% wide, at least $0.01 a side)
+  fee_per_contract: 0.03     # regulatory fees per contract, each way
+
+symbols:
+  SPY: {iv: 0.15}
+  QQQ: {iv: 0.19}
+  IWM: {iv: 0.22}
+
+workers:
+  - id: star
+    name: "★ QQQ"
+    symbol: QQQ
+    strategy: og
+    params: {dte: 0, risk_per_trade: 300, max_contracts: 12, trail_arm_pct: 0.15, trail_pct: 0.10}
+  - id: qqq_og
+    name: QQQ OG
+    symbol: QQQ
+    strategy: og
+    params: {dte: 1, risk_per_trade: 300, max_contracts: 10, stop_pct: 0.20, trail_pct: 0.14, min_body_atr: 0.35}
+  - id: qqq_trend
+    name: QQQ TREND
+    symbol: QQQ
+    strategy: trend
+    params: {dte: 0, risk_per_trade: 250, max_contracts: 10, max_trades_per_day: 4, cooldown_min: 15}
+  - id: spy
+    name: SPY
+    symbol: SPY
+    strategy: og
+    params: {dte: 0, risk_per_trade: 300, max_contracts: 12}
+  - id: iwm
+    name: IWM
+    symbol: IWM
+    strategy: trend
+    params: {dte: 0, risk_per_trade: 200, max_contracts: 10, max_trades_per_day: 4, cooldown_min: 15}
