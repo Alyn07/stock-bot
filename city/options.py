@@ -1,7 +1,7 @@
 """Option contracts and prices.
 
-Replays price options with Black-Scholes from the underlying's 1-minute bars (or with real
-historical option bars when the data feed has them). Live trading uses real quotes from the broker.
+Replays price options with Black-Scholes from the underlying's 1-minute bars (Schwab keeps no history
+of option prices). Live trading uses real Schwab quotes.
 """
 from __future__ import annotations
 

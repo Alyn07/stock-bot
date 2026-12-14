@@ -1,6 +1,6 @@
 # Multi-bot stock tracker and trader
 
-> **New: [Options City](OPTIONS_CITY.md).** Five bots day trading SPY, QQQ and IWM options, shown as a neon 3D city. Run it with `python -m city`.
+> **New: [Options City](OPTIONS_CITY.md).** Five bots day trading SPY, QQQ and IWM options on Schwab, shown as a neon 3D city. Run it with `python -m city`.
 
 Tracks **503 S&P 500 stocks** using several bots working in parallel, and trades them through Alpaca.
 

@@ -646,6 +646,8 @@ function processEvents(day, upto, quiet = false) {
     } else if (ev.k === 'lock') {
       S.lockWhy[ev.w] = ev.why;
       if (!quiet) tape(name, `${day.label} ${hhmm(ev.m)} 🔒 ${ev.why}`);
+    } else if (ev.k === 'halt') {
+      if (!quiet) tape('CITY', `${day.label} ${hhmm(ev.m)} ■ STOP ALL: everyone out, done for today`);
     } else if (ev.k === 'citylock') {
       if (!quiet) tape('CITY', `${day.label} ${hhmm(ev.m)} 🔒 ${ev.why}, everyone stops for the day`);
     } else if (ev.k === 'skip') {
@@ -742,7 +744,12 @@ function workerState(day, id, m) {
 
 function statusText(id, st) {
   const ch = Math.abs(st.q), side = st.q >= 0 ? 'C' : 'P';
-  if (st.s === 3) return { cls: 'L', text: '🔒 ' + (S.lockWhy[id]?.startsWith('city') ? 'city lock' : S.lockWhy[id]?.includes('loss') ? 'loss limit' : 'profit lock') };
+  if (st.s === 3) {
+    const why = S.lockWhy[id] || '';
+    const label = why.startsWith('stopped') ? 'stopped' : why.startsWith('city') ? 'city lock' : why.includes('loss') ? 'loss limit'
+      : why.includes('trades') ? 'trade limit' : 'profit lock';
+    return { cls: 'L', text: '🔒 ' + label };
+  }
   if (st.s === 2) { const s = S.side[id] || side; return { cls: s, text: `holding ${s === 'C' ? '▲ CALL' : '▼ PUT'}` }; }
   if (st.s === 1) return { cls: side, text: `charging ${side === 'C' ? '▲ CALL' : '▼ PUT'} ${ch}%` };
   return { cls: '', text: 'watching' };
@@ -1085,7 +1092,8 @@ function openLivePayroll() {
   $('sumBars').innerHTML = ''; $('sumDays').innerHTML = ''; $('sumBest').textContent = '';
   $('sumLeaders').innerHTML = ws.map((w) => `<span>${esc(w.name)} <span class="${w.day_pnl >= 0 ? 'up' : 'dn'}">${money(w.day_pnl)}</span> · ${esc(w.status)}</span>`).join('');
   $('sumStats').innerHTML = '';
-  $('sumNote').textContent = S.live?.error ? `Last broker message: ${S.live.error}` : 'Orders go to Alpaca. Check fills in your Alpaca account too.';
+  $('sumNote').textContent = S.live?.error ? `Last Schwab message: ${S.live.error}` :
+    (S.live?.mode === 'live' ? 'Real orders on Schwab. Check fills in your Schwab account too.' : 'Paper: real Schwab quotes, simulated fills, no orders sent.');
   $('sum').classList.add('open');
 }
 function closeSummary() { $('sum').classList.remove('open'); }
@@ -1093,6 +1101,18 @@ $('sumClose').addEventListener('click', closeSummary);
 $('sumReplay').addEventListener('click', () => { closeSummary(); if (S.mode !== 'replay') setMode('replay'); startDay(0); S.playing = true; syncPlay(); });
 $('sum').addEventListener('click', (e) => { if (e.target.id === 'sum') closeSummary(); });
 $('payBtn').addEventListener('click', openSummary);
+$('stopBtn').addEventListener('click', async () => {
+  const real = S.status?.mode === 'live';
+  if (!confirm(`STOP ALL: sell every position the bots hold${real ? ' (real orders on Schwab)' : ''} and stop trading until tomorrow?`)) return;
+  $('stopBtn').disabled = true;
+  try {
+    const r = await fetch('/api/stop-all', { method: 'POST', headers: { 'X-Options-City': '1' } });
+    const out = await r.json();
+    alert(out.message);
+    pollLive();
+  } catch (e) { alert('STOP ALL failed: ' + e.message + '. Sell in the Schwab app.'); }
+  $('stopBtn').disabled = false;
+});
 
 // ------------------------------------------------------------------------------------------------
 // playback controls and modes
@@ -1141,7 +1161,7 @@ async function pollLive() {
 function updateDisclaimer() {
   const mode = S.status?.mode;
   let text;
-  if (S.mode === 'live') text = mode === 'live' ? '● LIVE ORDERS · REAL MONEY' : '● PAPER TRADING · Alpaca paper account, no real money';
+  if (S.mode === 'live') text = mode === 'live' ? '● LIVE · REAL MONEY ON SCHWAB' : '● PAPER · real Schwab quotes, simulated fills, no orders sent';
   else text = (S.replay?.summary.source || '').startsWith('SIMULATED')
     ? 'REPLAY · SIMULATED MARKET · made-up prices, modeled fills'
     : 'REPLAY · real past prices, modeled fills · not real money';
@@ -1225,8 +1245,13 @@ async function boot() {
     S.status = await (await fetch('/api/status')).json();
     const md = $('mode'); md.textContent = S.status.mode.toUpperCase(); md.className = S.status.mode;
     md.title = S.status.note;
-    if (S.status.live) { $('liveBtn').disabled = false; $('liveBtn').title = 'Today, trading on Alpaca'; }
-    $('loadMsg').textContent = S.status.mode === 'sim' ? 'simulating the market…' : 'downloading real 1-minute bars…';
+    if (S.status.live) { $('liveBtn').disabled = false; $('liveBtn').title = 'Today, trading on Schwab'; $('stopBtn').hidden = false; }
+    const sw = S.status.schwab || {};
+    if (sw.configured && (!sw.connected || sw.days_left < 1.5)) {
+      const b = $('schwabBtn'); b.hidden = false;
+      if (sw.connected) { b.textContent = `RECONNECT SCHWAB · ${sw.days_left}d left`; b.classList.add('warn'); }
+    }
+    $('loadMsg').textContent = S.status.mode === 'sim' ? 'simulating the market…' : 'downloading real 1-minute bars from Schwab…';
     const r = await fetch(`/api/replay?days=${S.status.replay_days}`);
     S.replay = await r.json();
     if (!S.replay.days?.length) throw new Error('the replay came back empty');
@@ -1234,6 +1259,7 @@ async function boot() {
     buildTowers(S.workers);
     $('source').textContent = S.replay.summary.source;
     startDay(0); syncPlay(); updateDisclaimer();
+    if (S.status.mode === 'live') setMode('live');      // trading real money: open on today
     $('loading').classList.add('gone');
     requestAnimationFrame(frame);
   } catch (e) {

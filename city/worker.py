@@ -31,6 +31,7 @@ DEFAULTS = {
     "cooldown_min": 10,
     "entry_start_min": 15,     # 9:45 ET
     "entry_end_min": 345,      # 15:15 ET
+    "skip_windows": [[120, 225]],   # no new trades 11:30-13:15 ET: midday chop
     "bell_min": 380,           # 15:50 ET: everything is closed
     "charging_at": 0.55,       # above this the beam lights up
     "daily_target": 1500.0,    # profit lock: stop for the day once up this much
@@ -113,7 +114,7 @@ class Worker:
             return events
         self.status = CHARGING if sig.charge >= p["charging_at"] else WATCHING
 
-        in_window = p["entry_start_min"] <= m <= p["entry_end_min"]
+        in_window = p["entry_start_min"] <= m <= p["entry_end_min"] and not any(a <= m < b for a, b in p["skip_windows"])
         if sig.fire and in_window and m >= self.cool_until:
             ev = self._open(m, sig, spot, desk)
             if ev:
@@ -135,6 +136,7 @@ class Worker:
         px = desk.buy(contract, qty, m, spot)
         if px is None:
             return {"k": "skip", "w": self.id, "m": m, "why": f"{sig.detail} · order not filled"}
+        qty = getattr(desk, "last_fill_qty", None) or qty     # a real order can fill partly
         self.pos = Position(contract, qty, px, m, px, spot)
         self.trades_today += 1
         self.status = HOLDING

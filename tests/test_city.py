@@ -7,7 +7,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 
 import pytest
@@ -189,80 +189,261 @@ def test_replay_never_trades_outside_the_window(replay):
 
 
 # --- live-trading safety ----------------------------------------------------------------------
-KEYS = {"ALPACA_API_KEY": "k", "ALPACA_SECRET_KEY": "s"}
+APP = {"SCHWAB_APP_KEY": "k", "SCHWAB_APP_SECRET": "s", "SCHWAB_CALLBACK_URL": "https://x/schwab/callback"}
+LIVE = {**APP, "BOT_MODE": "live", "CONFIRM_LIVE_TRADING": "yes", "MAX_CAPITAL": "2000"}
 
 
-@pytest.mark.parametrize("env,mode", [
-    ({}, "sim"),
-    ({**KEYS}, "paper"),
-    ({**KEYS, "BOT_MODE": "live"}, "paper"),
-    ({**KEYS, "BOT_MODE": "live", "CONFIRM_LIVE_TRADING": "yes"}, "paper"),
-    ({**KEYS, "BOT_MODE": "live", "MAX_CAPITAL": "500"}, "paper"),
-    ({**KEYS, "BOT_MODE": "live", "CONFIRM_LIVE_TRADING": "yes", "MAX_CAPITAL": "500"}, "live"),
-    ({"BOT_MODE": "live", "CONFIRM_LIVE_TRADING": "yes", "MAX_CAPITAL": "500"}, "sim"),
-    ({**KEYS, "BOT_MODE": "sim"}, "sim"),
+@pytest.mark.parametrize("env,connected,mode", [
+    ({}, False, "sim"),
+    (APP, False, "sim"),                                   # app set up but not signed in
+    (APP, True, "paper"),
+    ({**LIVE}, False, "sim"),
+    ({**LIVE}, True, "live"),
+    ({**LIVE, "CONFIRM_LIVE_TRADING": ""}, True, "paper"),
+    ({**LIVE, "MAX_CAPITAL": ""}, True, "paper"),
+    ({**LIVE, "MAX_CAPITAL": "abc"}, True, "paper"),
+    ({**LIVE, "BOT_MODE": "sim"}, True, "sim"),
 ])
-def test_live_needs_every_switch(env, mode):
-    assert resolve_mode(env)[0] == mode
+def test_real_orders_need_every_switch(env, connected, mode):
+    assert resolve_mode(env, connected)[0] == mode
 
 
-def test_catching_up_on_past_minutes_places_no_orders():
-    """After a restart mid-day, minutes that already happened must not trigger orders."""
+# --- Schwab, against a fake Schwab that answers like the real one ------------------------------
+from city.schwab import SchwabAccount, SchwabMarket, SchwabOptionsDesk, fill_price as schwab_fill, schwab_symbol
+
+SYM = "QQQ   260914C00716000"
+
+
+class FakeSchwab:
+    """Plays Schwab's Trader API: chains, quotes, accounts and orders."""
+
+    def __init__(self, bid=3.00, ask=3.10, fills=None):
+        self.bid, self.ask = bid, ask
+        self.fills = list(fills or [])      # per order: (status, filled qty, price)
+        self.orders: dict[str, dict] = {}
+        self.placed: list[dict] = []
+        self.cancelled: list[str] = []
+
+    def call(self, method, path, params=None, body=None):
+        if path.endswith("/accountNumbers"):
+            return 200, {}, [{"accountNumber": "12345678", "hashValue": "HASH"}]
+        if path == "/marketdata/v1/chains":
+            key = "callExpDateMap" if params["contractType"] == "CALL" else "putExpDateMap"
+            entries = {str(float(k)): [{"symbol": f"QQQ   260914C00{k}000", "strikePrice": float(k),
+                                        "expirationDate": "2026-09-14T20:00:00.000+00:00", "bid": 3.0, "ask": 3.1}]
+                       for k in (714, 715, 716, 717)}
+            return 200, {}, {key: {"2026-09-14:0": entries}}
+        if path == "/marketdata/v1/quotes":
+            return 200, {}, {params["symbols"]: {"quote": {"bidPrice": self.bid, "askPrice": self.ask}}}
+        if path.endswith("/orders") and method == "POST":
+            oid = str(len(self.placed) + 1)
+            self.placed.append(body)
+            status, qty, px = self.fills.pop(0) if self.fills else ("FILLED", body["orderLegCollection"][0]["quantity"], 3.05)
+            self.orders[oid] = {"status": status, "filledQuantity": qty, "quantity": body["orderLegCollection"][0]["quantity"],
+                                "orderActivityCollection": [{"executionLegs": [{"quantity": qty, "price": px}]}] if qty else []}
+            return 201, {"Location": f"https://api.schwabapi.com/trader/v1/accounts/HASH/orders/{oid}"}, None
+        if "/orders/" in path and method == "GET":
+            return 200, {}, self.orders[path.rsplit("/", 1)[-1]]
+        if "/orders/" in path and method == "DELETE":
+            oid = path.rsplit("/", 1)[-1]
+            self.cancelled.append(oid)
+            o = self.orders[oid]
+            if o["status"] not in ("FILLED",):
+                o["status"] = "CANCELED"
+            return 200, {}, None
+        if path.startswith("/trader/v1/accounts/HASH"):
+            return 200, {}, {"securitiesAccount": {"positions": [
+                {"instrument": {"symbol": SYM, "assetType": "OPTION"}, "longQuantity": 3}]}}
+        raise AssertionError(f"unexpected call {method} {path}")
+
+
+def _desk(api, live=True, cap=10_000):
+    return SchwabOptionsDesk(SchwabMarket(api), SchwabAccount(api), cap, live=live)
+
+
+def _qqq_call():
+    return Contract("QQQ", date(2026, 9, 14), 716.3, "C")
+
+
+def test_schwab_symbols_are_padded():
+    assert schwab_symbol(Contract("QQQ", date(2026, 9, 14), 716, "C")) == SYM
+
+
+def test_finds_the_nearest_listed_contract():
+    c = _qqq_call()
+    assert _desk(FakeSchwab()).mark(c, 30, 716.3) == pytest.approx(3.05)
+    assert c.symbol == SYM and c.strike == 716
+
+
+def test_live_buy_is_a_limit_at_the_ask():
+    api = FakeSchwab()
+    desk = _desk(api)
+    c = _qqq_call()
+    assert desk.buy(c, 3, 30, 716.3) == pytest.approx(3.05)
+    leg = api.placed[0]["orderLegCollection"][0]
+    assert api.placed[0]["orderType"] == "LIMIT" and api.placed[0]["price"] == "3.10"
+    assert leg["instruction"] == "BUY_TO_OPEN" and leg["quantity"] == 3 and leg["instrument"]["assetType"] == "OPTION"
+
+
+def test_buy_not_filled_is_cancelled():
+    api = FakeSchwab(fills=[("WORKING", 0, 0)])
+    desk = _desk(api)
+    import city.schwab as cs
+    orig = cs.SchwabAccount.wait_fill
+    cs.SchwabAccount.wait_fill = lambda self, oid, seconds: orig(self, oid, 0)
+    try:
+        assert desk.buy(_qqq_call(), 3, 30, 716.3) is None
+    finally:
+        cs.SchwabAccount.wait_fill = orig
+    assert api.cancelled == ["1"] and not desk.open_premium
+
+
+def test_partial_buy_reports_what_filled():
+    api = FakeSchwab(fills=[("CANCELED", 2, 3.08)])
+    desk = _desk(api)
+    assert desk.buy(_qqq_call(), 5, 30, 716.3) == pytest.approx(3.08)
+    assert desk.last_fill_qty == 2
+
+
+def test_max_capital_shrinks_the_order():
+    api = FakeSchwab()
+    desk = _desk(api, cap=700)                  # $3.10 x 100 = $310 a contract: 2 fit
+    desk.buy(_qqq_call(), 5, 30, 716.3)
+    assert api.placed[0]["orderLegCollection"][0]["quantity"] == 2
+
+
+def test_wide_spread_is_refused():
+    api = FakeSchwab(bid=2.0, ask=3.0)
+    assert _desk(api).buy(_qqq_call(), 3, 30, 716.3) is None and not api.placed
+
+
+def test_sell_tries_a_limit_then_market_for_the_rest():
+    api = FakeSchwab(fills=[("FILLED", 3, 3.05), ("CANCELED", 1, 3.20), ("FILLED", 2, 3.10)])
+    import city.schwab as cs
+    orig = cs.SchwabAccount.wait_fill
+    cs.SchwabAccount.wait_fill = lambda self, oid, seconds: orig(self, oid, 0)
+    try:
+        desk = _desk(api)
+        c = _qqq_call()
+        desk.buy(c, 3, 30, 716.3)
+        px = desk.sell(c, 3, 40, 717.0)
+    finally:
+        cs.SchwabAccount.wait_fill = orig
+    sells = [o for o in api.placed if o["orderLegCollection"][0]["instruction"] == "SELL_TO_CLOSE"]
+    assert sells[0]["orderType"] == "LIMIT" and sells[0]["price"] == "3.00"
+    assert sells[1]["orderType"] == "MARKET" and sells[1]["orderLegCollection"][0]["quantity"] == 2
+    assert px == pytest.approx((3.20 + 2 * 3.10) / 3)
+    assert not desk.open_premium
+
+
+def test_paper_never_sends_orders():
+    api = FakeSchwab()
+    desk = _desk(api, live=False)
+    c = _qqq_call()
+    assert desk.buy(c, 3, 30, 716.3) == pytest.approx(3.10)     # pays the ask
+    assert desk.sell(c, 3, 40, 716.3) == pytest.approx(3.00)    # gets the bid
+    assert api.placed == []
+
+
+def test_fill_price_averages_executions():
+    o = {"orderActivityCollection": [{"executionLegs": [{"quantity": 1, "price": 2.0}, {"quantity": 3, "price": 3.0}]}]}
+    assert schwab_fill(o) == pytest.approx(2.75)
+
+
+def test_market_hours():
+    now = datetime.now(timezone.utc)
+
+    class API:
+        def call(self, method, path, params=None, body=None):
+            return 200, {}, {"option": {"EQO": {"isOpen": True, "sessionHours": {"regularMarket": [
+                {"start": (now - timedelta(hours=1)).isoformat(), "end": (now + timedelta(hours=1)).isoformat()}]}}}}
+    assert SchwabMarket(API()).market_status()[0] is True
+
+
+def test_sessions_from_schwab_candles():
+    days = weekdays_back(4)
+    sim = simulate(days, ["QQQ"])
+
+    class API:
+        def call(self, method, path, params=None, body=None):
+            lo, hi = params["startDate"], params["endDate"]
+            candles = [{"datetime": b["t"] * 1000, "open": b["o"], "high": b["h"], "low": b["l"], "close": b["c"], "volume": b["v"]}
+                       for se in sim for b in se.bars["QQQ"] if lo <= b["t"] * 1000 < hi]
+            return 200, {}, {"candles": candles}
+    out = SchwabMarket(API()).sessions(3, ["QQQ"])
+    assert [o.day for o in out] == days[-4:]
+    assert len(out[-1].bars["QQQ"]) == MINUTES
+
+
+# --- the live engine --------------------------------------------------------------------------
+class FakeMarket:
+    def __init__(self, sessions):
+        self.sess = sessions
+
+    def market_status(self):
+        return True, "open"
+
+    def today(self, symbols, days_back=5):
+        return {s: [{**b, "t": datetime.fromtimestamp(b["t"], NY)} for se in self.sess for b in se.bars[s]] for s in symbols}
+
+
+class RecordingDesk:
+    last_error = ""
+
+    def __init__(self):
+        self.buys, self.sells, self.open_premium = [], [], {}
+
+    def mark(self, c, m, spot):
+        return 2.0
+
+    def buy(self, c, qty, m, spot):
+        self.buys.append(m)
+        return 2.0
+
+    def sell(self, c, qty, m, spot):
+        self.sells.append(m)
+        return 2.0
+
+
+def _engine(tmp_path, monkeypatch):
     from city.live import LiveEngine
-
-    class Clock:
-        is_open = True
-        next_open = datetime.now(NY)
-
-    class Trading:
-        def get_clock(self):
-            return Clock()
-
-        def get_all_positions(self):
-            return []
-
+    monkeypatch.setenv("STATE_DIR", str(tmp_path))
     today = datetime.now(NY).date()
     sess = simulate([today - timedelta(days=1), today], ["IWM", "QQQ", "SPY"])
-
-    class Data:
-        trading = Trading()
-
-        def today(self, symbols, days_back=5):
-            out = {}
-            for s in symbols:
-                rows = []
-                for se in sess:
-                    for b in se.bars[s]:
-                        rows.append({**b, "t": datetime.fromtimestamp(b["t"], NY)})
-                out[s] = rows
-            return out
-
-    class Desk:
-        last_error = ""
-        open_premium = {}
-
-        def __init__(self):
-            self.buys = []
-
-        def mark(self, c, m, spot):
-            return 2.0
-
-        def buy(self, c, qty, m, spot):
-            self.buys.append(m)
-            return 2.0
-
-        def sell(self, c, qty, m, spot):
-            return 2.0
-
-    desk = Desk()
-    eng = LiveEngine(load_config(), Data(), desk, "paper")
+    desk = RecordingDesk()
+    eng = LiveEngine(load_config(), FakeMarket(sess), None, desk, "live")
     eng._start_day(today)
+    return eng, desk, today
+
+
+def test_catching_up_on_past_minutes_places_no_orders(tmp_path, monkeypatch):
+    """After a restart mid-day, minutes that already happened must not trigger orders."""
+    from city.live import _NoFills
+    eng, desk, today = _engine(tmp_path, monkeypatch)
     bars = eng._today_bars(today)
     m_now = 300
     for m in range(0, m_now + 1):
-        from city.live import _NoFills
         eng._step(m, bars, desk if m >= m_now - 1 else _NoFills())
     assert all(m >= m_now - 1 for m in desk.buys)
+
+
+def test_stop_all_sells_and_stops_for_the_day(tmp_path, monkeypatch):
+    eng, desk, today = _engine(tmp_path, monkeypatch)
+    bars = eng._today_bars(today)
+    for m in range(0, 60):
+        eng._step(m, bars, desk)
+    w = eng.workers[0]
+    from city.worker import Position
+    w.pos = Position(Contract("QQQ", today, 700, "C"), 2, 2.0, 50, 2.0, 700.0)
+    out = eng.stop_all()
+    assert out["ok"] and w.pos is None and desk.sells
+    n = len(desk.buys)
+    for m in range(60, 200):
+        eng._step(m, bars, desk)
+    assert len(desk.buys) == n                       # nothing new after STOP ALL
+    assert all(x.locked for x in eng.workers)
+    eng2, _, _ = _engine(tmp_path, monkeypatch)       # a restart the same day stays stopped
+    assert eng2.halted_day == today and all(x.locked for x in eng2.workers)
 
 
 # --- the web server ---------------------------------------------------------------------------
@@ -287,6 +468,16 @@ def test_password_required(server):
         _get(server + "/", auth=False)
     assert e.value.code == 401
     assert _get(server + "/healthz", auth=False).read() == b"ok"
+
+
+def test_stop_all_needs_the_button_header(server):
+    req = urllib.request.Request(server + "/api/stop-all", method="POST", data=b"")
+    req.add_header("Authorization", "Basic " + base64.b64encode(b"bot:pw").decode())
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(req, timeout=10)
+    assert e.value.code == 403
+    req.add_header("X-Options-City", "1")
+    assert json.loads(urllib.request.urlopen(req, timeout=10).read())["ok"] is False   # sim: nothing trading
 
 
 def test_pages_and_api(server):

@@ -12,6 +12,15 @@ crossed in the last few minutes (that filters out chop).
 TREND (trend pullback): needs the 9 > 21 > 50 EMA stack sloping one way with price on the right
 side of VWAP, then waits for a pullback to the 21 EMA and fires when price takes back the 9 EMA and
 the previous bar's high (low, for puts).
+
+ORB (opening range breakout): marks the high and low of the first 15 minutes, then fires a call when a
+bar closes above the high (a put below the low) on the right side of VWAP, if the range was a normal size.
+
+Every entry also has to pass the shared filters (from what other traders found works):
+  * volume: the entry bar trades at least 1.2x the volume of the 20 bars before it,
+  * bigger trend: price on the same side of the 100-minute EMA (about a 20 EMA on 5-minute bars),
+  * VWAP not flat (a flat VWAP means the market is going sideways).
+Each one can be switched off per worker in city.yaml.
 """
 from __future__ import annotations
 
@@ -36,6 +45,18 @@ def _arrow(side: str) -> str:
     return "▲ CALL" if side == "C" else "▼ PUT"
 
 
+def filters(s: Series, side: str, p: dict) -> str:
+    """Empty when the entry passes the shared filters, else the reason it doesn't."""
+    sign = 1 if side == "C" else -1
+    if p.get("min_volume_ratio", 1.2) and s.volume_ratio() < p.get("min_volume_ratio", 1.2):
+        return f"volume only {s.volume_ratio():.1f}x normal"
+    if p.get("trend_filter", True) and s.ema100.ready and (s.closes[-1] - s.ema100.value) * sign < 0:
+        return "against the bigger trend"
+    if p.get("min_vwap_slope_atr", 0.04) and abs(s.vwap_slope()) < p.get("min_vwap_slope_atr", 0.04):
+        return "VWAP flat: sideways market"
+    return ""
+
+
 def og_signal(s: Series, p: dict) -> Signal:
     c, prev = s.closes[-1], s.closes[-2]
     e, e_prev = s.ema50.value, s.ema50_hist[-2]
@@ -58,6 +79,9 @@ def og_signal(s: Series, p: dict) -> Signal:
         if not ok:
             miss = ("VWAP disagrees" if not vwap_ok else "chop: crossed recently" if not quiet
                     else "EMA50 sloping against" if not slope_ok else "weak bar")
+            return Signal(side, 0.9, False, f"{why} · skipped, {miss}")
+        miss = filters(s, side, p)
+        if miss:
             return Signal(side, 0.9, False, f"{why} · skipped, {miss}")
         return Signal(side, 1.0, True, f"{why} · {body:.2f} ATR bar")
 
@@ -108,6 +132,9 @@ def trend_signal(s: Series, p: dict) -> Signal:
 
     charge = 0.30 * stack + 0.20 * vwap_ok + 0.20 * _clamp(slope * sign / (2 * min_slope)) + 0.30 * pulled
     if stack and vwap_ok and slope_ok and pulled and trigger:
+        miss = filters(s, side, p)
+        if miss:
+            return Signal(side, 0.95, False, f"trend {_arrow(side)} · skipped, {miss}")
         return Signal(side, 1.0, True, f"trend {_arrow(side)} · pullback to EMA21 reclaimed")
     if stack and vwap_ok and slope_ok and pulled:
         return Signal(side, min(charge, 0.95), False, f"trend {_arrow(side)} · pulled back, waiting to reclaim EMA9")
@@ -117,4 +144,36 @@ def trend_signal(s: Series, p: dict) -> Signal:
     return Signal(side, charge, False, f"trend {_arrow(side)} · no trend yet ({missing})")
 
 
-STRATEGIES = {"og": og_signal, "trend": trend_signal}
+def orb_signal(s: Series, p: dict) -> Signal:
+    c, prev = s.closes[-1], s.closes[-2]
+    vw = s.vwap.value
+    if not s.opening_range_done or s.or_high is None:
+        side = "C" if c >= vw else "P"
+        return Signal(side, 0.1, False, "opening range forming")
+    hi, lo = s.or_high, s.or_low
+    width = (hi - lo) / c
+    lo_ok, hi_ok = p.get("min_range_pct", 0.0012), p.get("max_range_pct", 0.009)
+    if not lo_ok <= width <= hi_ok:
+        side = "C" if c >= (hi + lo) / 2 else "P"
+        why = "too tight" if width < lo_ok else "too wide"
+        return Signal(side, 0.0, False, f"ORB · range {width:.2%} {why}, standing aside")
+    if s.session_bars > p.get("orb_until_min", 150):
+        return Signal("C" if c >= vw else "P", 0.0, False, "ORB · breakout window over for today")
+    up, dn = prev <= hi < c, prev >= lo > c
+    if up or dn:
+        side = "C" if up else "P"
+        if (c - vw) * (1 if up else -1) <= 0:
+            return Signal(side, 0.9, False, f"ORB {_arrow(side)} · skipped, VWAP disagrees")
+        miss = filters(s, side, p)
+        if miss:
+            return Signal(side, 0.9, False, f"ORB {_arrow(side)} · skipped, {miss}")
+        return Signal(side, 1.0, True, f"ORB {_arrow(side)} · broke the {'high' if up else 'low'} {hi if up else lo:.2f}")
+    # lean toward the nearer edge
+    side = "C" if (hi - c) <= (c - lo) else "P"
+    dist = min(abs(hi - c), abs(c - lo)) / max(hi - lo, 1e-6)
+    inside = lo <= c <= hi
+    charge = _clamp(1.0 - dist * 2) if inside else 0.2
+    return Signal(side, charge, False, f"ORB {_arrow(side)} · range {lo:.2f}–{hi:.2f}, {dist:.0%} of it away")
+
+
+STRATEGIES = {"og": og_signal, "trend": trend_signal, "orb": orb_signal}

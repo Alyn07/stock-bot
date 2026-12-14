@@ -1,8 +1,8 @@
 """Replay: run the five workers through past trading days, minute by minute, and record it all.
 
 The city plays this recording back sped up (the video's "I have it sped up right now").
-Fills are modeled: buys pay the ask, sells hit the bid, plus fees. Option prices come from real
-historical option bars when Alpaca has them, otherwise from Black-Scholes on the underlying.
+Fills are modeled: buys pay the ask, sells hit the bid, plus fees. Option prices come from Black-Scholes
+on the underlying (or from real option bars, if a data source that has them is plugged in).
 """
 from __future__ import annotations
 

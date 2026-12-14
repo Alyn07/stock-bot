@@ -1,5 +1,11 @@
 # Options City: the five workers and the city-wide rules.
 # Every number here is a starting point, not a promise. Change them, then hit Replay to see the effect.
+#
+# Worker params (defaults in city/worker.py) include the entry filters:
+#   min_volume_ratio: 1.2      entry bar volume vs the 20 bars before it (0 = off)
+#   trend_filter: true         only trade with the 100-minute EMA (the bigger trend)
+#   min_vwap_slope_atr: 0.04   skip when VWAP is flat (0 = off)
+#   skip_windows: [[120, 225]] minutes after 9:30 with no new trades (11:30-13:15 lunch chop)
 
 city:
   replay_days: 23            # trading days in a replay (the video shows 23)
@@ -17,8 +23,8 @@ workers:
   - id: star
     name: "★ QQQ"
     symbol: QQQ
-    strategy: og
-    params: {dte: 0, risk_per_trade: 300, max_contracts: 12, trail_arm_pct: 0.15, trail_pct: 0.10}
+    strategy: orb          # opening range breakout: first 15 minutes' high/low, until noon
+    params: {dte: 0, risk_per_trade: 300, max_contracts: 12, trail_arm_pct: 0.15, trail_pct: 0.10, max_trades_per_day: 2}
   - id: qqq_og
     name: QQQ OG
     symbol: QQQ
