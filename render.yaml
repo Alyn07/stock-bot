@@ -38,5 +38,11 @@ services:
         sync: false
       - key: CRYPTO_MAX_CAPITAL     # crypto desk's own budget in dollars (needed for live crypto)
         sync: false
+      - key: CRYPTO_BROKER          # alpaca (default) or kraken: where the crypto desk trades
+        sync: false
+      - key: KRAKEN_API_KEY         # Kraken only: kraken.com -> Settings -> API (no Withdraw permission)
+        sync: false
+      - key: KRAKEN_API_SECRET
+        sync: false
       - key: CONFIRM_LIVE_TRADING   # set to yes (with BOT_MODE=live) only when you want real money
         sync: false

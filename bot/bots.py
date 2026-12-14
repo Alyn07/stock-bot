@@ -47,6 +47,9 @@ def make_data(cfg: Config, bot_id: int):
     if cfg.mode == "sim":
         from .data import SimData
         return SimData(seed=cfg.sim.get("seed", 42), lookback=s["lookback_bars"])
+    if getattr(cfg, "desk", "stocks") == "crypto" and cfg.broker == "kraken":
+        from .kraken import KrakenData
+        return KrakenData(s["lookback_bars"])
     if getattr(cfg, "desk", "stocks") == "crypto":
         from .crypto import AlpacaCryptoData
         return AlpacaCryptoData(cfg.api_key, cfg.secret_key, s["lookback_bars"])
@@ -61,6 +64,9 @@ def make_broker(cfg: Config):
     if cfg.mode == "sim":
         from .broker import SimBroker
         return SimBroker(cfg.sim.get("starting_cash", 100_000))
+    if cfg.broker == "kraken":
+        from .kraken import KrakenBroker
+        return KrakenBroker(cfg.kraken_key, cfg.kraken_secret, cfg.root / "state")
     if cfg.broker == "schwab" and getattr(cfg, "desk", "stocks") != "crypto":
         from .schwab import SchwabBroker
         return SchwabBroker(schwab_tokens(cfg))
@@ -575,7 +581,7 @@ class ExecutionBot:
         cfg = self.cfg
         info = {"mode": cfg.mode, "requested": getattr(cfg, "requested_mode", cfg.mode),
                 "issues": list(getattr(cfg, "issues", [])), "connected": cfg.mode in ("paper", "live"),
-                "broker": ("Schwab" if cfg.broker == "schwab" else "Alpaca") if cfg.mode in ("paper", "live") else "Simulator",
+                "broker": {"schwab": "Schwab", "kraken": "Kraken"}.get(cfg.broker, "Alpaca") if cfg.mode in ("paper", "live") else "Simulator",
                 "which": cfg.broker, "schwab": self.schwab_status()}
         b = self.broker
         if hasattr(b, "info"):   # Schwab

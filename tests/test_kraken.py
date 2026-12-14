@@ -1,0 +1,169 @@
+"""Kraken for the crypto desk, against a stand-in Kraken that answers like the real REST API."""
+import json
+import urllib.parse
+
+import pytest
+
+from bot import kraken
+from bot.config import load_config
+from bot.strategy import Signal
+
+PAIRS = {
+    "XXBTZUSD": {"altname": "XBTUSD", "wsname": "XBT/USD", "base": "XXBT", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "0.00005", "costmin": "0.5", "status": "online"},
+    "XETHZUSD": {"altname": "ETHUSD", "wsname": "ETH/USD", "base": "XETH", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "0.002", "costmin": "0.5", "status": "online"},
+    "XDGUSD": {"altname": "XDGUSD", "wsname": "XDG/USD", "base": "XXDG", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "40", "costmin": "0.5", "status": "online"},
+    "SOLUSD": {"altname": "SOLUSD", "wsname": "SOL/USD", "base": "SOL", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "0.02", "costmin": "0.5", "status": "online"},
+    "USDCUSD": {"altname": "USDCUSD", "wsname": "USDC/USD", "base": "USDC", "quote": "ZUSD", "lot_decimals": 8, "ordermin": "5", "costmin": "0.5", "status": "online"},
+    "XXBTZEUR": {"altname": "XBTEUR", "wsname": "XBT/EUR", "base": "XXBT", "quote": "ZEUR", "lot_decimals": 8, "ordermin": "0.00005", "status": "online"},
+}
+PRICE = {"XXBTZUSD": 90_000.0, "XETHZUSD": 3_000.0, "XDGUSD": .2, "SOLUSD": 150.0, "USDCUSD": 1.0}
+ALT = {v["altname"]: k for k, v in PAIRS.items()}
+
+
+class FakeKraken:
+    def __init__(self):
+        self.bal = {"ZUSD": 1000.0, "XETH": 2.0, "USDC": 50.0, "SOL.S": 10.0}   # the user's own ETH, stablecoins, staked SOL
+        self.orders: dict = {}
+        self.calls: list = []
+        self.key_ok = True
+
+    def __call__(self, url, data=None, headers=None, timeout=15):
+        path = urllib.parse.urlparse(url).path
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
+        form = dict(urllib.parse.parse_qsl(data.decode())) if data else {}
+        self.calls.append((path, form or q))
+        if path.startswith("/0/private/"):
+            assert headers["API-Key"] == "KEY" and headers["API-Sign"] == kraken.sign(path, form, "c2VjcmV0")
+            if not self.key_ok:
+                return {"error": ["EAPI:Invalid key"]}
+        r = getattr(self, path.split("/")[-1])(form or q)
+        return {"error": [], "result": r}
+
+    # public
+    def AssetPairs(self, q): return PAIRS
+    def Ticker(self, q):
+        out = {}
+        for alt in q["pair"].split(","):
+            k = ALT[alt]; p = PRICE[k]
+            out[k] = {"c": [str(p), "1"], "o": str(p * .98), "h": [str(p * 1.01), "0"], "l": [str(p * .97), "0"]}
+        return out
+    def OHLC(self, q):
+        k = ALT[q["pair"]]; p = PRICE[k]
+        rows = [[1700000000 + i * 86400, str(p), str(p * 1.02), str(p * .98), str(p * (1 + (i % 5 - 2) / 100)), str(p), "123.4", 99] for i in range(300)]
+        return {k: rows, "last": 1}
+    # private
+    def Balance(self, f): return {k: f"{v:.8f}" for k, v in self.bal.items()}
+    def TradeBalance(self, f):
+        tot = self.bal["ZUSD"] + self.bal.get("USDC", 0) + sum(self.bal.get(PAIRS[k]["base"], 0) * PRICE[k] for k in PRICE if k != "USDCUSD")
+        return {"eb": f"{tot:.4f}"}
+    def AddOrder(self, f):
+        k = ALT[f["pair"]]; base = PAIRS[k]["base"]; vol = float(f["volume"]); px = PRICE[k]
+        if f["type"] == "buy":
+            self.bal["ZUSD"] -= vol * px * 1.004; self.bal[base] = self.bal.get(base, 0) + vol
+        else:
+            assert self.bal.get(base, 0) >= vol - 1e-12, "sold more than held"
+            self.bal[base] -= vol; self.bal["ZUSD"] += vol * px * .996
+        tx = f"O{len(self.orders) + 1}"
+        self.orders[tx] = {"status": "closed", "price": str(px), "vol_exec": f["volume"], "closetm": len(self.orders), "userref": int(f.get("userref", 0)),
+                           "descr": {"pair": f["pair"], "type": f["type"]}}
+        return {"txid": [tx], "descr": {"order": "x"}}
+    def QueryOrders(self, f): return {f["txid"]: self.orders[f["txid"]]}
+    def ClosedOrders(self, f):
+        mine = {k: o for k, o in self.orders.items() if o["userref"] == int(f["userref"])}
+        return {"closed": mine if int(f.get("ofs", 0)) == 0 else {}, "count": len(mine)}
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    f = FakeKraken()
+    monkeypatch.setattr(kraken, "_http", f)
+    monkeypatch.setattr(kraken.time, "sleep", lambda s: None)
+    kraken._pairs.update(at=0.0, by_sym={}, by_base={})
+    return f
+
+
+def test_signature_matches_krakens_published_example():
+    data = {"nonce": 1616492376594, "ordertype": "limit", "pair": "XBTUSD", "price": 37500, "type": "buy", "volume": 1.25}
+    secret = "kQH5HW/8p1uGOVjbgWA7FunAmGO8lsSUXNsu3eow76sz84Q18fWxnyRzBHCd3pd5nE9qa99HAZtuZuj6F1huXg=="
+    assert kraken.sign("/0/private/AddOrder", data, secret) == "4/dpxb3iT4tp/ZCVEwSnEsLxx0bqyhLpdfOpc6fn7OR8+UClSV5n9E6aSS8MPtnRfp32bAb0nmbRn6H8ndwLUQ=="
+
+
+def test_coin_names_and_prices(fake):
+    ps = kraken.pairs()
+    assert {"BTC/USD", "ETH/USD", "DOGE/USD", "SOL/USD"} <= set(ps) and "BTC/EUR" not in ps
+    assert ps["BTC/USD"]["alt"] == "XBTUSD" and kraken.symbol_for_asset("XXDG") == "DOGE/USD"
+    bars = kraken.KrakenData(260).get_bars(["BTC/USD", "SOL/USD", "NOPE/USD"])
+    assert set(bars) == {"BTC/USD", "SOL/USD"} and len(bars["BTC/USD"]) == 260
+    assert bars["BTC/USD"]["close"].iloc[-1] == 90_000.0          # today's bar is the live price
+    assert list(bars["BTC/USD"].columns) == ["close", "high", "low", "volume"]
+
+
+def make(tmp_path, fake):
+    from bot.bots import ExecutionBot
+    cfg = load_config("config.yaml")
+    cfg.root, cfg.mode, cfg.desk, cfg.broker = tmp_path, "live", "crypto", "kraken"
+    cfg.kraken_key, cfg.kraken_secret = "KEY", "c2VjcmV0"
+    cfg.risk.update(max_capital=500)
+    cfg.playbook = {**cfg.playbook, "approve_trades": False}
+    return ExecutionBot(cfg)
+
+
+def test_buys_and_sells_only_its_own_coins(tmp_path, fake):
+    ex = make(tmp_path, fake)
+    assert ex.positions() == {}                    # the user's ETH, USDC and staked SOL are not the bot's
+    assert ex.broker.equity() == 1000.0            # the bot's money: dollars + coins it bought
+    msg = ex.handle_signal(Signal("BTC/USD", "buy", 90_000.0, "test"), approved=True, ai_done=True)
+    assert msg == "Buy BTC/USD sent.", msg
+    path, form = [c for c in fake.calls if c[0] == "/0/private/AddOrder"][0]
+    assert form["ordertype"] == "market" and form["type"] == "buy" and form["pair"] == "XBTUSD" and form["userref"] == str(kraken.BOT_REF)
+    assert len(form["volume"].split(".")[1]) == 8
+    pos = ex.positions()
+    assert set(pos) == {"BTC/USD"} and pos["BTC/USD"].avg_entry == 90_000.0 and pos["BTC/USD"].day_pl > 0
+    json.dumps(ex.snapshot())
+    assert ex.broker_info()["broker"] == "Kraken"
+    with pytest.raises(kraken.KrakenError):        # never sells the user's own ETH
+        ex.broker.market_order("ETH/USD", 1, "sell", 3000)
+    assert fake.bal["XETH"] == 2.0
+    msg = ex.handle_signal(Signal("BTC/USD", "sell", 90_000.0, "stop-loss test"))
+    assert msg == "Sell BTC/USD sent." and ex.positions() == {} and fake.bal["XXBT"] < 1e-12
+
+
+def test_remembers_its_coins_after_a_restart_without_a_disk(tmp_path, fake):
+    b = kraken.KrakenBroker("KEY", "c2VjcmV0", tmp_path)
+    b.market_order("SOL/USD", 2, "buy", 150)
+    b.market_order("BTC/USD", .001, "buy", 90_000)
+    b.market_order("SOL/USD", .5, "sell", 150)
+    (tmp_path / "kraken_bot_coins.json").unlink()   # Render restarted: the file is gone
+    fresh = kraken.KrakenBroker("KEY", "c2VjcmV0", tmp_path)
+    pos = fresh.get_positions()
+    assert set(pos) == {"SOL/USD", "BTC/USD"} and abs(pos["SOL/USD"].qty - 1.5) < 1e-9
+
+
+def test_order_size_rules(tmp_path, fake):
+    b = kraken.KrakenBroker("KEY", "c2VjcmV0", tmp_path)
+    assert b.tradable_qty("BTC/USD", 0.00001) == 0      # under Kraken's minimum
+    assert b.tradable_qty("BTC/USD", 0.0123456789) == 0.01234567
+    assert b.tradable_qty("NOPE/USD", 5) == 0
+
+
+def test_setup_checks(tmp_path, fake, monkeypatch):
+    from bot.crypto import desk_config
+    monkeypatch.setenv("CRYPTO_BROKER", "kraken")
+    cfg = load_config("config.yaml"); cfg.root = tmp_path
+    cfg.mode = "paper"
+    c = desk_config(cfg)
+    assert c.mode == "sim" and "KRAKEN_API_KEY" in c.issues[0]
+    monkeypatch.setenv("KRAKEN_API_KEY", "KEY"); monkeypatch.setenv("KRAKEN_API_SECRET", "c2VjcmV0")
+    c = desk_config(cfg)
+    assert c.mode == "sim" and "no practice account" in c.issues[0]
+    cfg.mode = "live"
+    monkeypatch.delenv("CRYPTO_MAX_CAPITAL", raising=False)
+    cfg.crypto["max_capital"] = None
+    c = desk_config(cfg)
+    assert c.mode == "sim" and "CRYPTO_MAX_CAPITAL" in c.issues[0]
+    monkeypatch.setenv("CRYPTO_MAX_CAPITAL", "300")
+    c = desk_config(cfg)
+    assert c.mode == "live" and c.broker == "kraken" and not c.issues
+    fake.key_ok = False
+    c = desk_config(cfg)
+    assert c.mode == "sim" and "key or secret is wrong" in c.issues[0]

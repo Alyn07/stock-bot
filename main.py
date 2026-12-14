@@ -159,8 +159,12 @@ def main() -> None:
         if ccfg is not None:
             for issue in ccfg.issues:
                 log.warning("crypto setup: %s", issue)
-            same = ccfg.mode == cfg.mode and ccfg.mode != "sim" and cfg.broker == "alpaca"
-            tradable = cr.tradable_pairs(cfg.api_key, cfg.secret_key, cfg.paper) if same else None
+            same = ccfg.mode == cfg.mode and ccfg.mode != "sim" and cfg.broker == "alpaca" and ccfg.broker == "alpaca"
+            if ccfg.broker == "kraken" and ccfg.mode != "sim":
+                from bot.kraken import tradable_pairs as kraken_pairs
+                tradable = kraken_pairs()
+            else:
+                tradable = cr.tradable_pairs(cfg.api_key, cfg.secret_key, cfg.paper) if same else None
             cshards = cr.shards(tradable)
             cbroker = broker if same else None
         if executor is None:

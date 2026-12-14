@@ -94,6 +94,8 @@ def desk_config(cfg):
     cap = os.getenv("CRYPTO_MAX_CAPITAL", "").strip().replace("$", "").replace(",", "")
     c.risk["max_capital"] = float(cap) if cap else raw.get("max_capital")
     c.issues = []
+    if os.getenv("CRYPTO_BROKER", "").strip().lower() == "kraken":
+        return _kraken_desk(c)
     if c.broker == "schwab" and c.mode != "sim":
         c.issues.append("Schwab's API has no crypto, so the crypto desk practices on simulated prices.")
         c.mode = "sim"
@@ -137,3 +139,35 @@ def tradable_pairs(api_key: str, secret_key: str, paper: bool) -> set[str] | Non
         return {a.symbol if "/" in a.symbol else a.symbol[:-3] + "/USD" for a in assets if a.tradable}
     except Exception:
         return None
+
+
+def _kraken_desk(c):
+    """Crypto on Kraken: real money only, so only in live mode with a crypto cap; checks the key first."""
+    c.broker = "kraken"
+    c.kraken_key = os.getenv("KRAKEN_API_KEY", "").strip()
+    c.kraken_secret = os.getenv("KRAKEN_API_SECRET", "").strip()
+    if not (c.kraken_key and c.kraken_secret):
+        c.issues.append("Kraken is chosen for crypto but KRAKEN_API_KEY / KRAKEN_API_SECRET aren't set. Practicing until then.")
+        c.mode = "sim"
+    elif c.mode != "live":
+        c.issues.append("Kraken has no practice account, so crypto practices with fake money until the bot is in live mode "
+                        "(BOT_MODE=live and CONFIRM_LIVE_TRADING=yes).")
+        c.mode = "sim"
+    elif not c.risk.get("max_capital"):
+        c.issues.append("Live crypto trading needs its own cap: set CRYPTO_MAX_CAPITAL (e.g. 200). Practicing until then.")
+        c.mode = "sim"
+    else:
+        from .kraken import KrakenBroker, KrakenError
+        try:
+            KrakenBroker(c.kraken_key, c.kraken_secret, c.root / "state").check()
+        except KrakenError as e:
+            msg = str(e)
+            why = ("the key or secret is wrong (copy them again, no spaces)" if "Invalid key" in msg or "Invalid signature" in msg
+                   else "the key is missing a permission (it needs Query Funds, Query Orders & Trades, and Create & Modify Orders)"
+                   if "Permission denied" in msg else msg)
+            c.issues.append(f"Kraken refused the API key: {why}. Practicing until it's fixed.")
+            c.mode = "sim"
+        except Exception as e:
+            c.issues.append(f"Couldn't reach Kraken ({type(e).__name__}). Practicing until it's back.")
+            c.mode = "sim"
+    return c

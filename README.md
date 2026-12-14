@@ -71,6 +71,20 @@ low, what was locked in by sells versus still riding on open positions, the win 
 every buy and sell. Days are saved in `state/calendar.json`. With Alpaca, past days (and days the server was
 restarting) are filled in from Alpaca's own account history.
 
+### Crypto on Kraken
+
+The crypto desk trades through Alpaca by default. To trade coins on Kraken instead (stocks stay on Alpaca):
+
+1. On kraken.com: Settings → API → Create API key. Tick **Query Funds**, **Query Open Orders & Trades**,
+   **Query Closed Orders & Trades** and **Create & Modify Orders**. Never tick Withdraw Funds.
+2. In Render → Environment: `CRYPTO_BROKER=kraken`, `KRAKEN_API_KEY`, `KRAKEN_API_SECRET`, and `CRYPTO_MAX_CAPITAL`.
+3. Kraken has no practice account, so crypto trades on Kraken only in live mode (`BOT_MODE=live`,
+   `CONFIRM_LIVE_TRADING=yes`); until then the crypto desk practices with fake money.
+
+The bot only manages coins it bought itself (each order is tagged, so it finds them again after a restart).
+Coins you already had on Kraken are never sold and don't count toward its budget. Prices come from Kraken,
+so the bot sees the prices it trades at. Fees are about 0.4% per market order on Kraken's lowest tier.
+
 ### Saved data on Render
 
 Render erases the bot's files whenever it restarts or redeploys. A 1 GB disk mounted at `/app/state`
