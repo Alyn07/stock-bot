@@ -166,6 +166,12 @@ def main() -> None:
         if executor is None:
             executor = ExecutionBot(cfg, broker=broker)
             executor.profiles = load_profiles(cfg.root / cfg.universe_file)
+            state_dir = cfg.root / "state"
+            if os.getenv("PORT") and not os.path.ismount(state_dir):   # on Render without a disk
+                executor.notice("Saved data (exit plans, P&L calendar, Schwab sign-in) is erased whenever Render restarts the bot. "
+                                "Fix: Render → your service → Disks → Add disk, mount path /app/state, 1 GB.")
+            elif os.path.ismount(state_dir):
+                log.info("saved data is on a disk at %s: it survives restarts", state_dir)
             from bot.feeds import CongressFeed, NewsFeed
             if cfg.playbook.get("congress", True):
                 executor.congress = CongressFeed(set(symbols))

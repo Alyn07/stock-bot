@@ -6,6 +6,10 @@ services:
     runtime: docker
     plan: starter            # always on (~$7/month). "free" sleeps after 15 min idle and stops trading.
     healthCheckPath: /healthz
+    disk:                    # keeps exit plans, the P&L calendar and the Schwab sign-in across restarts (~$0.25/month)
+      name: bot-state
+      mountPath: /app/state
+      sizeGB: 1
     autoDeploy: true
     envVars:
       - key: BOT_MODE        # auto (paper once Alpaca keys are set, else sim), sim, paper, or live

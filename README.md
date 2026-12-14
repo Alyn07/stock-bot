@@ -71,6 +71,12 @@ low, what was locked in by sells versus still riding on open positions, the win 
 every buy and sell. Days are saved in `state/calendar.json`. With Alpaca, past days (and days the server was
 restarting) are filled in from Alpaca's own account history.
 
+### Saved data on Render
+
+Render erases the bot's files whenever it restarts or redeploys. A 1 GB disk mounted at `/app/state`
+(about $0.25/month, already in `render.yaml`) keeps each position's exit plan, the P&L calendar and the
+Schwab sign-in. Without it, the phone shows a notice explaining how to add one.
+
 ### The crypto galaxy
 
 A second desk trades coins 24/7 through Alpaca, with its own galaxy on the phone (tap **₿ Crypto** at the top,
