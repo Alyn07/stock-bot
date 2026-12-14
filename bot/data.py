@@ -45,6 +45,9 @@ class SimData:
         return out
 
 
+IEX_SHARE = float(os.getenv("IEX_VOLUME_SHARE", "0.025"))   # IEX's share of US stock trading
+
+
 class AlpacaData:
     """Fetches historical bars in batches (Alpaca accepts many symbols per request)."""
 
@@ -104,5 +107,10 @@ class AlpacaData:
             if df.empty:
                 continue
             for sym, g in df.groupby(level="symbol"):
-                out[sym] = g[["close", "high", "low", "volume"]].tail(self.lookback).reset_index(drop=True)
+                g = g[["close", "high", "low", "volume"]].tail(self.lookback).reset_index(drop=True)
+                if self.feed == "iex":
+                    # The free IEX feed only counts trades on IEX, about 1/40 of all trading. Scale it up so the
+                    # liquidity rule ("$20M traded a day") means the whole market, as it does in a backtest.
+                    g["volume"] = g["volume"].astype(float) / IEX_SHARE
+                out[sym] = g
         return out

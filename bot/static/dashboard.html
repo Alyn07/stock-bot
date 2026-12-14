@@ -364,6 +364,24 @@ dialog.calsheet.closing{animation:sheetDown .26s ease-in forwards}dialog.calshee
 .badge.s{color:#e3c4ff;background:rgba(180,110,255,.12);border:1px solid rgba(180,110,255,.35)}
 @media (prefers-reduced-motion:reduce){.cal *,.calsheet,.calsheet *{animation:none!important}.cal .draw,.scurve .draw{stroke-dashoffset:0}
  .cal .fill,.scurve .fill{opacity:1}.sbar i{width:var(--w)}.swin .arc{stroke-dasharray:var(--len) var(--c)}}
+
+#mind{position:relative}
+#strikeBadge{position:absolute;left:50%;top:12px;z-index:6;pointer-events:none;display:flex;align-items:center;gap:8px;white-space:nowrap;
+ padding:7px 14px 7px 10px;border-radius:999px;font:800 14px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.02em;color:#fff;
+ background:linear-gradient(160deg,rgba(14,20,34,.92),rgba(6,9,16,.92));border:1px solid var(--c);
+ box-shadow:0 0 22px color-mix(in srgb,var(--c) 55%,transparent),inset 0 0 12px color-mix(in srgb,var(--c) 25%,transparent);
+ opacity:0;transform:translate(-50%,-14px) scale(.85)}
+#strikeBadge i{font-style:normal}#strikeBadge b{text-shadow:0 0 10px var(--c)}
+#strikeBadge.go{animation:badge 2.6s cubic-bezier(.2,.9,.3,1.2) forwards}
+@keyframes badge{0%{opacity:0;transform:translate(-50%,-14px) scale(.85)}12%{opacity:1;transform:translate(-50%,0) scale(1.06)}
+ 20%{transform:translate(-50%,0) scale(1)}80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
+
+/* trade toast: slides up with a neon edge */
+#toast{pointer-events:none;border:1px solid rgba(127,220,255,.35)!important;background:linear-gradient(160deg,rgba(22,32,52,.97),rgba(10,14,24,.97))!important;
+ box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 24px rgba(127,220,255,.25)!important;font-weight:600;letter-spacing:.01em;
+ font-family:ui-monospace,"SF Mono",Menlo,monospace!important;animation:toastIn .45s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes toastIn{from{transform:translate(-50%,24px) scale(.9);opacity:0}}
+@media (prefers-reduced-motion:reduce){#toast{animation:none}}
 </style>
 <body>
 <header><h1 id="title">Stock Bot</h1><span class="right"><span class="mclock" id="mclock"></span><span class="pill" id="mode">…</span></span></header>
@@ -700,6 +718,122 @@ function burst(x, y, col, n, speed, life = 1, size = 1.6) {
 }
 let rayImg = null, mood = 0, highFlash = 0, shownThought = null, nextComet = 5, bigComet = null;
 function setMood(pct) { mood = Math.max(-1, Math.min(1, (pct || 0) / 2)); }   // -2%..+2% today -> red..gold sun
+// ---- Trade strikes: every real buy or sell fires a charged plasma bolt from its moon into the sun ----
+// charge (a crackling arc links moon and sun) -> launch (a glowing bolt spirals in, shedding sparks)
+// -> impact (shockwave rings, a corona of rays, sparks or gold coins, a floating label, a small camera shake).
+const strikes = [], strikeQ = [];
+let strikeGap = 0, shake = 0;
+const STRIKE_COL = {buy: "70,240,140", win: "255,205,90", loss: "255,80,70", sell: "190,140,255"};
+function strikeBadge(k) {   // the result, in a badge across the top of the galaxy (never on top of a planet)
+  let el = document.getElementById("strikeBadge");
+  if (!el) { el = document.createElement("div"); el.id = "strikeBadge"; (document.getElementById("mind") || document.body).appendChild(el); }
+  const icon = {buy: "⚡", win: "💰", loss: "🔻", sell: "⚡"}[k.kind];
+  el.style.setProperty("--c", `rgb(${k.col})`);
+  el.innerHTML = `<i>${icon}</i><b>${xe(k.label)}</b>`;
+  el.classList.remove("go"); void el.offsetWidth; el.classList.add("go");
+}
+function tradeStrike(t) {
+  if (window.__noStrikes) return;
+  strikeQ.push(t); if (strikeQ.length > 3) strikeQ.shift();   // a burst of trades: keep the latest few
+}
+window.tradeStrike = tradeStrike;
+function launchStrike(t) {
+  const s = bySym[t.symbol];
+  const kind = t.action === "buy" ? "buy" : t.profit == null ? "sell" : t.profit >= 0 ? "win" : "loss";
+  const label = t.action === "buy" ? `BUY ${t.symbol}` : t.profit == null ? `SOLD ${t.symbol}`
+    : `${t.profit >= 0 ? "+" : "−"}$${Math.abs(t.profit).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${t.symbol}`;
+  if (s) s.heat = 1;
+  const ang = Math.random() * Math.PI * 2;   // a moon we can't see: come in from the edge of space
+  const from = s && (s.x || s.y) ? null : [SX + Math.cos(ang) * RX * 1.15, SY + Math.sin(ang) * RY * 1.15];
+  strikes.push({s, from, kind, col: STRIKE_COL[kind], label, t: 0, trail: [], spin: Math.random() < .5 ? 1 : -1,
+    big: Math.min(1, Math.abs(t.profit || 0) / 50)});
+}
+const CHARGE = .38, FLY = .85, AFTER = 1.9;
+function strikeFrom(k) { return k.from || [k.s.x, k.s.y]; }
+function drawStrikes(dt) {
+  if (still) { strikeQ.length = 0; return; }
+  strikeGap -= dt;
+  if (strikeQ.length && strikeGap <= 0 && strikes.length < 3) { launchStrike(strikeQ.shift()); strikeGap = 1.15; }
+  cx.save(); cx.globalCompositeOperation = "lighter"; cx.lineCap = "round"; cx.lineJoin = "round";
+  const kz = Math.max(1, cam.k * .6);
+  for (let i = strikes.length - 1; i >= 0; i--) {
+    const k = strikes[i]; k.t += dt;
+    const [ax, ay] = strikeFrom(k), c = k.col;
+    if (k.t < CHARGE) {   // charging: an imploding ring on the moon and a flickering arc to the sun
+      const f = k.t / CHARGE;
+      cx.strokeStyle = `rgba(${c},${.9 * f})`; cx.lineWidth = 1.6 / kz;
+      cx.beginPath(); cx.arc(ax, ay, (16 - 12 * f) / kz, 0, Math.PI * 2); cx.stroke();
+      if (!zoomed && Math.random() < .75) {
+        cx.strokeStyle = `rgba(${c},${.12 + .3 * f})`; cx.lineWidth = 1 / kz; cx.beginPath(); cx.moveTo(ax, ay);
+        const n = 9, nx = -(SY - ay), ny = SX - ax, L = Math.hypot(nx, ny) || 1;
+        for (let j = 1; j < n; j++) { const u = j / n, o = (Math.random() - .5) * 26 * Math.sin(u * Math.PI);
+          cx.lineTo(ax + (SX - ax) * u + nx / L * o, ay + (SY - ay) * u + ny / L * o); }
+        cx.lineTo(SX, SY); cx.stroke();
+      }
+      const dot = dots.get(c) || makeDot(c), r = (6 + 10 * f) / kz; cx.drawImage(dot, ax - r, ay - r, r * 2, r * 2);
+      continue;
+    }
+    const ft = (k.t - CHARGE) / FLY;
+    if (ft < 1) {   // flying: a spiralling bolt with a long tapered tail
+      const e = ft * ft * (3 - 2 * ft), mx = (ax + SX) / 2 - (SY - ay) * .32 * k.spin, my = (ay + SY) / 2 + (SX - ax) * .32 * k.spin;
+      const hx = (1 - e) ** 2 * ax + 2 * (1 - e) * e * mx + e * e * SX, hy = (1 - e) ** 2 * ay + 2 * (1 - e) * e * my + e * e * SY;
+      k.trail.unshift([hx, hy]); if (k.trail.length > 26) k.trail.pop();
+      if (!zoomed) {
+        for (let j = 1; j < k.trail.length; j++) {
+          const a = 1 - j / k.trail.length;
+          cx.strokeStyle = `rgba(${c},${a * .85})`; cx.lineWidth = (7 * a + .5) / kz;
+          cx.beginPath(); cx.moveTo(...k.trail[j - 1]); cx.lineTo(...k.trail[j]); cx.stroke();
+        }
+        cx.strokeStyle = `rgba(255,255,255,.9)`; cx.lineWidth = 1.6 / kz;   // white-hot core
+        cx.beginPath(); cx.moveTo(...k.trail[0]); for (let j = 1; j < Math.min(8, k.trail.length); j++) cx.lineTo(...k.trail[j]); cx.stroke();
+        const dot = dots.get(c) || makeDot(c), r = 13 / kz; cx.drawImage(dot, hx - r, hy - r, r * 2, r * 2);
+        const wd = dots.get("255,255,255") || makeDot("255,255,255"), r2 = 5 / kz; cx.drawImage(wd, hx - r2, hy - r2, r2 * 2, r2 * 2);
+        if (Math.random() < .6) burst(hx, hy, c, 1, 25, .5, 1.2);
+      }
+      continue;
+    }
+    const it = k.t - CHARGE - FLY;   // impact
+    if (!k.hit) {
+      k.hit = true; sunHeat = 1;
+      strikeBadge(k);
+      waves.push({t: 0, action: k.kind === "loss" ? "sell" : k.kind === "buy" ? "buy" : "gold", small: false});
+      burst(SX, SY, c, 36 + Math.round(k.big * 30), 120 + k.big * 60, 1.2, 2);
+      if (k.kind === "win") burst(SX, SY, RGB.gold, 40 + Math.round(k.big * 40), 170, 1.8, 2.6);   // a shower of gold
+      shake = Math.max(shake, k.kind === "loss" ? .9 : .55 + k.big * .4);
+      k.rays = Array.from({length: 22}, () => ({a: Math.random() * Math.PI * 2, l: 40 + Math.random() * 70, w: 1 + Math.random() * 2}));
+    }
+    const f = Math.min(1, it / AFTER);
+    if (!zoomed) {
+      for (let r = 0; r < 3; r++) {   // three shockwave rings
+        const rt = it * 1.25 - r * .16; if (rt <= 0 || rt >= 1) continue;
+        cx.strokeStyle = `rgba(${c},${(1 - rt) * .8})`; cx.lineWidth = (3.5 - r) * (1 - rt) / kz + .4;
+        const rad = (20 + rt * (85 + k.big * 40)) / kz;
+        cx.beginPath(); cx.ellipse(SX, SY, rad, rad * .78, 0, 0, Math.PI * 2); cx.stroke();
+      }
+      const rf = Math.min(1, it / .6);   // corona of rays
+      if (rf < 1) {
+        for (const ray of k.rays) {
+          const r0 = 14 / kz, r1 = (14 + ray.l * (1 - (1 - rf) ** 3)) / kz, ca = Math.cos(ray.a), sa = Math.sin(ray.a) * .8;
+          cx.strokeStyle = `rgba(${c},${(1 - rf) * .7})`; cx.lineWidth = ray.w / kz;
+          cx.beginPath(); cx.moveTo(SX + ca * r0, SY + sa * r0); cx.lineTo(SX + ca * r1, SY + sa * r1); cx.stroke();
+        }
+      }
+      if (it < .25) {   // flash
+        const g = cx.createRadialGradient(SX, SY, 0, SX, SY, 70 / kz);
+        g.addColorStop(0, `rgba(255,255,255,${.55 * (1 - it / .25)})`); g.addColorStop(1, "rgba(255,255,255,0)");
+        cx.fillStyle = g; cx.beginPath(); cx.arc(SX, SY, 70 / kz, 0, Math.PI * 2); cx.fill();
+      }
+    }
+    if (f >= 1) strikes.splice(i, 1);
+  }
+  cx.restore();
+  if (shake > 0) {   // a short camera shake on impact
+    shake = Math.max(0, shake - dt * 2.6);
+    const m = shake * shake * 5;
+    cv.style.transform = shake ? `translate(${((Math.random() - .5) * m).toFixed(1)}px,${((Math.random() - .5) * m).toFixed(1)}px)` : "";
+  }
+}
+
 function celebrate() {   // golden fireworks when the account reaches a new high
   if (still || !W) return;
   highFlash = 1; waves.push({t: 0, action: "gold", small: false});
@@ -2092,6 +2226,7 @@ function frame(now) {
     const dot = dots.get(RGB[q.action]) || makeDot(RGB[q.action]);
     cx.drawImage(dot, hx - 7, hy - 7, 14, 14);
   }
+  drawStrikes(dt);
   // sparks and dust (additive glow)
   cx.globalCompositeOperation = "lighter";
   let lastC = null;
@@ -3121,7 +3256,7 @@ $("list").addEventListener("toggle", e => {
   let otherN = 0;
   async function refreshOther() {
     const other = DESK === "crypto" ? "/api" : "/api/crypto";
-    try { const d = await getJSON(other + "/status"); deskChg(DESK === "crypto" ? "dStocksChg" : "dCryptoChg", d.day_change_pct); }
+    try { const d = await getJSON(other + "/brief"); deskChg(DESK === "crypto" ? "dStocksChg" : "dCryptoChg", d.day_change_pct); }
     catch (e) { if (DESK === "stocks" && String(e.message) === "404") $("dCrypto").hidden = true; }   // crypto desk turned off
   }
 
@@ -3152,6 +3287,7 @@ $("list").addEventListener("toggle", e => {
     for (const t of d.recent_trades || []) {
       const k = t.time + t.symbol + t.action; if (seenFills.has(k)) continue; seenFills.add(k);
       if (!tradesReady) continue;
+      tradeStrike(t);
       if (t.action === "buy") toast(`🟢 Bought ${t.symbol} · ${shares(t.qty)} @ $${(+t.price).toLocaleString("en-US", {maximumFractionDigits: t.price < 1 ? 6 : 2})}`);
       else if (t.profit != null && t.profit >= 0) { toast(`💰 Sold ${t.symbol} · +$${t.profit.toFixed(2)}`); confetti(); }
       else toast(`🔻 Sold ${t.symbol}${t.profit != null ? ` · −$${Math.abs(t.profit).toFixed(2)}` : ""}`);
@@ -3217,6 +3353,7 @@ $("list").addEventListener("toggle", e => {
     wrap.addEventListener("pointerup", hide); wrap.addEventListener("pointercancel", hide); wrap.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") hide(); });
   })();
   async function refresh() {
+    if (document.hidden) return;   // in the background: no downloads (it refreshes the moment you come back)
     try {
       data = await getJSON(API + "/status"); lastOk = Date.now(); feedSpace(data);
       deskChg(DESK === "crypto" ? "dCryptoChg" : "dStocksChg", data.day_change_pct);

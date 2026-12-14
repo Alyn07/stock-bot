@@ -87,6 +87,8 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
         log.warning("=" * 60)
     host = "0.0.0.0" if password else "127.0.0.1"
     page = (STATIC / "dashboard.html").read_bytes()
+    page_gz = gzip.compress(page, compresslevel=9)        # compressed once, not on every visit
+    page_tag = '"%08x"' % zlib.crc32(page)                # unchanged page: the phone reuses its copy (304)
     icon = _icon_png()
     expected = "Basic " + base64.b64encode(f"bot:{password}".encode()).decode()
 
@@ -125,7 +127,22 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
                 return
             ex, path = self._desk()
             if path in ("/", "/crypto"):   # the stock galaxy, or the crypto galaxy
-                return self._send(page, "text/html; charset=utf-8")
+                if self.headers.get("If-None-Match") == page_tag:
+                    self.send_response(304); self.send_header("ETag", page_tag); self.end_headers()
+                    return
+                gz = "gzip" in self.headers.get("Accept-Encoding", "")
+                body = page_gz if gz else page
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                if gz:
+                    self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
+                self.send_header("ETag", page_tag)
+                self.send_header("Cache-Control", "private, no-cache")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path.startswith("/tex/") and path[5:] in TEXTURES:   # planet surface maps
                 return self._send(TEXTURES[path[5:]], "image/jpeg", cache="private, max-age=604800")
             if path == "/manifest.json":
@@ -150,6 +167,11 @@ def start_dashboard(executor, port: int = 8080, desks: dict | None = None) -> Th
                     return self._send(b'{"error":"bad date"}', "application/json", 400)
                 d = ex.calendar.detail(key, ex.broker)
                 return self._send(json.dumps(d or {"date": key, "empty": True}).encode(), "application/json")
+            if path == "/api/brief":   # just today's change (the Stocks/Crypto switch shows the other desk's)
+                eq = ex.broker.equity()
+                start, _, pnl = ex.day_numbers(eq)
+                return self._send(json.dumps({"day_change_pct": round(pnl / start * 100, 2) if start else 0}).encode(),
+                                  "application/json")
             if path == "/api/status":
                 return self._send(json.dumps(ex.snapshot()).encode(), "application/json")
             if self.path.startswith("/schwab/"):

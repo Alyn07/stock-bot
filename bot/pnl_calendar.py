@@ -106,7 +106,7 @@ class PnLCalendar:
                             continue
                         p = float(pl[i] or 0) if i < len(pl) else 0.0
                         e = float(eq[i])
-                        if p == 0 and i > 0 and eq[i - 1] == eq[i]:
+                        if p == 0 and (i == 0 or eq[i - 1] == eq[i]):
                             continue   # nothing happened (weekend/holiday, or before the account was funded)
                         self.days[key] = {"start": round(e - p, 2), "end": round(e, 2), "pnl": round(p, 2),
                                           "pct": round(float(pc[i] or 0) * 100, 3) if i < len(pc) else 0.0,

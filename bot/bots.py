@@ -451,7 +451,8 @@ class ExecutionBot:
                 "setup": sig.setup, "plan": sig.plan, "odds": sig.odds, "ai": sig.ai,
                 "source": "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"})
             try:
-                self.calendar.on_trade(self.recent_trades[0], self.broker.equity(), self.day_start_equity)
+                start, now, _ = self.day_numbers()
+                self.calendar.on_trade(self.recent_trades[0], now, start)
             except Exception as e:
                 log.warning("calendar: %s", e)
             src = "risk manager" if sig.bot_id < 0 else f"scanner-{sig.bot_id}"
@@ -489,7 +490,23 @@ class ExecutionBot:
             sig.bot_id = -1  # executor-generated
             self.handle_signal(sig)
         self.pnl.tick(self.broker.equity(), self.day_start_equity, self.positions(), self._market_open())
-        self.calendar.update(self.broker.equity(), self.day_start_equity, today)
+        start, now, _ = self.day_numbers()
+        self.calendar.update(now, start, today)
+
+    @property
+    def shares_account(self) -> bool:
+        """The crypto desk on the same Alpaca account as the stock desk: the account's numbers are both desks'."""
+        return self.desk == "crypto" and hasattr(self.broker, "client") and self.cfg.mode in ("paper", "live")
+
+    def day_numbers(self, eq: float | None = None) -> tuple[float, float, float]:
+        """(start, now, P&L) for today. On a shared account the crypto desk counts only its own coins:
+        sells today plus today's move in the coins it holds."""
+        eq = self.broker.equity() if eq is None else eq
+        if not self.shares_account:
+            return self.day_start_equity, eq, eq - self.day_start_equity
+        pnl = self.pnl.realized_day + sum(p.day_pl or 0 for p in self.positions().values())
+        base = self.risk.budget(self.day_start_equity or eq)
+        return base, base + pnl, pnl
 
     def status(self) -> str:
         pos = self.positions()
@@ -506,9 +523,10 @@ class ExecutionBot:
         with self.lock:
             pos = self.positions()
             eq = self.broker.equity()
+            day = self.day_numbers(eq)
             return {
                 "mode": self.cfg.mode, "equity": round(eq, 2),
-                "day_change_pct": round((eq / self.day_start_equity - 1) * 100, 2) if self.day_start_equity else 0,
+                "day_change_pct": round(day[2] / day[0] * 100, 2) if day[0] else 0,
                 "paused": self.paused, "halted": self.risk.halted, "trades": self.n_trades,
                 "max_capital": self.risk.cap, "invested": round(self.risk.invested(pos), 2),
                 "uptime_min": int((time.time() - self.started) / 60),
@@ -524,7 +542,7 @@ class ExecutionBot:
                 "pnl_reports": list(reversed(self.pnl.reports)),
                 "pnl_every_minutes": self.pnl.every / 60,
                 "realized_today": round(self.pnl.realized_day, 2),
-                "day_pnl": round(eq - self.day_start_equity, 2),
+                "day_pnl": round(day[2], 2),
                 "win_rate": round(self.pnl.wins / (self.pnl.wins + self.pnl.losses) * 100)
                 if self.pnl.wins + self.pnl.losses else None,
                 "notifications": bool(self.pnl.topic),

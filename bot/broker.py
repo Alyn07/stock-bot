@@ -13,6 +13,7 @@ class Position:
     qty: float
     avg_entry: float
     current_price: float
+    day_pl: float | None = None   # Alpaca: profit or loss on this position today
 
     @property
     def market_value(self) -> float:
@@ -132,7 +133,10 @@ class AlpacaBroker:
             def name(p):   # Alpaca reports coins as BTCUSD; the bot calls them BTC/USD
                 crypto = "crypto" in str(getattr(p.asset_class, "value", p.asset_class)).lower()
                 return p.symbol[:-3] + "/USD" if crypto and "/" not in p.symbol and p.symbol.endswith("USD") else p.symbol
-            return {name(p): Position(name(p), float(p.qty), float(p.avg_entry_price), float(p.current_price or 0))
+            def day(p):
+                v = getattr(p, "unrealized_intraday_pl", None)
+                return float(v) if v not in (None, "") else None
+            return {name(p): Position(name(p), float(p.qty), float(p.avg_entry_price), float(p.current_price or 0), day(p))
                     for p in self.client.get_all_positions()}
         return dict(self._cached("positions", 3, fetch))
 

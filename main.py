@@ -174,7 +174,7 @@ def main() -> None:
                 crypto = ExecutionBot(ccfg, broker=cbroker)
                 crypto.profiles = cr.profiles()
             if cfg.dashboard.get("enabled", True):
-                start_dashboard(executor, int(cfg.dashboard.get("port", 8080)), desks={"crypto": crypto} if crypto else None)
+                start_dashboard(executor, int(os.getenv("PORT") or cfg.dashboard.get("port", 8080)), desks={"crypto": crypto} if crypto else None)
         else:
             with executor.lock:
                 executor.switch(cfg, broker)
