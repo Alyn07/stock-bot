@@ -22,18 +22,50 @@ Schwab has no paper account, which is why PAPER is simulated fills on real quote
 live settings is missing, it falls back to PAPER and the badge says so. In LIVE mode the page opens
 straight to today, and it won't start without `DASHBOARD_PASSWORD`.
 
-## Setting up real-money trading
+## Setting up real-money trading (its own Render service)
 
-1. **Schwab app.** At developer.schwab.com, in the app you already made for the stock bot, add the
-   callback URL `https://<options-city service>.onrender.com/schwab/callback`. If Schwab won't take a
-   second URL on that app, create a second app (Trader API, Individual) with this URL.
-2. **Render.** Approve the `options-city` service in the Blueprint, then set:
-   `SCHWAB_APP_KEY`, `SCHWAB_APP_SECRET`, `SCHWAB_CALLBACK_URL` (the URL above), `DASHBOARD_PASSWORD`,
-   `MAX_CAPITAL` (for example `1000`) and `CONFIRM_LIVE_TRADING=yes`. `BOT_MODE` is already `live`.
-3. **Sign in.** Open the city, press **CONNECT SCHWAB**, log in at Schwab and allow access. The badge
-   turns red **LIVE**. Schwab makes you sign in again every 7 days; the button comes back as
-   "RECONNECT SCHWAB · 1.2d left" before it runs out.
-4. **Options approval.** Your Schwab account needs options trading approved for buying calls and puts.
+Options City runs as its **own Render service with its own web address**, separate from the stock bot.
+The two don't share settings or sign-ins, and either can be stopped without touching the other.
+
+**1. Create the service.** Use whichever of these fits your Render account:
+- **Blueprint** (if your stock bot came from one): Render → **Blueprints** → the stock-bot Blueprint →
+  **Manual Sync** → approve the new **options-city** service.
+- **By hand** (otherwise):
+  1. **+ New** → **Web Service** → the **stock-bot** repo.
+  2. Set **Name** to `options-city`, **Branch** to `main`, and **Language** to **Docker**.
+  3. Set **Docker Command** to `python -m city`.
+  4. Set **Instance Type** to **Starter** (always on; the free plan sleeps and can't manage open trades).
+  5. Under **Advanced**: add a **Disk** with mount path `/app/state`, size 1 GB, and set
+     **Health Check Path** to `/healthz`.
+  6. Click **Create Web Service**.
+
+Its address is at the top of the service page, for example `https://options-city-abcd.onrender.com`.
+
+**2. Add the callback URL to your Schwab app.** At developer.schwab.com → **Dashboard** → **Apps** →
+your app → **Modify**, add `https://<options-city address>/schwab/callback` to **Callback URL**. Keep
+the stock bot's URL too, separated by a comma, or make a second app if it won't take two. Wait for
+**Ready for use**, and note the **App Key** and **Secret**.
+
+**3. Set its environment.** In the options-city service → **Environment**:
+
+```
+BOT_MODE=live
+SCHWAB_APP_KEY=<your App Key>
+SCHWAB_APP_SECRET=<your Secret>
+SCHWAB_CALLBACK_URL=https://<options-city address>/schwab/callback
+DASHBOARD_PASSWORD=<a long password you make up>
+MAX_CAPITAL=500
+CONFIRM_LIVE_TRADING=yes
+```
+
+Then click **Save, rebuild, and deploy**.
+
+**4. Connect Schwab.** Open the options-city address, sign in as `bot` with your `DASHBOARD_PASSWORD`,
+press **CONNECT SCHWAB**, log in at Schwab and click **Allow**. The badge turns red **LIVE**. If it
+says PAPER, hover over it to see which setting is missing. Schwab makes you sign in again every 7 days;
+the button comes back as "RECONNECT SCHWAB · 1.2d left" before it runs out.
+
+**Options approval:** the Schwab account needs options trading approved for buying calls and puts.
 
 **STOP ALL** (red button, top right) sells every position the bots hold and stops them until the next
 trading day, even across restarts. Positions you opened yourself are never touched.
